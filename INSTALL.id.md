@@ -1,8 +1,8 @@
-# Instal ARTEX
+# Instal GAUNTLET
 
 > Terjemahan bahasa Indonesia dari [INSTALL.md](INSTALL.md). Versi bahasa Inggris adalah rujukan resmi jika ada perbedaan.
 
-ARTEX di-host sendiri. Setup yang didukung adalah Docker Compose, yang menjalankan ARTEX dan
+GAUNTLET di-host sendiri. Setup yang didukung adalah Docker Compose, yang menjalankan GAUNTLET dan
 PostgreSQL sekaligus. Kamu membutuhkan API key LLM untuk eksplorasi, tetapi konsol tetap bisa start
 tanpanya dan key bisa ditambahkan nanti di UI.
 
@@ -111,7 +111,7 @@ direktori `keys` dan `data` yang sudah ada.
 
 ### Akses dari mesin lain
 
-Konsol mengikat `127.0.0.1` secara default. Untuk mengaksesnya dari Windows saat ARTEX berjalan di
+Konsol mengikat `127.0.0.1` secara default. Untuk mengaksesnya dari Windows saat GAUNTLET berjalan di
 WSL, dari server remote, atau dari host lain, pertahankan binding loopback dan gunakan tunnel:
 
 ```bash
@@ -161,7 +161,7 @@ kosong sendiri, dan Compose membaca shell sebelum `.env`. Hapus dengan
 2. `docker compose port artex 8787` harus menunjukkan mapping. Jika tidak mencetak apa pun, kamu
    menjalankan file Compose yang salah atau ada override yang menghapus port.
 3. `curl -sS http://127.0.0.1:8787/api/health` di host Docker. Jika mengembalikan `{"ok":true}`,
-   ARTEX hidup dan masalahnya di networking atau browser.
+   GAUNTLET hidup dan masalahnya di networking atau browser.
 4. Baca log startup: `docker compose logs --tail=120 artex`. Jangan bagikan setup token.
 5. Jika browser tidak berada di host Docker, lihat
    [Akses dari mesin lain](#akses-dari-mesin-lain).
@@ -176,7 +176,7 @@ POSIX, bukan mount Windows atau 9p.
 ### SELinux menolak akses ke `./data`, `./keys` atau `./skills`
 
 Di Fedora, RHEL, Rocky atau Alma dengan SELinux enforcing, bind mount membutuhkan label. Lapisi
-overlay opt-in, yang menerapkan label privat `:Z` sehingga hanya container ARTEX yang bisa membaca
+overlay opt-in, yang menerapkan label privat `:Z` sehingga hanya container GAUNTLET yang bisa membaca
 key:
 
 ```bash
@@ -200,7 +200,7 @@ Binary yang dijalankan di luar Docker (`./install.sh` opsi 2, `./start.sh`, `./a
 proses agent sebagai executor tanpa privilege (uid 10001), dan startup fail-closed ketika isolasi
 itu tidak dapat diperiksa:
 
-- `the server is not root` atau `the privilege drop is off`: jalankan ARTEX sebagai root, misalnya
+- `the server is not root` atau `the privilege drop is off`: jalankan GAUNTLET sebagai root, misalnya
   `sudo ./start.sh`.
 - `the probe did not run through the Bash shim: exit status 126 ... Permission denied`: direktori
   key adalah direktori binary `artex`, yang dibuat server menjadi 0700, sehingga executor tidak
@@ -222,7 +222,7 @@ ldd /usr/bin/bash
 
 Instal bash jika belum ada (`apt-get install -y bash` di Debian/Ubuntu, `apk add bash` di Alpine).
 Jika hanya `/bin/bash` yang ada, buat path yang diharapkan dengan `ln -s /bin/bash /usr/bin/bash`
-sebagai root, atau gunakan image Docker resmi yang sudah menyertakan bash. Restart ARTEX setelah
+sebagai root, atau gunakan image Docker resmi yang sudah menyertakan bash. Restart GAUNTLET setelah
 diperbaiki.
 
 ### Pojok kanan atas menampilkan `dev`

@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="web/public/logo.svg" width="84" alt="ARTEX logo" />
+<img src="web/public/logo.svg" width="320" alt="GAUNTLET" />
 
-# ARTEX
+# GAUNTLET
 
 **Uji penetrasi otonom yang menyimpan buktinya.**
 
@@ -26,7 +26,7 @@ dan setiap temuan tetap terikat pada aset dan lalu lintas HTTP yang membuktikann
 
 > Terjemahan bahasa Indonesia dari [README.md](README.md). Versi bahasa Inggris adalah rujukan resmi jika ada perbedaan.
 
-ARTEX adalah platform uji penetrasi yang di-host sendiri dan digerakkan LLM. Ini bukan wrapper chat di atas
+GAUNTLET adalah platform uji penetrasi yang di-host sendiri dan digerakkan LLM. Ini bukan wrapper chat di atas
 scanner: planner memecah tujuan menjadi intent, worker mengeksekusinya dengan tool sungguhan, dan
 hasilnya ditulis kembali ke **dua graf yang saling terhubung**: satu untuk apa yang kamu ketahui tentang target, satu
 untuk bagaimana pengujian berjalan. Setiap temuan dapat membawa request dan response yang tertangkap yang
@@ -45,7 +45,7 @@ menjustifikasinya, dan setiap aksi otonom melewati aturan scope, gerbang persetu
 
 ---
 
-> **Baru pertama kali menginstal ARTEX?** [INSTALL.md](INSTALL.md) berisi setup Docker tiga perintah,
+> **Baru pertama kali menginstal GAUNTLET?** [INSTALL.md](INSTALL.md) berisi setup Docker tiga perintah,
 > login pertama dengan setup token, dan perbaikan untuk error instalasi yang paling umum.
 
 ## Mulai cepat
@@ -146,7 +146,7 @@ API pembuatan tugas dan `PUT /api/tasks/{id}/llm` menerima `llm_rotate: true` be
 
 ### Arsitektur dua graf: graf eksplorasi dan graf aset
 
-ARTEX memisahkan *apa tujuannya* dari *sejauh mana pengujian berjalan* ke dalam dua graf
+GAUNTLET memisahkan *apa tujuannya* dari *sejauh mana pengujian berjalan* ke dalam dua graf
 independen yang dihubungkan anchor:
 
 - **Graf aset (dibagi antar tugas).** Satu sumber kebenaran untuk `root_domain / subdomain / ip /
@@ -247,7 +247,7 @@ worker tetap terbatas pada intent yang diklaimnya.
   <summary>Menggunakan ekstensi traffic capture</summary>
 
   - Muat ekstensi unpacked dari `extension/` (Chrome/Edge: Developer Mode → Load unpacked);
-  - Di popup, atur URL dan token ARTEX, lalu tekan **Start capture** pada tab yang sedang kamu
+  - Di popup, atur URL dan token GAUNTLET, lalu tekan **Start capture** pada tab yang sedang kamu
     jelajahi;
   - Gunakan situs seperti biasa; request/response teks dikirim berbatch ke `POST /api/traffic/ingest`
     (terautentikasi). Body binary (gambar, font) dilewati, body dipotong pada 256 KiB,
@@ -264,16 +264,16 @@ worker tetap terbatas pada intent yang diklaimnya.
   melanjutkan di tab yang sama (lock operator yang idle atau hold `ask_operator` kedaluwarsa otomatis setelah
   `-shared-browser-lock-timeout` / `ARTEX_SHARED_BROWSER_LOCK_TIMEOUT`, default `15m`). Secara default
   browser bersama berjalan headless. Agar operator bisa menyelesaikan login interaktif yang butuh jendela
-  browser sungguhan (MFA, SSO, WebAuthn, widget anti-automation), jalankan ARTEX dengan
+  browser sungguhan (MFA, SSO, WebAuthn, widget anti-automation), jalankan GAUNTLET dengan
   `-shared-browser-headed` atau `ARTEX_BROWSER_HEADED=true` dan sediakan `DISPLAY` di host server
   (mount socket X, atau sidecar Xvfb + VNC/noVNC). Mode headed gagal saat start jika `DISPLAY`
-  kosong alih-alih jatuh ke headless. Jendela native berada di luar hold take-over ARTEX:
+  kosong alih-alih jatuh ke headless. Jendela native berada di luar hold take-over GAUNTLET:
   input di jendela itu tidak memperbarui hold, dan Hand back tidak menutup jendela. Gunakan kontrol
   Take over web ketika agent harus tetap berhenti selama interaksi native. Profil diisolasi per tugas atau
   sesi chat di bawah `<data>/browser-profiles/<scope>`, CDP diisolasi lewat
   `--remote-debugging-pipe` (Unix) di balik proxy server per-run yang diautentikasi token sehingga `Bash`
   milik agent tidak bisa mengendalikan Chromium secara langsung, dan traffic capture hanya mempercayai pin SPKI
-  CA perekam ARTEX alih-alih mematikan verifikasi sertifikat. Risiko residual: karena Playwright MCP berjalan
+  CA perekam GAUNTLET alih-alih mematikan verifikasi sertifikat. Risiko residual: karena Playwright MCP berjalan
   di bawah UID executor yang sama dengan `Bash` agent, token per-run dalam argv `--cdp-endpoint` Playwright
   MCP dapat dibaca oleh proses agent dengan UID yang sama selama run aktif; token dicabut segera saat run
   berakhir, Chromium tidak mengikat port TCP apa pun di Unix, dan proxy CDP server menegakkan hold operator
@@ -338,7 +338,7 @@ worker tetap terbatas pada intent yang diklaimnya.
   yang dihidupkan kembali wrap-up alih-alih memulai worker lain. Estimasi biaya per worker dimulai lagi
   dari default (50.000 token dan 10 turn) sampai ada worker yang selesai di proses ini.
 - **Governor kebisingan**: `ARTEX_NOISE_PROFILE=quiet|balanced|aggressive` mengatur laju request
-  yang dikirim ARTEX ke target (rate per host, burst, batas in-flight, jitter, backoff pada 429/503,
+  yang dikirim GAUNTLET ke target (rate per host, burst, batas in-flight, jitter, backoff pada 429/503,
   caching GET singkat). Dengan profil aktif, agent juga menerima flag low-and-slow untuk scanner
   yang terpasang.
 - **Batas output tidak tepercaya (aktif secara default)**: hasil tool dibingkai di antara marker
@@ -406,7 +406,7 @@ Buka **http://localhost:8787**; `/setup` meminta setup token sekali pakai yang d
 (`docker compose logs artex | grep "Setup token"`).
 
 UI mendengarkan di `127.0.0.1` secara default. Untuk mengaksesnya dari mesin lain (atau dari Windows
-saat ARTEX berjalan di dalam WSL), set `ARTEX_BIND_ADDR=0.0.0.0` di `.env` (setup token tetap
+saat GAUNTLET berjalan di dalam WSL), set `ARTEX_BIND_ADDR=0.0.0.0` di `.env` (setup token tetap
 melindungi klaim first-run), atau pertahankan loopback dan gunakan reverse proxy atau SSH tunnel.
 
 ### Opsi 2: Docker (build dari checkout Compose atau image GHCR siap pakai)
@@ -466,7 +466,7 @@ docker run -d --name artex \
 # → http://localhost:8787  (docker logs artex | grep "Setup token")
 ```
 
-Di `docker-compose.yml` dan `docker-compose.ghcr.yml`, `POSTGRES_PASSWORD` diteruskan ke ARTEX
+Di `docker-compose.yml` dan `docker-compose.ghcr.yml`, `POSTGRES_PASSWORD` diteruskan ke GAUNTLET
 sebagai variabelnya sendiri. Server melakukan percent-encode ke connection URL, sehingga password
 boleh berisi `/`, `?`, `%`, `@`, `:` atau spasi. Di `.env`, kutip nilai yang berisi `#`, dan tulis
 `$$` untuk `$` literal. Variabel `ARTEX_PG_*` menerima password mentah; kutip di shell.
@@ -482,7 +482,7 @@ bawaan image yang digunakan.
 
 #### Stack Compose dari image siap pakai
 
-`docker-compose.ghcr.yml` menjalankan stack ARTEX + PostgreSQL yang sama dari image rilis, tanpa
+`docker-compose.ghcr.yml` menjalankan stack GAUNTLET + PostgreSQL yang sama dari image rilis, tanpa
 build dari checkout. Ia mem-pin `0.7.1` kecuali ditimpa `ARTEX_IMAGE_TAG`. Unduh file dan
 `.env.example` untuk instalasi awal:
 
@@ -537,7 +537,7 @@ pengerasan permission server berlaku, sehingga isolasi tetap **aktif** (tanpa
 
 Jika kamu memigrasikan **deployment bind-mount yang sudah ada** yang database Postgres-nya sudah
 menyimpan secret terenkripsi, isi named volume `keys` dan `data` **sebelum `up` pertama** (atau set
-`ARTEX_SECRET_KEY`), jika tidak ARTEX akan menolak start terhadap database dengan secret tersegel
+`ARTEX_SECRET_KEY`), jika tidak GAUNTLET akan menolak start terhadap database dengan secret tersegel
 dan volume `keys` kosong:
 
 ```bash
@@ -677,12 +677,12 @@ runtime target mendukungnya.
 `ARTEX_LLM_BASE_URL`, `ARTEX_LLM_PROXY`. Daftar model dan tes koneksi hanya menjangkau alamat publik; untuk menguji server lokal, tambahkan `host:port` persisnya ke `ARTEX_LLM_PRIVATE_ENDPOINTS` (dipisah koma, misalnya `host.docker.internal:11434`). Untuk model self-hosted, lihat [docs/local-models.md](docs/local-models.md) untuk empat pengaturan yang menentukan apakah tugas bisa selesai lewat pembuktian.
 
 **Jebakan Base URL**: untuk format Anthropic, masukkan host **tanpa** `/v1` (misalnya
-`https://api.anthropic.com`); ARTEX menambahkan `/v1/messages`. Provider format OpenAI menambahkan
+`https://api.anthropic.com`); GAUNTLET menambahkan `/v1/messages`. Provider format OpenAI menambahkan
 `/chat/completions` (atau `/responses` untuk `openai-responses`), jadi base mereka **memang** berakhir
 dengan `/v1` (misalnya `https://api.openai.com/v1`).
 
 **Extra argument Responses**: untuk profil **OpenAI (Responses API)**, masukkan objek JSON di
-**Extra arguments (JSON)** untuk menambahkan field top-level ke setiap request. ARTEX menolak
+**Extra arguments (JSON)** untuk menambahkan field top-level ke setiap request. GAUNTLET menolak
 field yang sudah dikendalikannya, termasuk `store` dan `prompt_cache_key`. Misalnya, proyek
 [Daybreak Blue](https://developers.openai.com/api/docs/guides/daybreak) yang disetujui dan
 menggunakan `gpt-5.6-sol` dapat mengisi `{"access_programs":{"cyber":"daybreak_blue"}}`.
@@ -701,13 +701,13 @@ mengekspos path Bedrock `InvokeModel` dan `InvokeModelWithResponseStream` dan me
 autentikasi bearer token. Masukkan base URL gateway (misalnya,
 `https://gateway.example.com/bedrock`), model ID Bedrock lengkap, dan token
 di **Bearer token**. Jika diperlukan, masukkan header statis sebagai satu `Name: Value` per baris
-di **Custom gateway headers**. ARTEX menambahkan `/model/{model}/invoke` (atau
+di **Custom gateway headers**. GAUNTLET menambahkan `/model/{model}/invoke` (atau
 `/invoke-with-response-stream`), mengirim `anthropic_version: bedrock-2023-05-31`,
 dan mendekode aliran event binary Bedrock. InvokeModel dapat mengembalikan pesan
 Anthropic atau chat completion OpenAI (`choices[].message.content`,
-dengan reasoning di `message.reasoning`); ARTEX menyesuaikan chat completion menjadi
+dengan reasoning di `message.reasoning`); GAUNTLET menyesuaikan chat completion menjadi
 bentuk pesan yang sama, termasuk saat datang sebagai frame `chat.completion.chunk`.
-Jika gateway menolak body request Anthropic dengan HTTP 400, ARTEX
+Jika gateway menolak body request Anthropic dengan HTTP 400, GAUNTLET
 mencoba sekali lagi dengan body chat-completion OpenAI dan mempertahankan format itu untuk request
 berikutnya. Masukkan model ID secara manual; format gateway ini tidak memiliki operasi daftar model.
 Token dan nilai header kustom dienkripsi di database dan write-only di UI. Mengedit
@@ -766,7 +766,7 @@ Loop kegagalan terpisah menghentikan worker setelah panggilan yang sama gagal de
 (`ARTEX_FAILLOOP_REPEAT`, default dan rentang sama), dan kegagalan `ExecuteExtraTool` atau MCP dihitung
 di bawah nama tool dalamnya. Kedua knob tidak mengubah pencocokan Bash atau WebFetch.
 
-**Profil kebisingan (nonaktif secara default)**: `ARTEX_NOISE_PROFILE` mengatur laju request yang dikirim ARTEX ke target
+**Profil kebisingan (nonaktif secara default)**: `ARTEX_NOISE_PROFILE` mengatur laju request yang dikirim GAUNTLET ke target
 (WebFetch, custom tool HTTP, probe enrich). Tidak diset atau `off` mempertahankan perilaku saat ini: tanpa batas,
 tanpa cache. `quiet` = 2 req/s per host (burst 4, 1 in flight), `balanced` = 5 req/s (burst 10, 2 in
 flight), `aggressive` = 20 req/s (burst 40, 4 in flight). Profil menambahkan jitter, backoff pada
@@ -775,7 +775,7 @@ in-flight yang identik dan menyimpannya sebentar di cache (60/30/10 s; tidak per
 baris kebisingan per host setiap menit. `ARTEX_TARGET_USER_AGENT` menetapkan User-Agent pada request target
 yang tidak membawanya. Dengan traffic capture aktif, perintah Bash yang memakai proxy (curl, wget,
 python-requests) juga diatur lajunya, per host dengan rate dan jitter yang sama, dan dihitung di baris
-per host yang sama. Batas in-flight, retry dan cache hanya berlaku untuk request ARTEX sendiri. Ini
+per host yang sama. Batas in-flight, retry dan cache hanya berlaku untuk request GAUNTLET sendiri. Ini
 best effort, bukan batas keamanan. Scanner mentah seperti nmap tidak diatur lajunya, begitu pula
 perintah yang melewati proxy (`--noproxy`, variabel proxy yang dihapus). Dengan capture nonaktif,
 tidak ada yang diluncurkan dari Bash yang diatur lajunya. Blok prompt low-and-slow menyediakan flag rate dalam
@@ -833,7 +833,7 @@ lalu lintas).
 
 ### PostgreSQL eksternal
 
-ARTEX sudah mendukung instance PostgreSQL 16+ eksternal — layanan `postgres` di
+GAUNTLET sudah mendukung instance PostgreSQL 16+ eksternal — layanan `postgres` di
 `docker-compose.yml` hanyalah default bawaan. Karena database adalah konfigurasi startup dan
 satu-satunya sumber kebenaran sistem, tidak ada pengalih database saat runtime di UI: ubah
 variabel environment dan restart server untuk mengarah ke instance lain.
@@ -845,7 +845,7 @@ Konfigurasikan koneksi dengan connection string lengkap atau bagian-bagian terpi
   diutamakan daripada variabel `ARTEX_PG_*` dan kamu bertanggung jawab melakukan percent-encode
   karakter khusus URL di username atau password.
 - **Bagian `ARTEX_PG_*`** (disarankan ketika password berisi `/`, `?`, `%`, `@`, `:`, atau spasi —
-  ARTEX melakukan percent-encode user dan password serta menghapus `ARTEX_PG_PASSWORD` dari environment
+  GAUNTLET melakukan percent-encode user dan password serta menghapus `ARTEX_PG_PASSWORD` dari environment
   saat startup):
   - `ARTEX_PG_HOST` — host PostgreSQL
   - `ARTEX_PG_PORT` — port PostgreSQL (default `5432`)
@@ -856,7 +856,7 @@ Konfigurasikan koneksi dengan connection string lengkap atau bagian-bagian terpi
 
 #### Compose tanpa layanan `postgres` bawaan
 
-Untuk menjalankan ARTEX terhadap server PostgreSQL eksternal dengan Docker Compose, hapus layanan
+Untuk menjalankan GAUNTLET terhadap server PostgreSQL eksternal dengan Docker Compose, hapus layanan
 `postgres`, blok `depends_on`, dan volume `pgdata` dari `docker-compose.yml`, lalu arahkan
 `artex` ke databasemu:
 
@@ -946,17 +946,17 @@ server {
 proxy setiap request datang dari alamat proxy, jadi tanpa setup tambahan semua pengguna berbagi satu
 anggaran dan penyerang yang gagal 10 kali login memblokir semua orang, termasuk admin, hingga 15 menit.
 Pertahankan baris `X-Forwarded-For` dan set `ARTEX_TRUSTED_PROXIES` (CIDR dipisah koma, kosong secara
-default) ke alamat tempat ARTEX melihat proxy terhubung:
+default) ke alamat tempat GAUNTLET melihat proxy terhubung:
 
-- **nginx dan ARTEX sama-sama di host** (binary, `./start.sh`): peer-nya `127.0.0.1`; jalankan ARTEX
+- **nginx dan GAUNTLET sama-sama di host** (binary, `./start.sh`): peer-nya `127.0.0.1`; jalankan GAUNTLET
   dengan `ARTEX_TRUSTED_PROXIES=127.0.0.1/32`.
-- **nginx di host, ARTEX di Docker** (`docker-compose.yml`): koneksi mencapai
+- **nginx di host, GAUNTLET di Docker** (`docker-compose.yml`): koneksi mencapai
   container dari gateway bridge Docker (alamat `172.x`), bukan dari `127.0.0.1`. Temukan dengan
   `docker network inspect artex_default --format '{{(index .IPAM.Config 0).Gateway}}'` (jaringan
   bernama `<project directory>_default`), taruh `ARTEX_TRUSTED_PROXIES=<gateway>/32` di `.env`, lalu
   `docker compose up -d`.
 
-Untuk peer dalam daftar itu, ARTEX membaca `X-Forwarded-For` dari kanan dan mengambil alamat pertama
+Untuk peer dalam daftar itu, GAUNTLET membaca `X-Forwarded-For` dari kanan dan mengambil alamat pertama
 yang bukan trusted proxy; dari peer lain header diabaikan. Hanya percayai proxy yang kamu jalankan:
 peer yang dipercaya dapat mengklaim alamat klien mana pun.
 
@@ -990,7 +990,7 @@ sebaiknya tetap aktif saat troubleshooting.
 - **Output menampilkan `[]`.** Ini adalah body hasil yang terekam. Periksa indikator sukses atau gagal baris itu
   dan inputnya secara terpisah sebelum menyimpulkan apa yang dijalankan.
 
-Untuk masalah yang berulang, sertakan versi atau commit ARTEX, model dan versinya, dan kutipan
+Untuk masalah yang berulang, sertakan versi atau commit GAUNTLET, model dan versinya, dan kutipan
 yang sudah disanitasi dari input dan hasil yang bermasalah. Hapus kredensial, data target, dan konten
 sensitif lain sebelum membagikannya.
 
@@ -1032,7 +1032,7 @@ aturan rewrite capture-proxy) dienkripsi
 di database dengan key di `keys/secret.key` (dibuat saat start pertama, mode 0600,
 di samping `jwt.key`). **Backup database tanpa key itu tidak dapat memulihkan secret tersebut**: backup
 `keys/` bersama dump, secara terpisah. Deployment tanpa disk persisten set
-`ARTEX_SECRET_KEY` (32 byte, base64 atau hex, mis. `openssl rand -base64 32`). ARTEX menolak start
+`ARTEX_SECRET_KEY` (32 byte, base64 atau hex, mis. `openssl rand -base64 32`). GAUNTLET menolak start
 ketika database menyimpan secret terenkripsi dan tidak ada key yang tersedia.
 
 Contoh cron harian (03:20, crontab operator):
@@ -1045,7 +1045,7 @@ Contoh cron harian (03:20, crontab operator):
 
 > Upgrade mengganti program dan tidak pernah menyentuh data: volume Postgres `pgdata`, `./data`
 > (indeks lalu lintas, file tugas, transkrip), `./keys` (`jwt.key`, `secret.key`) dan `./skills`
-> dipertahankan. **Tidak perlu langkah database manual**: pada setiap start ARTEX menerapkan baseline
+> dipertahankan. **Tidak perlu langkah database manual**: pada setiap start GAUNTLET menerapkan baseline
 > `schema.sql` bawaannya, lalu migration bernomor yang tertunda dari `db/migrations/`, berurutan, masing-masing
 > dalam transaksinya sendiri. Restart binary baru adalah upgrade-nya. Backup `./data`, `keys/` dan
 > database sebelum upgrade.
@@ -1061,11 +1061,11 @@ Contoh cron harian (03:20, crontab operator):
 > volume (`docker volume rm <project>_skills`, periksa nama volume proyek via `docker compose ... config --volumes` / `docker volume ls`) agar start berikutnya mengisi ulang skill bawaan dari
 > image baru (alternatifnya, bind-mount direktori host berisi skill kustom).
 
-**Banner update (opt-in, nonaktif secara default)**: jalankan ARTEX dengan `ARTEX_UPDATE_CHECK=1` untuk
+**Banner update (opt-in, nonaktif secara default)**: jalankan GAUNTLET dengan `ARTEX_UPDATE_CHECK=1` untuk
 menanyakan API rilis GitHub publik tentang tag terbaru, paling sering sekali per 24 jam (di-cache di memori;
 pemeriksaan yang gagal tidak dicoba lagi dalam jendela itu). Ketika rilisnya lebih baru, UI web menampilkan
 strip yang dapat ditutup yang menautkan ke Releases. Request hanya mengirim `User-Agent: artex-update-check`.
-Jika tidak diset, ARTEX tidak membuat request update dan tidak menampilkan banner.
+Jika tidak diset, GAUNTLET tidak membuat request update dan tidak menampilkan banner.
 
 #### Meningkatkan versi dari clone sebelum 2026-10-23
 
@@ -1156,7 +1156,7 @@ CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 
 ## Arsitektur
 
-ARTEX adalah **sistem uji penetrasi otonom multi-agent yang digerakkan LLM**: backend monolitik
+GAUNTLET adalah **sistem uji penetrasi otonom multi-agent yang digerakkan LLM**: backend monolitik
 Go (dengan UI Next.js tertanam) + PostgreSQL. Kemampuan agent berasal dari SDK
 [`norma`](https://github.com/Autumn-27/norma) (`agentcore` / `tool` / `permission` / `harness` /
 `memory` / `transcript`). Intinya adalah **arsitektur dua graf**, plus dua mekanisme otonomi:
@@ -1233,7 +1233,7 @@ Properti keamanan operasional:
   token chat bot,
   key pencarian, proxy, spec eksekusi custom tool, aturan rewrite capture-proxy dan snapshot
   bukti lalu lintas dienkripsi
-  dengan AES-256-GCM menggunakan `keys/secret.key` (atau `ARTEX_SECRET_KEY`). ARTEX menolak start ketika
+  dengan AES-256-GCM menggunakan `keys/secret.key` (atau `ARTEX_SECRET_KEY`). GAUNTLET menolak start ketika
   data terenkripsi ada dan tidak ada key yang dapat dipakai.
 - **Klaim first-run**: `/setup` membutuhkan token sekali pakai yang dicetak saat startup; UI terikat ke
   `127.0.0.1` secara default.
@@ -1247,7 +1247,9 @@ Properti keamanan operasional:
 
 ## Tentang proyek ini
 
-Repository ini adalah kelanjutan komunitas ARTEX yang aktif dipelihara, awalnya oleh [Autumn-27](https://github.com/Autumn-27). Ia menyimpang dari yang asli dengan fitur dan perbaikannya sendiri, yang dilacak di [CHANGELOG.md](CHANGELOG.md), di bawah lisensi AGPL-3.0 yang sama. Repository aslinya tidak lagi publik, sehingga tautannya mengarah ke profil penulis.
+GAUNTLET adalah fork dari [ARTEX](https://github.com/BaaRai/ARTEX) dan mempertahankan lisensi serta kreditnya. Perintah, nama image, variabel environment, dan identifier API tetap memakai nama `artex` / `ARTEX_`.
+
+Repository upstream adalah kelanjutan komunitas ARTEX yang aktif dipelihara, awalnya oleh [Autumn-27](https://github.com/Autumn-27). Ia menyimpang dari yang asli dengan fitur dan perbaikannya sendiri, yang dilacak di [CHANGELOG.md](CHANGELOG.md), di bawah lisensi AGPL-3.0 yang sama. Repository aslinya tidak lagi publik, sehingga tautannya mengarah ke profil penulis.
 
 ---
 
@@ -1275,7 +1277,7 @@ lengkap yang sesuai kepada pengguna tersebut**.
 > **Penting**: lisensi open source tidak membatasi bagaimana perangkat lunak ini digunakan. Pembatasan
 > penggunaan dan disclaimer di bawah ini adalah ketentuan tambahan dari maintainer.
 
-**ARTEX adalah tool keamanan ofensif. Gunakan hanya terhadap sistem yang kamu miliki, atau yang secara
+**GAUNTLET adalah tool keamanan ofensif. Gunakan hanya terhadap sistem yang kamu miliki, atau yang secara
 eksplisit kamu boleh uji (lab milikmu sendiri, aset organisasimu, atau target program bug bounty /
 vulnerability disclosure sesuai scope dan rules of engagement yang dipublikasikan). Penggunaan apa pun
 tanpa otorisasi melanggar ketentuan ini.**
@@ -1315,7 +1317,7 @@ menggunakan proyek ini berarti kamu telah membaca, memahami dan menyetujui semua
 > **Perubahan yang memutus kompatibilitas:** `ARTEX_SANDBOX` default-nya `required`. Perintah agent
 > (`Bash`, shell, tool perintah/skrip kustom) dieksekusi di dalam container `artex-worker`
 > sekali pakai per tugas via `artex-runner`, bukan di container panel.
-> Jika `artex-runner` tidak tersedia, ARTEX menolak memulai tugas dan menjeda
+> Jika `artex-runner` tidak tersedia, GAUNTLET menolak memulai tugas dan menjeda
 > tugas yang berjalan tanpa fallback lokal. Untuk keluar secara eksplisit demi
 > pengembangan lokal, set `ARTEX_SANDBOX=off` (mencatat banner startup yang mencolok dan menulis
 > `sandbox=off` ke event log setiap tugas).
