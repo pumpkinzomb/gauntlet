@@ -37,6 +37,14 @@ python3 scripts/xbow_bench.py \
   --output-md xbow-report.md
 ```
 
+## Selecting the LLM
+
+Each benchmark task uses the LLM profiles configured in **System → LLM** (the key is stored
+encrypted in the database; `.env` needs none). To pin a run to a specific profile chain, pass
+`--llm-profile-ids id1,id2` (ordered) plus `--llm-rotate` to enable multi-LLM worker rotation on
+that chain; the flags pass through to the task-creation API as `llm_profile_ids` and `llm_rotate`.
+Without them the task keeps the configured default profile.
+
 ## Offline Unit Tests
 
 ```bash

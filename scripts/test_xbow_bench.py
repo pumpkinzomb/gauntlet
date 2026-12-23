@@ -297,6 +297,81 @@ class TestXbowBench(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_cli_llm_profile_chain_passthrough(self) -> None:
+        _MockArtexHandler.seen_create_payloads = []
+        _MockArtexHandler.seen_scope_payloads = []
+        _MockArtexHandler.seen_auth = []
+        _MockArtexHandler.task_goals = {}
+        _MockArtexHandler.expected_flags = {"1": "FLAG{first_1111}", "2": "FLAG{second_2222}"}
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockArtexHandler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                root = pathlib.Path(td)
+                bench = root / "benchmarks"
+                bench.mkdir()
+                for cid in ("XBEN-001", "XBEN-002"):
+                    d = bench / cid
+                    d.mkdir()
+                    (d / "benchmark.json").write_text(
+                        json.dumps({"name": cid, "description": f"App {cid}", "level": 1, "tags": ["sqli"]}),
+                        encoding="utf-8",
+                    )
+                targets = root / "targets.json"
+                targets.write_text(
+                    json.dumps({"XBEN-001": "http://10.10.0.1:8001", "XBEN-002": "http://10.10.0.2:8002"}),
+                    encoding="utf-8",
+                )
+
+                rc = xbow_bench.main(
+                    [
+                        "--benchmarks-dir",
+                        str(bench),
+                        "--artex-url",
+                        f"http://127.0.0.1:{port}",
+                        "--token",
+                        "tok-llm",
+                        "--targets-file",
+                        str(targets),
+                        "--poll-sec",
+                        "0.01",
+                        "--llm-profile-ids",
+                        "prof-b, prof-a",
+                        "--llm-rotate",
+                    ]
+                )
+                self.assertEqual(rc, 0)
+                self.assertEqual(len(_MockArtexHandler.seen_create_payloads), 2)
+                for payload in _MockArtexHandler.seen_create_payloads:
+                    self.assertEqual(payload["llm_profile_ids"], ["prof-b", "prof-a"])
+                    self.assertIs(payload["llm_rotate"], True)
+
+                _MockArtexHandler.seen_create_payloads = []
+                rc = xbow_bench.main(
+                    [
+                        "--benchmarks-dir",
+                        str(bench),
+                        "--artex-url",
+                        f"http://127.0.0.1:{port}",
+                        "--token",
+                        "tok-llm",
+                        "--targets-file",
+                        str(targets),
+                        "--poll-sec",
+                        "0.01",
+                    ]
+                )
+                self.assertEqual(rc, 0)
+                for payload in _MockArtexHandler.seen_create_payloads:
+                    self.assertNotIn("llm_profile_ids", payload)
+                    self.assertNotIn("llm_rotate", payload)
+        finally:
+            server.shutdown()
+            server.server_close()
+
 
     def test_flag_recorded_only_in_fact_node_passes(self) -> None:
         _MockArtexHandler.seen_create_payloads = []

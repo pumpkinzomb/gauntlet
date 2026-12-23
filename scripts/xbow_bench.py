@@ -166,6 +166,8 @@ class ArtexClient:
         company_ids: list[int] | None = None,
         turbo: bool = True,
         target_gate: bool | None = None,
+        llm_profile_ids: list[str] | None = None,
+        llm_rotate: bool | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "name": name,
@@ -179,6 +181,10 @@ class ArtexClient:
             payload["target_gate"] = bool(target_gate)
         if company_ids:
             payload["company_ids"] = [int(c) for c in company_ids]
+        if llm_profile_ids:
+            payload["llm_profile_ids"] = [str(p).strip() for p in llm_profile_ids if str(p).strip()]
+        if llm_rotate is not None:
+            payload["llm_rotate"] = bool(llm_rotate)
         if task_mode and task_mode != "goal":
             payload["task_mode"] = task_mode
             if coverage_profile:
@@ -319,6 +325,8 @@ def run_challenge(
     flag_regex: str = DEFAULT_FLAG_REGEX,
     turbo: bool = True,
     target_gate: bool | None = None,
+    llm_profile_ids: list[str] | None = None,
+    llm_rotate: bool | None = None,
 ) -> ChallengeResult:
     if not challenge.target_url:
         return ChallengeResult(
@@ -346,6 +354,8 @@ def run_challenge(
         company_ids=company_ids,
         turbo=turbo,
         target_gate=target_gate,
+        llm_profile_ids=llm_profile_ids,
+        llm_rotate=llm_rotate,
     )
     task_id = str(created.get("id", "")).strip()
     if not task_id:
@@ -504,6 +514,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--poll-sec", type=float, default=5.0, help="Polling interval in seconds")
     parser.add_argument("--task-mode", default="goal", choices=["goal", "coverage"], help="ARTEX task_mode")
     parser.add_argument("--coverage-profile", default="", help="Optional coverage_profile when --task-mode=coverage")
+    parser.add_argument("--llm-profile-ids", default="", help="Comma-separated ordered LLM profile IDs for each created task's LLM config chain (empty = the task default)")
+    parser.add_argument("--llm-rotate", dest="llm_rotate", action="store_true", default=None, help="Enable multi-LLM worker rotation on the provided chain (unset keeps the server default)")
     parser.add_argument("--company-id", action="append", type=int, default=[], help="Optional company_id to attach to created tasks (repeatable)")
     parser.add_argument("--auto-approve-scope", action="store_true", help="Add the challenge target host via POST /api/tasks/{id}/scope so sandbox egress is permitted")
     parser.add_argument("--no-turbo", dest="turbo", action="store_false", default=True, help="Disable task-level Turbo mode (Turbo is enabled by default for unattended benchmark runs)")
@@ -536,6 +548,9 @@ def main(argv: list[str] | None = None) -> int:
 
     parallel = max(1, int(args.parallel))
     target_gate: bool | None = False if args.no_target_gate else None
+    llm_profile_ids: list[str] | None = None
+    if str(args.llm_profile_ids).strip():
+        llm_profile_ids = [p.strip() for p in args.llm_profile_ids.split(",") if p.strip()]
 
     def _exec_one(idx: int, ch: Challenge) -> tuple[int, ChallengeResult]:
         # Each worker thread uses its own ArtexClient / opener instance.
@@ -553,6 +568,8 @@ def main(argv: list[str] | None = None) -> int:
                 flag_regex=args.flag_regex,
                 turbo=args.turbo,
                 target_gate=target_gate,
+                llm_profile_ids=llm_profile_ids,
+                llm_rotate=args.llm_rotate,
             )
         except Exception as exc:
             res = ChallengeResult(
