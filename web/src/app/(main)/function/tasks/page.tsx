@@ -38,6 +38,7 @@ import {
   SlidersHorizontalIcon,
   StarIcon,
   TagsIcon,
+  TargetIcon,
   Trash2Icon,
   TrashIcon,
   Undo2Icon,
@@ -46,6 +47,7 @@ import {
 import { toast } from "sonner";
 
 import { AssetInterceptRulesEditor } from "@/components/asset-intercept-rules-editor";
+import { EmptyState } from "@/components/empty-state";
 import { StatusBadge } from "@/components/status-badge";
 import { TablePagination } from "@/components/table-pagination";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
@@ -786,15 +788,18 @@ export default function TasksPage() {
 
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4">
-      <TabsList className="mx-4 lg:mx-6">
-        <TabsTrigger value="current">{t("Current tasks")}</TabsTrigger>
-        <TabsTrigger value="archived">{t("Archived")}</TabsTrigger>
-      </TabsList>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">{t("Tasks")}</h1>
+        <TabsList>
+          <TabsTrigger value="current">{t("Current tasks")}</TabsTrigger>
+          <TabsTrigger value="archived">{t("Archived")}</TabsTrigger>
+        </TabsList>
+      </div>
       <TabsContent value="current">
         <Card>
-          <CardContent className="flex flex-col gap-4 px-0 pt-6">
+          <CardContent className="flex flex-col gap-4 px-0">
             <div className="flex flex-wrap items-center gap-2 px-4 lg:px-6">
-              <div className="relative w-full sm:max-w-xs">
+              <div className="relative w-full sm:max-w-60">
                 <SearchIcon className="pointer-events-none absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   placeholder={t("Search description / goal / ID")}
@@ -926,13 +931,21 @@ export default function TasksPage() {
             </div>
 
             {tasks.length === 0 ? (
-              <div className="mx-4 flex items-center justify-center rounded-lg border border-dashed py-20 text-muted-foreground text-sm lg:mx-6">
-                {t('No tasks yet. Click "New task" at the top right to start.')}
-              </div>
+              <EmptyState
+                icon={TargetIcon}
+                title={t("No tasks yet")}
+                description={t(
+                  "Create one with “New task” above. Its plan, evidence and findings will be tracked here.",
+                )}
+                className="py-20"
+              />
             ) : filtered.length === 0 ? (
-              <div className="mx-4 flex items-center justify-center rounded-lg border border-dashed py-20 text-muted-foreground text-sm lg:mx-6">
-                {t("No matching tasks.")}
-              </div>
+              <EmptyState
+                icon={SearchIcon}
+                title={t("No matching tasks.")}
+                description={t("Try a different search or clear the filters.")}
+                className="py-20"
+              />
             ) : (
               <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
                 <TableHeader className="[&_tr]:border-t">
@@ -984,7 +997,7 @@ export default function TasksPage() {
                       onSort={sortTasksBy}
                     />
                     <TableHead className="text-end">{t("Token")}</TableHead>
-                    <TableHead className="sticky end-0 z-10 bg-card text-end shadow-[-1px_0_0_0_hsl(var(--border))] rtl:shadow-[1px_0_0_0_hsl(var(--border))]">
+                    <TableHead className="sticky end-0 z-10 bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))] text-end shadow-[-1px_0_0_0_var(--border)] rtl:shadow-[1px_0_0_0_var(--border)]">
                       {t("Actions")}
                     </TableHead>
                   </TableRow>
@@ -1310,7 +1323,7 @@ const TaskRow = React.memo(function TaskRow({
           "—"
         )}
       </TableCell>
-      <TableCell className="sticky end-0 z-10 bg-card text-end shadow-[-1px_0_0_0_hsl(var(--border))] rtl:shadow-[1px_0_0_0_hsl(var(--border))] group-hover:bg-muted/50">
+      <TableCell className="sticky end-0 z-10 bg-card text-end shadow-[-1px_0_0_0_var(--border)] rtl:shadow-[1px_0_0_0_var(--border)] group-hover:bg-muted/50">
         <div className="flex items-center justify-end gap-0.5">
           <Button
             size="icon"
@@ -1839,9 +1852,9 @@ function TaskArchivesPanel({ onChanged }: { onChanged: () => void }) {
 
   return (
     <Card>
-      <CardContent className="flex flex-col gap-4 px-0 pt-6">
+      <CardContent className="flex flex-col gap-4 px-0">
         <div className="flex flex-wrap items-center gap-2 px-4 lg:px-6">
-          <div className="relative w-full sm:max-w-xs">
+          <div className="relative w-full sm:max-w-60">
             <SearchIcon className="pointer-events-none absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
@@ -1895,14 +1908,12 @@ function TaskArchivesPanel({ onChanged }: { onChanged: () => void }) {
             <Spinner />
           </div>
         ) : archives.length === 0 ? (
-          <Empty className="mx-4 border border-dashed lg:mx-6">
-            <EmptyHeader>
-              <EmptyTitle>{t("No task archives")}</EmptyTitle>
-              <EmptyDescription>
-                {t("Paused or terminal tasks can be archived from the current task list.")}
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <EmptyState
+            icon={ArchiveIcon}
+            title={t("No task archives")}
+            description={t("Paused or terminal tasks can be archived from the current task list.")}
+            className="py-20"
+          />
         ) : (
           <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
             <TableHeader className="[&_tr]:border-t">

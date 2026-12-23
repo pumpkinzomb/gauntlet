@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import {
   ArrowUpRightIcon,
+  BugIcon,
   ChevronRightIcon,
   FileTextIcon,
   FlaskConicalIcon,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { CopyButton } from "@/components/copy-button";
+import { EmptyState } from "@/components/empty-state";
 import { Markdown } from "@/components/markdown";
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -590,8 +592,12 @@ export function FindingsTable({
         })}
         {items.length === 0 && (
           <TableRow>
-            <TableCell colSpan={COLUMN_COUNT} className="py-12 text-center text-sm text-muted-foreground">
-              {t("No matching findings.")}
+            <TableCell colSpan={COLUMN_COUNT} className="whitespace-normal py-10">
+              <EmptyState
+                icon={BugIcon}
+                title={t("No matching findings.")}
+                description={t("Clear the filters, or check back once a task confirms a finding.")}
+              />
             </TableCell>
           </TableRow>
         )}

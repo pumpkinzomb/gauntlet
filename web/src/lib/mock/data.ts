@@ -3325,13 +3325,13 @@ const promptVersions: PromptVersion[] = [
     version: 3,
     ts: T("2026-11-13T10:00:00Z"),
     note: "Strengthen authorization bypass probing guidance",
-    template_text: "You are the ARTEX planner...",
+    template_text: "You are the GAUNTLET planner...",
   },
   {
     version: 2,
     ts: T("2026-11-08T10:00:00Z"),
     note: "Initial minor tuning",
-    template_text: "You are the ARTEX planner (v2)...",
+    template_text: "You are the GAUNTLET planner (v2)...",
   },
 ];
 
@@ -3339,7 +3339,7 @@ export function agentDetail(key: string): AgentDetail {
   const a = agents.find((x) => x.key === key) ?? agents[1];
   return {
     agent: a,
-    prompt: `You are the ARTEX "${a.name}".\nGoal: {{.Goal}}\nAsset overview: {{.AssetSummary}}\nRoute hint: {{.RouteHint}}\nProceed with the exploration based on the above and write the results back to the graph via tools.`,
+    prompt: `You are the GAUNTLET "${a.name}".\nGoal: {{.Goal}}\nAsset overview: {{.AssetSummary}}\nRoute hint: {{.RouteHint}}\nProceed with the exploration based on the above and write the results back to the graph via tools.`,
     variables: promptVars,
     versions: promptVersions,
     visibility: { mcp: [1, 2], skill: ["api-recon", "playwright-cli"] },

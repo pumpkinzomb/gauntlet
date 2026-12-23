@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { BarChart3Icon, ChevronLeftIcon, ChevronRightIcon, Loader2Icon, SearchIcon, TerminalIcon } from "lucide-react";
 
+import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -218,8 +219,12 @@ export default function CommandsPage() {
                   </TableRow>
                 ) : commands.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="py-12 text-center text-sm text-muted-foreground">
-                      {t("No tool execution records yet")}
+                    <TableCell colSpan={6} className="whitespace-normal py-10">
+                      <EmptyState
+                        icon={TerminalIcon}
+                        title={t("No tool execution records yet")}
+                        description={t("Commands appear here as agents run tools.")}
+                      />
                     </TableCell>
                   </TableRow>
                 ) : (

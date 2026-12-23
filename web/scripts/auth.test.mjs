@@ -186,7 +186,7 @@ test("HAR export keeps the active company and other traffic filters", async () =
     assert.equal(url.searchParams.get("method"), "GET");
     assert.equal(url.searchParams.get("since"), "2026-06-01T08:00:00Z");
     assert.equal(url.searchParams.get("until"), "2026-06-01T09:00:00Z");
-    assert.equal(b.downloads[0].download, "artex-traffic.har");
+    assert.equal(b.downloads[0].download, "gauntlet-traffic.har");
     assert.equal(b.downloads[0].clicked, true);
     assert.equal(b.downloads[0].removed, true);
     assert.deepEqual(b.revokedObjectURLs, ["blob:fixture"]);

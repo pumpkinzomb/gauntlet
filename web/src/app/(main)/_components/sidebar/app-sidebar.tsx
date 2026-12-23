@@ -7,6 +7,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 
 import { useShallow } from "zustand/react/shallow";
 
+import { BrandMark, BrandWordmark } from "@/components/brand";
 import {
   Sidebar,
   SidebarContent,
@@ -61,14 +62,10 @@ function AppSidebarInner(props: React.ComponentProps<typeof Sidebar>) {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild>
-              <Link prefetch={false} href="/function/tasks">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <picture className="contents">
-                  <source srcSet="/logo.webp" type="image/webp" />
-                  <img src="/logo.png" alt="ARTEX" width={40} height={40} className="shrink-0" />
-                </picture>
-                <span className="font-semibold text-base">{APP_CONFIG.name}</span>
+            <SidebarMenuButton asChild className="h-10 group-data-[collapsible=icon]:p-0!">
+              <Link prefetch={false} href="/function/tasks" aria-label={APP_CONFIG.name}>
+                <BrandMark className="size-7! group-data-[collapsible=icon]:size-8!" />
+                <BrandWordmark className="h-3.5! w-auto! text-sidebar-foreground! group-data-[collapsible=icon]:hidden" />
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>

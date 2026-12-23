@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { EmptyState } from "@/components/empty-state";
 import { FindingRetestDialog } from "@/components/finding-retest-dialog";
 import { ReadErrorNotice } from "@/components/read-error-notice";
 import { StatusBadge } from "@/components/status-badge";
@@ -1128,9 +1129,13 @@ export default function FindingsPage() {
             })}
             {groups.length === 0 && !groupsQuery.isError && (
               <Card>
-                <CardContent className="py-12 text-center text-sm text-muted-foreground">
+                <CardContent className="py-10">
                   {groupsQuery.data ? (
-                    t("No matching findings.")
+                    <EmptyState
+                      icon={BugIcon}
+                      title={t("No matching findings.")}
+                      description={t("Clear the filters, or check back once a task confirms a finding.")}
+                    />
                   ) : (
                     <div className="flex items-center justify-center">
                       <Spinner />

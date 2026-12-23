@@ -6,6 +6,7 @@ import { isCancelledError, useMutation, useQuery, useQueryClient } from "@tansta
 import { BotIcon, ListFilterIcon, PencilIcon, PlusIcon, ShieldAlertIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
+import { EmptyState } from "@/components/empty-state";
 import { ReadErrorNotice } from "@/components/read-error-notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -601,7 +602,7 @@ export default function InterceptPage() {
       <div className="flex items-center gap-2.5">
         <ShieldAlertIcon className="h-5 w-5 shrink-0" />
         <div>
-          <h1 className="text-lg font-semibold leading-tight">{t("Command interception")}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{t("Command interception")}</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             {t(
               "Tools are matched against interception rules before execution; unmatched commands can be judged by the model fallback",
@@ -680,14 +681,17 @@ export default function InterceptPage() {
               ) : loading ? (
                 <p className="p-6 text-sm text-muted-foreground">{t("Loading…")}</p>
               ) : rules.length === 0 ? (
-                <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
-                  <ShieldAlertIcon className="h-8 w-8 text-muted-foreground/40" />
-                  <p className="text-sm text-muted-foreground">{t("No rules yet")}</p>
-                  <Button size="sm" variant="outline" onClick={openNew}>
-                    <PlusIcon className="h-4 w-4" />
-                    {t("Create the first rule")}
-                  </Button>
-                </div>
+                <EmptyState
+                  icon={ShieldAlertIcon}
+                  title={t("No rules yet")}
+                  className="py-14"
+                  action={
+                    <Button size="sm" variant="outline" onClick={openNew}>
+                      <PlusIcon className="h-4 w-4" />
+                      {t("Create the first rule")}
+                    </Button>
+                  }
+                />
               ) : (
                 <Table>
                   <TableHeader>
