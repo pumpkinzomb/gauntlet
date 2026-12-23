@@ -8,6 +8,11 @@ COPY internal/managementnet/ ./internal/managementnet/
 COPY cmd/artex-egress-proxy/ ./cmd/artex-egress-proxy/
 ARG TARGETOS=linux
 ARG TARGETARCH
+# --build-arg GOPROXY=<mirror> overrides the module fetch host for
+# networks where proxy.golang.org TLS handshakes stall; the default
+# keeps upstream behavior unchanged.
+ARG GOPROXY=https://proxy.golang.org
+ENV GOPROXY=${GOPROXY}
 # Fail closed if BuildKit did not supply the target architecture. An empty
 # TARGETARCH would let Go fall back to the build host architecture, which is
 # how an amd64 binary can end up in a linux/arm64 image (#1458). The
