@@ -1,6 +1,6 @@
 ---
 name: active-directory
-description: "Invoke this skill when the task is authorized attack-path analysis or exploitation of an Active Directory environment: Kerberoasting, AS-REP roasting, DCSync, ADCS ESC1-ESC8 (and beyond) certificate abuse, delegation attacks (unconstrained, constrained, RBCD), NTLM relay, authentication coercion (PetitPotam-style), LAPS abuse, and BloodHound-driven attack-path analysis."
+description: "Invoke this skill when the task is authorized attack-path analysis or exploitation of an Active Directory environment: Kerberoasting, AS-REP roasting, DCSync, ADCS ESC1-ESC8 (and beyond) certificate abuse, delegation attacks (unconstrained, constrained, RBCD), NTLM relay, authentication coercion (PetitPotam-style), LAPS abuse, and BloodHound-driven attack-path analysis. For a read-only audit of domain settings, signing, shares and segmentation, use ad-network-audit instead."
 ---
 
 # Active Directory Attack Methodology
