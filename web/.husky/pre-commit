@@ -1,4 +1,11 @@
 # Git runs hooks from the repository root; the commands below expect web/.
+# A linked worktree's hook runs with GIT_DIR set (absolute) but GIT_WORK_TREE
+# unset. git then treats the first `cd` target as the work-tree root instead
+# of the real one, so the `git add` below stages the file at the wrong path
+# (a stray src/... at the repo top instead of web/src/...). Unsetting both
+# lets git re-detect the real worktree from the filesystem, same as an
+# ordinary interactive shell in the main checkout.
+unset GIT_DIR GIT_WORK_TREE
 cd web || exit 1
 npm run generate:presets
 git add src/lib/preferences/theme.ts
