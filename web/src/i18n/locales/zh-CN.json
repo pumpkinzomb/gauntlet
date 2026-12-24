@@ -3098,5 +3098,8 @@
   "Could not load: {names}. These values are unknown, not zero.": "无法加载：{names}。这些数值未知，并非为零。",
   "Not updated since {time}: {names}": "自 {time} 起未更新：{names}",
   "Latest {count}": "最近 {count} 条",
-  "Could not check for pending approvals. Agents may be waiting for a decision.": "无法检查待审批请求，可能有 Agent 正在等待决定。"
+  "Could not check for pending approvals. Agents may be waiting for a decision.": "无法检查待审批请求，可能有 Agent 正在等待决定。",
+  "{count} findings to triage": "{count} 个发现待分诊",
+  "Nothing needs a decision right now.": "目前没有需要决定的事项。",
+  "In {input} · Out {output}": "输入 {input} · 输出 {output}"
 }

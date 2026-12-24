@@ -18,7 +18,7 @@ import {
 import { toast } from "sonner";
 
 import { DreamerSettings } from "@/components/dreamer-settings";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusText } from "@/components/status-text";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -49,6 +49,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useQueryState } from "@/hooks/use-query-state";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
+import { formatTokens } from "@/lib/format";
 import { setVisibleInterval } from "@/lib/polling";
 import type { LLMProfile, Task } from "@/lib/types";
 
@@ -241,6 +242,45 @@ function TaskLLMControl({ task, profiles, onUpdated }: { task: Task; profiles: L
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The task in one line: what waits for a person, what runs, what was found, what it cost. Unknown figures are left out. */
+function TaskSummaryLine({
+  task,
+  pendingCount,
+  onOpenApprovals,
+}: {
+  task: Task;
+  pendingCount: number;
+  onOpenApprovals: () => void;
+}) {
+  const found = task.findings && Object.values(task.findings).reduce((sum, n) => sum + n, 0);
+  const facts: [string, React.ReactNode][] = [];
+  if (task.in_flight != null) facts.push([t("In flight"), task.in_flight]);
+  if (task.goals_total) facts.push([t("Goal progress"), `${task.goals_met ?? 0}/${task.goals_total}`]);
+  if (found != null) facts.push([t("Findings"), found]);
+  if (task.tokens) facts.push([t("Token usage"), formatTokens(task.tokens.input_tokens + task.tokens.output_tokens)]);
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground text-xs">
+      {pendingCount > 0 && (
+        <button
+          type="button"
+          onClick={onOpenApprovals}
+          className="rounded font-medium text-warning outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {t("Pending approvals ({count})", { count: pendingCount })}
+        </button>
+      )}
+      {facts.map(([label, value]) => (
+        <span key={label} className="whitespace-nowrap">
+          {label} <span className="font-medium text-foreground tabular-nums">{value}</span>
+        </span>
+      ))}
+      <span className="min-w-0 flex-1 basis-48 truncate" title={task.goal}>
+        {task.goal}
+      </span>
+    </div>
   );
 }
 
@@ -446,14 +486,17 @@ function TaskDetailInner() {
         ref={publishHeaderHeight}
         className="sticky top-0 z-10 flex flex-col gap-2 border-b bg-background/95 px-4 py-2.5 backdrop-blur lg:px-6"
       >
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <SidebarTrigger className="-ms-1" />
           <Button asChild variant="ghost" size="icon" className="size-7">
             <Link href="/function/tasks">
               <ArrowLeftIcon />
             </Link>
           </Button>
-          <h1 className="min-w-0 flex-1 truncate text-sm font-semibold" title={task.name || task.description}>
+          <h1
+            className="min-w-0 flex-1 truncate max-sm:basis-[70%] font-semibold text-base"
+            title={task.name || task.description}
+          >
             {task.name || task.description}
           </h1>
           <code className="hidden rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground sm:inline">
@@ -461,13 +504,13 @@ function TaskDetailInner() {
           </code>
           <Separator orientation="vertical" className="mx-1 hidden h-4 sm:block" />
           <TaskLLMControl task={task} profiles={profiles} onUpdated={load} />
-          <StatusBadge domain={terminal ? "task" : "engine"} value={terminal ? task.status : engineMode} dot />
+          <StatusText domain={terminal ? "task" : "engine"} value={terminal ? task.status : engineMode} />
           {planning && (
             <>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span className="inline-flex">
-                    <StatusBadge domain="planning" value={planning.state} dot />
+                    <StatusText domain="planning" value={planning.state} />
                   </span>
                 </TooltipTrigger>
                 <TooltipContent className="max-w-sm break-words">{planning.reason}</TooltipContent>
@@ -535,7 +578,7 @@ function TaskDetailInner() {
             {controlLabel}
           </Button>
         </div>
-        <p className="truncate text-xs text-muted-foreground">{task.goal}</p>
+        <TaskSummaryLine task={task} pendingCount={interceptPendingCount} onOpenApprovals={() => setTab("intercept")} />
         <ScopeApprovalBanner key={id} taskId={id} />
         {/* Tabs */}
         <div className="no-scrollbar min-w-0 overflow-x-auto">
@@ -544,7 +587,7 @@ function TaskDetailInner() {
               <TabsTrigger key={tabItem.value} value={tabItem.value}>
                 {tabItem.label}
                 {tabItem.value === "intercept" && interceptPendingCount > 0 && (
-                  <span className="ms-1.5 inline-flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-amber-500 px-1 text-xs font-semibold leading-none text-amber-950">
+                  <span className="ms-1.5 inline-flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-warning px-1 text-xs font-semibold leading-none text-background">
                     {interceptPendingCount > 99 ? "99+" : interceptPendingCount}
                   </span>
                 )}
@@ -560,7 +603,7 @@ function TaskDetailInner() {
           <SessionsTab taskId={id} taskPaused={task?.status === "paused"} pendingIntercepts={pendingSummary.agents} />
         </TabsContent>
         <TabsContent value="overview" className="mt-0">
-          <OverviewTab taskId={id} />
+          <OverviewTab key={id} taskId={id} />
         </TabsContent>
         <TabsContent value="graph" className="mt-0">
           <GraphTab taskId={id} />
@@ -572,7 +615,7 @@ function TaskDetailInner() {
           <DreamerSettings key={id} taskId={id} />
         </TabsContent>
         <TabsContent value="findings" className="mt-0">
-          <FindingsTab taskId={id} />
+          <FindingsTab key={id} taskId={id} />
         </TabsContent>
         <TabsContent value="retests" className="mt-0">
           <RetestsTab key={id} taskId={id} />

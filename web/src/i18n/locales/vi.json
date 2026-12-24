@@ -3098,5 +3098,8 @@
   "Could not load: {names}. These values are unknown, not zero.": "Không tải được: {names}. Các giá trị này chưa xác định, không phải bằng 0.",
   "Not updated since {time}: {names}": "Chưa cập nhật từ {time}: {names}",
   "Latest {count}": "{count} mục mới nhất",
-  "Could not check for pending approvals. Agents may be waiting for a decision.": "Không thể kiểm tra các phê duyệt đang chờ. Có thể có agent đang chờ quyết định."
+  "Could not check for pending approvals. Agents may be waiting for a decision.": "Không thể kiểm tra các phê duyệt đang chờ. Có thể có agent đang chờ quyết định.",
+  "{count} findings to triage": "{count} phát hiện cần phân loại",
+  "Nothing needs a decision right now.": "Hiện không có gì cần quyết định.",
+  "In {input} · Out {output}": "Vào {input} · Ra {output}"
 }

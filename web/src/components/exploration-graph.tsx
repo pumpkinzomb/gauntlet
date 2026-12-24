@@ -149,7 +149,7 @@ const summaryFields: Record<ExploreKind, string[]> = {
   digest: ["body"],
 };
 
-function nodeSummary(n: TaskNode): string {
+export function nodeSummary(n: TaskNode): string {
   const raw = n.payload ?? "";
   const fields = summaryFields[viewKind(n)] ?? [];
   if (fields.length && raw.trim()) {

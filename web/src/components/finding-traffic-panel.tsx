@@ -137,7 +137,7 @@ export function FindingTrafficPanel({
             </Empty>
           ) : (
             data.bindings.map((b, index) => (
-              <div key={b.id} className="flex min-w-0 flex-col gap-2 rounded-md border p-3">
+              <div key={b.id} className="flex min-w-0 flex-col gap-2 border-t pt-3 first:border-t-0 first:pt-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline">
                     {index + 1}. {ROLES[b.role]}

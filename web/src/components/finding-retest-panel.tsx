@@ -118,7 +118,7 @@ export function FindingRetestPanel({
         ) : null}
         {!error && items
           ? items.map((item) => (
-              <div key={item.id} className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
+              <div key={item.id} className="flex min-w-0 flex-col gap-2 border-t pt-3 first:border-t-0 first:pt-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge
                     variant={item.status === "completed" && item.verdict === "reproduced" ? "destructive" : "secondary"}

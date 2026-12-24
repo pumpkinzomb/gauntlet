@@ -5,25 +5,16 @@ import * as React from "react";
 import Link from "next/link";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowUpRightIcon,
-  BugIcon,
-  ChevronRightIcon,
-  CircleCheckIcon,
-  ClockIcon,
-  DownloadIcon,
-  FileUpIcon,
-  InfoIcon,
-  SearchIcon,
-  ShieldAlertIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { ArrowUpRightIcon, BugIcon, ChevronRightIcon, DownloadIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/empty-state";
+import { FilterBar } from "@/components/filter-bar";
 import { FindingRetestDialog } from "@/components/finding-retest-dialog";
+import { type Metric, MetricStrip } from "@/components/metric-strip";
+import { PageHeader } from "@/components/page-header";
 import { ReadErrorNotice } from "@/components/read-error-notice";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusText } from "@/components/status-text";
 import { TablePagination } from "@/components/table-pagination";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -663,15 +654,19 @@ export default function FindingsPage() {
     ]);
   };
 
-  const statCards = [
-    { label: t("Total findings"), value: stats.total, icon: BugIcon },
-    { label: t("Pending"), value: stats.pending, tone: "text-amber-500", icon: ClockIcon },
-    { label: t("Submitted"), value: stats.submitted, tone: "text-amber-500", icon: FileUpIcon },
-    { label: t("Accepted"), value: stats.accepted, tone: "text-emerald-500", icon: CircleCheckIcon },
-    { label: t("Critical"), value: stats.critical, tone: "text-rose-600", icon: ShieldAlertIcon },
-    { label: t("High"), value: stats.high, tone: "text-red-500", icon: TriangleAlertIcon },
-    { label: t("Medium"), value: stats.medium, tone: "text-amber-500", icon: TriangleAlertIcon },
-    { label: t("Low"), value: stats.low, tone: "text-slate-500", icon: InfoIcon },
+  const stat = (key: keyof typeof stats & string, label: string, tone?: Metric["tone"]): Metric => {
+    const value = stats[key] as number;
+    return { key, label, value: statsLoaded ? value : "—", tone: statsLoaded && value > 0 ? tone : undefined };
+  };
+  const metrics = [
+    stat("pending", t("Pending"), "amber"),
+    stat("critical", t("Critical"), "red"),
+    stat("high", t("High"), "red"),
+    stat("medium", t("Medium")),
+    stat("low", t("Low")),
+    stat("submitted", t("Submitted")),
+    stat("accepted", t("Accepted")),
+    stat("total", t("Total findings")),
   ];
 
   // The "current filter" count in the export dialog: both views share the same filters, only the counting source differs.
@@ -737,46 +732,87 @@ export default function FindingsPage() {
   );
 
   return (
-    <div className="flex flex-1 flex-col gap-4 md:gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t("Findings")}</h1>
-          <p className="text-muted-foreground text-sm">{t("Cross-task vulnerability overview")}</p>
-        </div>
-        <Tabs
-          value={view}
-          onValueChange={(v) => {
-            const next = v as FindingView;
-            setUrlView(next);
-            dispatch({ type: "viewChanged", view: next });
-          }}
-        >
-          <TabsList>
-            <TabsTrigger value="flat">{t("All findings")}</TabsTrigger>
-            <TabsTrigger value="grouped">{t("By task")}</TabsTrigger>
-            <TabsTrigger value="asset">{t("By asset")}</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
-      <div className="flex flex-1 flex-col gap-4 md:gap-6">
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-8">
-          {statCards.map((stat) => {
-            const StatIcon = stat.icon;
-            return (
-              <Card key={stat.label} className="gap-1 py-4">
-                <CardHeader className="px-4">
-                  <CardDescription>{stat.label}</CardDescription>
-                  <CardTitle className={cn("flex items-center gap-2 text-2xl tabular-nums", stat.tone)}>
-                    <StatIcon className="size-5" aria-hidden="true" />
-                    {statsLoaded ? stat.value : "—"}
-                  </CardTitle>
-                </CardHeader>
-              </Card>
-            );
-          })}
-        </div>
+    <div className="flex flex-1 flex-col gap-4">
+      <PageHeader
+        title={t("Findings")}
+        description={t("Cross-task vulnerability overview")}
+        actions={
+          <Tabs
+            value={view}
+            onValueChange={(v) => {
+              const next = v as FindingView;
+              setUrlView(next);
+              dispatch({ type: "viewChanged", view: next });
+            }}
+          >
+            <TabsList>
+              <TabsTrigger value="flat">{t("All findings")}</TabsTrigger>
+              <TabsTrigger value="grouped">{t("By task")}</TabsTrigger>
+              <TabsTrigger value="asset">{t("By asset")}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        }
+      />
+      <div className="flex flex-1 flex-col gap-4">
+        <MetricStrip items={metrics} />
+        {statsQuery.isError && <ReadErrorNotice error={statsQuery.error} onRetry={() => void statsQuery.refetch()} />}
 
-        <div className="flex flex-wrap items-center gap-2">
+        <FilterBar
+          trailing={
+            <>
+              {selectedIds.size > 0 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {t("{count} selected", { count: selectedIds.size })}
+                  </span>
+                  <Select
+                    value=""
+                    onValueChange={(v) => {
+                      if (v) void applyBulkStatus(v as FindingStatus);
+                    }}
+                    disabled={bulkBusy}
+                  >
+                    <SelectTrigger size="sm" className="w-40" aria-label={t("Set the status of the selected findings")}>
+                      <SelectValue placeholder={bulkBusy ? t("Updating…") : t("Set status")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FINDING_STATUSES.map((st) => (
+                        <SelectItem key={st} value={st}>
+                          {statusMeta("finding", st).label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value=""
+                    onValueChange={(v) => {
+                      if (v) void applyBulkReportState(v as FindingReportState);
+                    }}
+                    disabled={bulkBusy}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      className="w-44"
+                      aria-label={t("Set the report stage of the selected findings")}
+                    >
+                      <SelectValue placeholder={bulkBusy ? t("Updating…") : t("Set report stage")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FINDING_REPORT_STATES.map((st) => (
+                        <SelectItem key={st} value={st}>
+                          {REPORT_STATE_META[st].label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              <Button size="sm" variant="outline" onClick={() => dispatch({ type: "exportOpened" })}>
+                <DownloadIcon /> {t("Export")}
+              </Button>
+            </>
+          }
+        >
           <InputGroup className="w-full sm:w-72">
             <InputGroupInput
               type="search"
@@ -819,7 +855,7 @@ export default function FindingsPage() {
             value={status}
             onValueChange={(v) => dispatch({ type: "filterChanged", patch: { status: v as "all" | FindingStatus } })}
           >
-            <SelectTrigger size="sm" className="w-32">
+            <SelectTrigger size="sm" className="max-w-48 max-sm:max-w-none max-sm:flex-1">
               <SelectValue placeholder={t("Status")} />
             </SelectTrigger>
             <SelectContent>
@@ -838,7 +874,7 @@ export default function FindingsPage() {
               dispatch({ type: "filterChanged", patch: { reportState: v as "all" | FindingReportState } })
             }
           >
-            <SelectTrigger size="sm" className="w-40">
+            <SelectTrigger size="sm" className="max-w-48 max-sm:max-w-none max-sm:flex-1">
               <SelectValue placeholder={t("Report stage")} />
             </SelectTrigger>
             <SelectContent>
@@ -857,7 +893,7 @@ export default function FindingsPage() {
               dispatch({ type: "filterChanged", patch: { verificationStatus: v as "all" | VerificationStatus } })
             }
           >
-            <SelectTrigger size="sm" className="w-48">
+            <SelectTrigger size="sm" className="max-w-48 max-sm:max-w-none max-sm:flex-1">
               <SelectValue placeholder={t("Verification")} />
             </SelectTrigger>
             <SelectContent>
@@ -871,7 +907,7 @@ export default function FindingsPage() {
           </Select>
 
           <Select value={vulnclass} onValueChange={(v) => dispatch({ type: "filterChanged", patch: { vulnclass: v } })}>
-            <SelectTrigger size="sm" className="w-40">
+            <SelectTrigger size="sm" className="max-w-48 max-sm:max-w-none max-sm:flex-1">
               <SelectValue placeholder={t("Vulnerability type")} />
             </SelectTrigger>
             <SelectContent>
@@ -888,7 +924,7 @@ export default function FindingsPage() {
           </Select>
 
           <Select value={task} onValueChange={(v) => dispatch({ type: "filterChanged", patch: { task: v } })}>
-            <SelectTrigger size="sm" className="w-48">
+            <SelectTrigger size="sm" className="max-w-48 max-sm:max-w-none max-sm:flex-1">
               <SelectValue placeholder={t("Task")} />
             </SelectTrigger>
             <SelectContent>
@@ -923,7 +959,7 @@ export default function FindingsPage() {
             value={sort}
             onValueChange={(v) => dispatch({ type: "filterChanged", patch: { sort: v as "severity" | "time" } })}
           >
-            <SelectTrigger size="sm" className="w-36">
+            <SelectTrigger size="sm" className="max-w-48 max-sm:max-w-none max-sm:flex-1">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -931,60 +967,7 @@ export default function FindingsPage() {
               <SelectItem value="time">{t("By time")}</SelectItem>
             </SelectContent>
           </Select>
-
-          <div className="ms-auto flex items-center gap-3">
-            {selectedIds.size > 0 && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {t("{count} selected", { count: selectedIds.size })}
-                </span>
-                <Select
-                  value=""
-                  onValueChange={(v) => {
-                    if (v) void applyBulkStatus(v as FindingStatus);
-                  }}
-                  disabled={bulkBusy}
-                >
-                  <SelectTrigger size="sm" className="w-40" aria-label={t("Set the status of the selected findings")}>
-                    <SelectValue placeholder={bulkBusy ? t("Updating…") : t("Set status")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {FINDING_STATUSES.map((st) => (
-                      <SelectItem key={st} value={st}>
-                        {statusMeta("finding", st).label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  value=""
-                  onValueChange={(v) => {
-                    if (v) void applyBulkReportState(v as FindingReportState);
-                  }}
-                  disabled={bulkBusy}
-                >
-                  <SelectTrigger
-                    size="sm"
-                    className="w-44"
-                    aria-label={t("Set the report stage of the selected findings")}
-                  >
-                    <SelectValue placeholder={bulkBusy ? t("Updating…") : t("Set report stage")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {FINDING_REPORT_STATES.map((st) => (
-                      <SelectItem key={st} value={st}>
-                        {REPORT_STATE_META[st].label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-            <Button size="sm" variant="outline" onClick={() => dispatch({ type: "exportOpened" })}>
-              <DownloadIcon /> {t("Export")}
-            </Button>
-          </div>
-        </div>
+        </FilterBar>
 
         {view === "flat" && flatListCard}
 
@@ -1088,13 +1071,13 @@ export default function FindingsPage() {
                         </div>
                       </button>
                       <div className="flex flex-wrap items-center gap-2">
-                        {group.task_status && <StatusBadge domain="task" value={group.task_status} dot />}
+                        {group.task_status && <StatusText domain="task" value={group.task_status} />}
                         {SEVERITIES.map((level) => {
                           const count = group[level];
                           if (count === 0) return null;
                           return (
                             <span key={level} className="inline-flex items-center gap-1">
-                              <StatusBadge domain="severity" value={level} dot />
+                              <StatusText domain="severity" value={level} />
                               <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
                             </span>
                           );

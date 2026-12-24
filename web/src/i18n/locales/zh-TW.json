@@ -3098,5 +3098,8 @@
   "Could not load: {names}. These values are unknown, not zero.": "無法載入：{names}。這些數值未知，並非為零。",
   "Not updated since {time}: {names}": "自 {time} 起未更新：{names}",
   "Latest {count}": "最近 {count} 筆",
-  "Could not check for pending approvals. Agents may be waiting for a decision.": "無法檢查待審核請求，可能有 Agent 正在等待決定。"
+  "Could not check for pending approvals. Agents may be waiting for a decision.": "無法檢查待審核請求，可能有 Agent 正在等待決定。",
+  "{count} findings to triage": "{count} 個發現待分類",
+  "Nothing needs a decision right now.": "目前沒有需要決定的事項。",
+  "In {input} · Out {output}": "輸入 {input} · 輸出 {output}"
 }

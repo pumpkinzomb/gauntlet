@@ -3098,5 +3098,8 @@
   "Could not load: {names}. These values are unknown, not zero.": "No se pudo cargar: {names}. Estos valores se desconocen; no son cero.",
   "Not updated since {time}: {names}": "Sin actualizar desde las {time}: {names}",
   "Latest {count}": "Últimos {count}",
-  "Could not check for pending approvals. Agents may be waiting for a decision.": "No se pudieron comprobar las aprobaciones pendientes. Puede haber agentes esperando una decisión."
+  "Could not check for pending approvals. Agents may be waiting for a decision.": "No se pudieron comprobar las aprobaciones pendientes. Puede haber agentes esperando una decisión.",
+  "{count} findings to triage": "{count} hallazgos por clasificar",
+  "Nothing needs a decision right now.": "Nada requiere una decisión ahora mismo.",
+  "In {input} · Out {output}": "Entrada {input} · Salida {output}"
 }

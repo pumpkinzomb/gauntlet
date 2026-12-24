@@ -3098,5 +3098,8 @@
   "Could not load: {names}. These values are unknown, not zero.": "Gagal dimuat: {names}. Nilai ini tidak diketahui, bukan nol.",
   "Not updated since {time}: {names}": "Tidak diperbarui sejak {time}: {names}",
   "Latest {count}": "{count} terbaru",
-  "Could not check for pending approvals. Agents may be waiting for a decision.": "Tidak dapat memeriksa persetujuan yang tertunda. Agen mungkin sedang menunggu keputusan."
+  "Could not check for pending approvals. Agents may be waiting for a decision.": "Tidak dapat memeriksa persetujuan yang tertunda. Agen mungkin sedang menunggu keputusan.",
+  "{count} findings to triage": "{count} temuan perlu ditriase",
+  "Nothing needs a decision right now.": "Tidak ada yang memerlukan keputusan saat ini.",
+  "In {input} · Out {output}": "Masuk {input} · Keluar {output}"
 }

@@ -1611,6 +1611,8 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (seg[0] === "tasks" && seg[2] === "dreamer" && seg[3] === "candidates" && m === "GET")
     return { items: [], next_before: "" };
   if (seg[0] === "tasks" && seg[2] === "coverage-graph") return D.coverageGraph;
+  if (seg[0] === "tasks" && seg[2] === "egress" && m === "GET") return D.taskEgress;
+  if (seg[0] === "tasks" && seg[2] === "jepa" && m === "GET") return D.taskJepa;
   if (seg[0] === "tasks" && seg[2] === "asset-refs") return D.assetRefsFor(Number(q.get("asset_id") ?? 0));
 
   // ── Task test scope (add/remove/query) ──

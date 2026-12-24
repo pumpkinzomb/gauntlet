@@ -3098,5 +3098,8 @@
   "Could not load: {names}. These values are unknown, not zero.": "Yüklenemedi: {names}. Bu değerler sıfır değil, bilinmiyor.",
   "Not updated since {time}: {names}": "{time} saatinden beri güncellenmedi: {names}",
   "Latest {count}": "Son {count}",
-  "Could not check for pending approvals. Agents may be waiting for a decision.": "Bekleyen onaylar kontrol edilemedi. Agent'lar bir karar bekliyor olabilir."
+  "Could not check for pending approvals. Agents may be waiting for a decision.": "Bekleyen onaylar kontrol edilemedi. Agent'lar bir karar bekliyor olabilir.",
+  "{count} findings to triage": "Sınıflandırılacak {count} bulgu",
+  "Nothing needs a decision right now.": "Şu anda karar bekleyen bir şey yok.",
+  "In {input} · Out {output}": "Giriş {input} · Çıkış {output}"
 }

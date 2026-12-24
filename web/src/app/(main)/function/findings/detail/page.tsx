@@ -17,7 +17,7 @@ import { FindingTrafficPanel } from "@/components/finding-traffic-panel";
 import { Markdown } from "@/components/markdown";
 import { ReadErrorNotice } from "@/components/read-error-notice";
 import { ScrollToEndArea } from "@/components/scroll-to-bottom-button";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusText } from "@/components/status-text";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -71,7 +71,7 @@ function ReviewField<T extends string>({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col items-start justify-between gap-1.5 bg-card @xs:px-3 px-2 py-3">
+    <div className="flex min-w-0 flex-col items-start justify-between gap-1 bg-card px-4 py-3">
       <dt className="text-muted-foreground text-xs">{label}</dt>
       <dd className="w-full [&>span]:whitespace-normal">
         {readOnly ? (
@@ -81,7 +81,7 @@ function ReviewField<T extends string>({
             <SelectTrigger
               size="sm"
               aria-label={`${label} · ${optionLabel(value)}`}
-              className="-ms-1 w-max max-w-full gap-1 border-transparent px-1 py-1 hover:border-border hover:bg-muted data-[size=sm]:h-auto [&>span]:whitespace-normal"
+              className="-ms-2 w-max max-w-full gap-1 border-transparent px-2 py-1 hover:bg-muted data-[size=sm]:h-auto dark:bg-transparent [&>span]:whitespace-normal"
             >
               {children}
             </SelectTrigger>
@@ -254,7 +254,7 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
           {report && <CopyButton text={report} label={t("Copy report")} successMessage={t("Detailed report copied")} />}
         </div>
         <div className="space-y-2">
-          <h1 className="font-semibold @2xl:text-2xl text-xl tracking-tight">{title}</h1>
+          <h1 className="font-semibold text-xl">{title}</h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-muted-foreground text-xs">
             {finding.vulnclass && finding.vulnclass !== title && (
               <code className="rounded bg-muted px-1.5 py-0.5">
@@ -284,7 +284,7 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-xl border">
+        <div className="overflow-hidden rounded-lg border">
           <dl className="grid @3xl:grid-cols-4 grid-cols-2 gap-px bg-border">
             <ReviewField
               label={t("Severity")}
@@ -294,7 +294,7 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
               readOnly={finding.inherited}
               onChange={changeSeverity}
             >
-              <StatusBadge domain="severity" value={finding.severity} dot />
+              <StatusText domain="severity" value={finding.severity} />
             </ReviewField>
             <ReviewField
               label={t("Triage status")}
@@ -304,7 +304,7 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
               readOnly={finding.inherited}
               onChange={changeStatus}
             >
-              <StatusBadge domain="finding" value={finding.status} dot />
+              <StatusText domain="finding" value={finding.status} />
             </ReviewField>
             <ReviewField
               label={t("Report stage")}
@@ -316,7 +316,7 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
             >
               <ReportStateBadge state={finding.report_state} />
             </ReviewField>
-            <div className="flex min-w-0 flex-col justify-between gap-1.5 bg-muted @xs:px-3 px-2 py-3">
+            <div className="flex min-w-0 flex-col justify-between gap-1 bg-card px-4 py-3">
               <dt className="text-muted-foreground text-xs">{t("Automated verification")}</dt>
               <dd className="flex items-center py-1 text-sm [&>span]:whitespace-normal">
                 {finding.verification_status ? (
@@ -335,15 +335,15 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
             </div>
           </dl>
           {finding.verification_note?.trim() && (
-            <div className="flex items-start gap-2 border-t bg-muted/40 px-3 py-2 text-sm">
+            <div className="flex items-start gap-2 border-t bg-card px-4 py-2">
               <InfoIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               <p className="whitespace-pre-wrap leading-relaxed">{finding.verification_note}</p>
             </div>
           )}
         </div>
         {finding.report_stale && (
-          <Alert className="border-amber-500/40 bg-amber-500/5">
-            <TriangleAlertIcon className="text-amber-700 dark:text-amber-400" />
+          <Alert className="border-warning/40 bg-warning/5">
+            <TriangleAlertIcon className="text-warning" />
             <AlertDescription className="text-foreground">
               {t("Traffic evidence has changed; the detailed report is pending an update.")}
             </AlertDescription>

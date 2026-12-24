@@ -3098,5 +3098,8 @@
   "Could not load: {names}. These values are unknown, not zero.": "불러오지 못함: {names}. 이 값은 0이 아니라 알 수 없는 상태입니다.",
   "Not updated since {time}: {names}": "{time}부터 갱신되지 않음: {names}",
   "Latest {count}": "최근 {count}개",
-  "Could not check for pending approvals. Agents may be waiting for a decision.": "대기 중인 승인을 확인하지 못했습니다. 에이전트가 결정을 기다리고 있을 수 있습니다."
+  "Could not check for pending approvals. Agents may be waiting for a decision.": "대기 중인 승인을 확인하지 못했습니다. 에이전트가 결정을 기다리고 있을 수 있습니다.",
+  "{count} findings to triage": "분류할 발견 사항 {count}개",
+  "Nothing needs a decision right now.": "지금 결정이 필요한 항목이 없습니다.",
+  "In {input} · Out {output}": "입력 {input} · 출력 {output}"
 }
