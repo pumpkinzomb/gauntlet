@@ -323,7 +323,7 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
                   <>
                     <VerificationBadge finding={finding} />
                     {finding.verification_status === "verified" && (
-                      <span className="ml-1.5 font-mono text-muted-foreground text-xs">
+                      <span className="ms-1.5 font-mono text-muted-foreground text-xs">
                         {finding.confirmation_method}
                       </span>
                     )}
