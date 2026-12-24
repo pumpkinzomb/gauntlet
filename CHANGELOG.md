@@ -12,6 +12,8 @@ All notable changes to this project are documented in this file. The format is b
 
 - **SSTI findings are confirmed by replay.** A server-side template injection finding that passes the quote check is replayed with a random multiplication and a negative control, inside the task's approved scope, and is verified only when that confirms it. It is refuted and left unverified only when everything quoted was tested and nothing was evaluated; a replay that left anything untested or undecided leaves it `not_assessed`. Only GET is replayed unless `ARTEX_VERIFY_REPLAY_POST=1`, and a request with a method override is never replayed. Migration 0051 adds `findings.confirmation_method` (`quote`, `replay`, `cors-header`), returned by the findings API and shown on a verified finding.
 
+- **Red-team skills for post-breach and identity work.** Five shipped skills adapted from the [BitterSecurity/Decepticon](https://github.com/BitterSecurity/Decepticon) playbooks (Apache-2.0), covering areas the base skill set did not: Active Directory (Kerberoasting, AS-REP roasting, DCSync, ADCS ESC1-ESC8, delegation, coercion/relay), cloud exploitation (AWS/Azure/GCP IAM, IMDS, managed identity), post-exploitation (credential access, lateral movement, privilege escalation), social engineering (methodology only, no live kits), and password cracking. Each keeps GAUNTLET's evidence discipline: findings need replayable proof, access-control claims need a second identity, and destructive steps only against test-created resources. Skill files only; no engine or prompt changes.
+
 ## [0.8.0] - 2026-12-24
 
 ### Changed
