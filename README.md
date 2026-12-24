@@ -10,11 +10,11 @@
 Self-hosted multi-agent offensive security. A planner explores, workers run real tools,
 and every finding stays bound to the assets and HTTP traffic that prove it.
 
-[![Release](https://badgen.net/github/release/BaaRai/ARTEX?label=release&color=6b34db)](https://github.com/BaaRai/ARTEX/releases)
-[![License](https://img.shields.io/github/license/BaaRai/ARTEX?color=6b34db)](LICENSE)
+[![Release](https://badgen.net/github/release/pumpkinzomb/gauntlet?label=release&color=6b34db)](https://github.com/pumpkinzomb/gauntlet/releases)
+[![License](https://img.shields.io/github/license/pumpkinzomb/gauntlet?color=6b34db)](LICENSE)
 [![X](web/public/x-badge.svg)](https://x.com/racem_m3lm)
-[![CI](https://github.com/BaaRai/ARTEX/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BaaRai/ARTEX/actions/workflows/ci.yml)
-[![Go](https://img.shields.io/github/go-mod/go-version/BaaRai/ARTEX?color=6b34db)](go.mod)
+[![CI](https://github.com/pumpkinzomb/gauntlet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pumpkinzomb/gauntlet/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/github/go-mod/go-version/pumpkinzomb/gauntlet?color=6b34db)](go.mod)
 [![Discord](https://img.shields.io/badge/Discord-join%20the%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/VKyvMTcgXh)
 
 [Quick start](#quick-start) · [Install guide](INSTALL.md) · [Screenshots](#screenshots) · [How it works](#how-it-works) · [Installation](#installation) · [Configuration](#configuration) · [Security](SECURITY.md)
@@ -50,8 +50,8 @@ justify it, and every autonomous action passes through scope rules, approval gat
 ## Quick start
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
-cd ARTEX
+git clone https://github.com/pumpkinzomb/gauntlet.git
+cd gauntlet
 cp .env.example .env            # set POSTGRES_PASSWORD, ARTEX_RUNNER_TOKEN (and optionally an LLM key)
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
@@ -77,7 +77,8 @@ docker compose logs artex | grep "Setup token"
 > [Docker Desktop on Windows and macOS](#docker-desktop-on-windows-and-macos).
 
 > Multi-arch release images (`linux/amd64`, `linux/arm64`) are published to GitHub Container
-> Registry at `ghcr.io/baarai/artex`; `0.7.1` and later pull anonymously. For pulling the
+> Registry at `ghcr.io/baarai/artex`; these are the upstream images, and `0.7.1` and later pull anonymously. This fork has not
+> published images yet. For pulling the
 > prebuilt image and all other installation paths (script, binaries, source, release archives),
 > see [Installation](#installation).
 
@@ -392,8 +393,8 @@ worker remains confined to the intent it claimed.
 ### Option 1: one-click install script (recommended)
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
-cd ARTEX
+git clone https://github.com/pumpkinzomb/gauntlet.git
+cd gauntlet
 ./install.sh
 ```
 
@@ -413,8 +414,8 @@ first-run claim), or keep loopback and use a reverse proxy or SSH tunnel.
 Build from a checkout with Docker Compose:
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
-cd ARTEX
+git clone https://github.com/pumpkinzomb/gauntlet.git
+cd gauntlet
 cp .env.example .env            # set POSTGRES_PASSWORD, optionally ANTHROPIC_API_KEY
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
@@ -485,8 +486,8 @@ checkout build. It pins `0.7.1` unless `ARTEX_IMAGE_TAG` overrides it. Download 
 `.env.example` for the initial installation:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/docker-compose.ghcr.yml
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/.env.example
+curl -fsSLO https://raw.githubusercontent.com/pumpkinzomb/gauntlet/main/docker-compose.ghcr.yml
+curl -fsSLO https://raw.githubusercontent.com/pumpkinzomb/gauntlet/main/.env.example
 cp .env.example .env            # set POSTGRES_PASSWORD, ARTEX_RUNNER_TOKEN (openssl rand -hex 32)
 docker compose -f docker-compose.ghcr.yml --profile build-only pull
 # --profile build-only also pulls artex-worker and artex-egress-proxy. The runner
@@ -602,7 +603,8 @@ trust boundary, tool list, resource use and troubleshooting.
 
 ### Option 3: prebuilt binaries (Releases)
 
-Download the zip for your platform from [Releases](https://github.com/BaaRai/ARTEX/releases). It
+This fork has not published a release yet; until it does, build from source (option 4). Once it
+has, download the zip for your platform from [Releases](https://github.com/pumpkinzomb/gauntlet/releases). It
 contains `artex`, `start.sh` (`start.bat` on Windows), `skills/` and `config.example.json`:
 
 ```bash
@@ -622,7 +624,7 @@ neither.
 
 ```bash
 sha256sum -c SHA256SUMS                           # add --ignore-missing if you downloaded only some zips
-gh attestation verify <zip> --repo BaaRai/ARTEX   # built by this repository's release workflow
+gh attestation verify <zip> --repo pumpkinzomb/gauntlet   # built by this repository's release workflow
 ```
 
 ### Option 4: build the single binary from source
@@ -1051,7 +1053,7 @@ when the database holds encrypted secrets and no key is available.
 Daily cron example (03:20, operator crontab):
 
 ```
-20 3 * * * cd /path/to/ARTEX && scripts/backup.sh --with-data >> backups/backup.log 2>&1
+20 3 * * * cd /path/to/gauntlet && scripts/backup.sh --with-data >> backups/backup.log 2>&1
 ```
 
 ### Updating and upgrading
@@ -1098,7 +1100,7 @@ Your data is unaffected: `./data`, the `pgdata` volume and `./skills` are not pa
 #### Option 1: one-click update script
 
 ```bash
-cd ARTEX
+cd gauntlet
 ./update.sh
 ```
 
@@ -1109,7 +1111,7 @@ frontend static assets, then recompile `./artex`; restart the process for it to 
 #### Option 2: Docker (Compose or GHCR image)
 
 ```bash
-cd ARTEX
+cd gauntlet
 git pull
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
@@ -1261,7 +1263,7 @@ Operational security properties:
 
 ## About this project
 
-GAUNTLET is a fork of [ARTEX](https://github.com/BaaRai/ARTEX) and keeps its license and credits. Commands, image names, environment variables and API identifiers still use the `artex` / `ARTEX_` names.
+GAUNTLET is a fork of [ARTEX](https://github.com/BaaRai/ARTEX) and keeps its license and credits. Commands, binaries, Compose service and volume names, local image tags, the Helm chart name and its Kubernetes object names, environment variables, HTTP headers and API identifiers still use the `artex` / `ARTEX_` names. So do the prebuilt images that `docker-compose.ghcr.yml` and the `docker pull` commands use (`ghcr.io/baarai/artex*`): they are upstream builds. This fork's release workflow and Helm chart name `ghcr.io/pumpkinzomb/gauntlet*`, which is not published yet.
 
 The upstream repository is the actively maintained community continuation of ARTEX, originally by [Autumn-27](https://github.com/Autumn-27). It diverges from the original with its own features and fixes, tracked in [CHANGELOG.md](CHANGELOG.md), under the same AGPL-3.0 license. The original repository is no longer public, so the link points to the author profile.
 

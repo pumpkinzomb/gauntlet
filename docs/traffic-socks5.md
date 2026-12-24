@@ -1,6 +1,6 @@
 # Opt-in SOCKS5 Inbound Proxy & Raw TCP Recording (P4.1a)
 
-ARTEX ships an opt-in **RFC 1928 SOCKS5 `CONNECT`** inbound listener in `traffic/` that records raw TCP connections separately from HTTP traffic.
+GAUNTLET ships an opt-in **RFC 1928 SOCKS5 `CONNECT`** inbound listener in `traffic/` that records raw TCP connections separately from HTTP traffic.
 
 ## Opt-in Configuration (Off by Default)
 
@@ -11,7 +11,7 @@ ARTEX ships an opt-in **RFC 1928 SOCKS5 `CONNECT`** inbound listener in `traffic
 
 - **Flag off**: no SOCKS5 listener is started and the HTTP MITM recording proxy is byte-identical.
 - **Requires traffic recorder**: the server only starts the SOCKS5 listener when the traffic recorder is enabled (inside the traffic proxy block in `server/manager.go`). If traffic capture is disabled, setting `ARTEX_SOCKS5_ENABLED` / `ARTEX_SOCKS5_ADDR` does not open a listener.
-- **Agents unchanged**: workers and tools keep `HTTP_PROXY`, `HTTPS_PROXY`, and `ALL_PROXY` pointing to the existing HTTP proxy; ARTEX does not silently switch agents to SOCKS5.
+- **Agents unchanged**: workers and tools keep `HTTP_PROXY`, `HTTPS_PROXY`, and `ALL_PROXY` pointing to the existing HTTP proxy; GAUNTLET does not silently switch agents to SOCKS5.
 - **Loopback clients only**: RFC 1929 username/password (`0x02`) does not verify credentials (the username only carries the pace marker `artex-pace`), so it is offered on the same terms as no-auth (`0x00`): to loopback clients only. A client connecting from any other address is refused with `0xFF` (*no acceptable methods*) whichever method it offers, so binding `ARTEX_SOCKS5_ADDR` to a non-loopback address does not expose an open proxy; it simply accepts no remote clients. The target gate and egress governor still apply to every accepted connection.
 
 ## Protocol Scope (P4.1a)

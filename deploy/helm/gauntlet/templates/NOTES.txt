@@ -1,5 +1,5 @@
 {{- $full := include "artex.fullname" . -}}
-ARTEX is deployed in namespace {{ .Release.Namespace }}.
+GAUNTLET is deployed in namespace {{ .Release.Namespace }}.
 
 1. Open the console:
 

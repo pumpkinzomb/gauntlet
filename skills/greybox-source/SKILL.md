@@ -1,6 +1,6 @@
 ---
 name: greybox-source
-description: "Deterministic grey-box web source surface extraction and coverage frontier seeding: inventory HTTP routes, auth hints, and bounded secret-redacted static sinks (sqli, rce, ssrf, path_traversal, deserialization, ssti, open_redirect, xss, hardcoded_secret) from an authorized target repository without executing application code, then seed ARTEX coverage frontier cells via ingest_source_surface."
+description: "Deterministic grey-box web source surface extraction and coverage frontier seeding: inventory HTTP routes, auth hints, and bounded secret-redacted static sinks (sqli, rce, ssrf, path_traversal, deserialization, ssti, open_redirect, xss, hardcoded_secret) from an authorized target repository without executing application code, then seed GAUNTLET coverage frontier cells via ingest_source_surface."
 ---
 
 # greybox-source: offline web source surface extraction
@@ -37,7 +37,7 @@ jq '{repo_name, languages, stats, routes_count: (.routes | length), sinks_count:
      `ingest_source_surface` never adds `task_scope` rows or expands scope.
    - Records one framed `source_surface` fact summarizing discovered routes,
      unprotected routes, and bounded redacted `file:line` sinks.
-   - In coverage mode, seeds `coverage_frontier` cells mapped to canonical ARTEX
+   - In coverage mode, seeds `coverage_frontier` cells mapped to canonical GAUNTLET
      risk areas (`injection`, `ssrf`, `authn_authz`, `idor_bola`,
      `business_logic`, `misconfig`, `secrets_leakage`) with `source:<kind>`
      vectors for static sinks and route-level cells for endpoints, while

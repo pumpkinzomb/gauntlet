@@ -214,7 +214,7 @@ isolation, TLS inspection and audit do not make reverse shells universally
 impossible. Stronger restrictions require explicit action/protocol/target policies
 and a corresponding compatibility decision.
 
-A request from ARTEX to allowed target A can induce A to contact B. Neither Docker
+A request from GAUNTLET to allowed target A can induce A to contact B. Neither Docker
 nor a local proxy controls A's network. The original #553 investigation requirement
 therefore remains open even if every direct request to A is collected:
 

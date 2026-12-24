@@ -1,4 +1,4 @@
-# ARTEX operations
+# GAUNTLET operations
 
 ## 1. Startup
 
@@ -80,7 +80,7 @@ no down migrations. An older binary refuses to start against a database that has
 migration it does not ship. To roll back an upgrade, take a dump before upgrading,
 then restore that dump into an empty database and start the previous release.
 
-When rehearsing a restore with v0.7.0, keep the ARTEX server stopped if the restored
+When rehearsing a restore with v0.7.0, keep the GAUNTLET server stopped if the restored
 tasks and integrations must stay idle. This release has no read-only console mode.
 During startup the server starts the scheduler, restores eligible tasks,
 and starts tool discovery for enabled MCP servers with an empty tool cache.
@@ -151,5 +151,5 @@ What the script does:
    If the database transaction fails, neither key file changes.
 3. Atomically replaces `secret.key` and `jwt.key` via `mv` and `fsync`s the directory.
 4. Invalidates all existing JWT sessions (both by replacing `jwt.key` and by
-   incrementing `auth.password_version`). Restart ARTEX immediately afterwards so
+   incrementing `auth.password_version`). Restart GAUNTLET immediately afterwards so
    the running server loads the new keys.

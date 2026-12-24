@@ -1,6 +1,6 @@
 # egress-guard
 
-DNS-driven egress allowlist for the ARTEX container. It blocks data from leaving
+DNS-driven egress allowlist for the GAUNTLET container. It blocks data from leaving
 to arbitrary hosts (e.g. a malicious PoC sending the keys to an attacker) without
 breaking asset discovery: any subdomain of an in-scope domain is allowed
 automatically the moment it resolves.
@@ -9,12 +9,12 @@ Opt-in and Linux-only. It is a separate compose file and needs `NET_ADMIN`; it
 edits the host firewall, so read this before enabling it.
 
 ## How it works
-1. ARTEX uses `172.31.250.1` (this service's dnsmasq) as its DNS. DNS queries to
+1. GAUNTLET uses `172.31.250.1` (this service's dnsmasq) as its DNS. DNS queries to
    any other server (dnsx, bbot, `dig @8.8.8.8`) are redirected here.
 2. Names matching a suffix in `lists/base-domains.txt` or `lists/scope-domains.txt`
    have their resolved IPs added to the `artex_allow` ipset (they expire 6 h after
    the last query).
-3. In the `DOCKER-USER` chain, new outbound connections from the ARTEX network are
+3. In the `DOCKER-USER` chain, new outbound connections from the GAUNTLET network are
    allowed only if the destination is in `artex_allow` or in `lists/scope-cidrs.txt`.
    Everything else is logged (`ARTEX-EGRESS-*` in the kernel log) and, in
    `enforce`, rejected.
@@ -31,12 +31,12 @@ edits the host firewall, so read this before enabling it.
 set `EGRESS_MODE=enforce` explicitly) once your scope lists are populated; only
 set `EGRESS_MODE=monitor` temporarily when calibrating. In `enforce`,
 setup is **fail-closed**: a blanket deny is installed before the allowlist is
-built, so if setup fails the ARTEX container loses outbound connectivity (except
+built, so if setup fails the GAUNTLET container loses outbound connectivity (except
 DNS) until the guard restarts cleanly.
 
 ## Operation
 - New engagement: edit `lists/scope-domains.txt` and `lists/scope-cidrs.txt` (or
-  generate them, see "Deriving the scope lists from ARTEX"), then
+  generate them, see "Deriving the scope lists from GAUNTLET"), then
   `docker compose -f docker-compose.yml -f docker-compose.egress.yml restart egress-guard`.
 - Calibrate: `sudo egress-guard/report.sh` (or pass `"48 hours ago"`). Lists flagged
   connections and resolved names outside the allowlist.
@@ -44,9 +44,9 @@ DNS) until the guard restarts cleanly.
 - Stopping the service removes the rules. If dnsmasq dies on its own, the rules stay
   (fail-closed).
 
-## Deriving the scope lists from ARTEX
+## Deriving the scope lists from GAUNTLET
 `export-scope.sh` writes `lists/scope-domains.txt` and `lists/scope-cidrs.txt` from
-the ARTEX database instead of by hand, so the overlay cannot drift from the scope
+the GAUNTLET database instead of by hand, so the overlay cannot drift from the scope
 the operator approved:
 
 ```bash
@@ -60,7 +60,7 @@ docker compose -f docker-compose.yml -f docker-compose.egress.yml restart egress
   operator-approved task scope (`approved_by_operator = true`), the company grants
   frozen at approval, and enabled operator task allow rules. Agent-added,
   auto-added and expanded rows are coverage-only and are never exported.
-- **One allowlist for all tasks.** The overlay filters the whole ARTEX network, so
+- **One allowlist for all tasks.** The overlay filters the whole GAUNTLET network, so
   the lists are the union over the exported tasks; it cannot tell tasks apart the
   way the per-task proxy does. `base-domains.txt` is not touched.
 - **Fails closed.** The lists are replaced only when the whole export succeeded
@@ -84,7 +84,7 @@ docker compose -f docker-compose.yml -f docker-compose.egress.yml restart egress
 
 ## Known gaps
 - **IPv6 is not filtered.** The allowlist is IPv4-only (ipset `hash:ip`/`hash:net`).
-  Keep the ARTEX network IPv4-only (do not set `enable_ipv6` on it) — then the
+  Keep the GAUNTLET network IPv4-only (do not set `enable_ipv6` on it) — then the
   container has no IPv6 address and the gap is latent. If you do enable IPv6, set
   `ARTEX_SUBNET6` so `enforce` installs an `ip6tables` deny for it; the guard logs
   a warning when IPv6 is left unfiltered.

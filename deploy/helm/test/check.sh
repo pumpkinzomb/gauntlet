@@ -17,7 +17,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-CHART=$ROOT/deploy/helm/artex
+CHART=$ROOT/deploy/helm/gauntlet
 OUT=${OUT:-$(mktemp -d)}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd) # go build -C and go test run elsewhere

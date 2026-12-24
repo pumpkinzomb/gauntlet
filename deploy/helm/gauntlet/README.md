@@ -1,6 +1,6 @@
-# ARTEX Helm chart
+# GAUNTLET Helm chart
 
-Deploys the ARTEX panel, PostgreSQL (or uses an external database) and `artex-runner` with the
+Deploys the GAUNTLET panel, PostgreSQL (or uses an external database) and `artex-runner` with the
 Kubernetes sandbox backend (`ARTEX_RUNNER_BACKEND=kubernetes`), and optionally the world model
 sidecar (`jepa.enabled`, see `docs/jepa.md`). Every agent command runs in a per-task worker pod
 behind its own egress-proxy pod. No container runtime socket is mounted.
@@ -21,7 +21,10 @@ behind its own egress-proxy pod. No container runtime socket is mounted.
   this namespace, and the admission policies are what keep the runner away from the other pods.
 - **Images with the Kubernetes backend.** Runner images up to 0.7.1 do not have it, so there is no
   default tag: set `images.tag`, or a tag or digest per image. 0.7.2 is the first release with the
-  backend; its four images are on GHCR. Take the chart from the same release or checkout as the
+  backend; upstream's four images of it are on GHCR (`ghcr.io/baarai/artex*`). The chart's default
+  repositories are this fork's `ghcr.io/pumpkinzomb/gauntlet*`, which are **not published yet**:
+  until they are, build the images yourself as described below, or set each
+  `images.<image>.repository` to an upstream image. Take the chart from the same release or checkout as the
   images: its admission policies admit only the objects that version of the runner builds. The
   worker filesystem policy (`sandbox.landlock`) and the world model sidecar came after 0.7.2: until
   a release has them, build the images from this checkout (`Dockerfile`, `Dockerfile.runner`,
@@ -83,7 +86,7 @@ With an external database, change the role's password there instead of the first
 
 | Value | What it is |
 |---|---|
-| `images.tag` | The ARTEX release the chart comes from (0.7.2 or later), or the tag of your own build of this checkout. Digests (`images.<image>.digest`) pin the exact image. |
+| `images.tag` | The GAUNTLET release the chart comes from (0.7.2 or later), or the tag of your own build of this checkout. Digests (`images.<image>.digest`) pin the exact image. |
 | `existingSecret` | The Secret from step 1. |
 | `sandbox.clusterCIDRs` | The cluster's pod, service and node CIDRs, IPv4 and IPv6. No task scope can open them or their NAT64 forms, and the panel's egress excepts them. |
 | `networkPolicy.apiServerCIDRs` | The kubernetes Service IP and the API server endpoint addresses. The runner reaches only these (on 443 and 6443), and no task scope can open them. |
@@ -144,9 +147,9 @@ would be left without them. Install so that a failed install is rolled back:
 
 ```sh
 # Helm 4
-helm install artex deploy/helm/artex -n artex -f my-values.yaml --rollback-on-failure --timeout 10m
+helm install artex deploy/helm/gauntlet -n artex -f my-values.yaml --rollback-on-failure --timeout 10m
 # Helm 3
-helm install artex deploy/helm/artex -n artex -f my-values.yaml --atomic --timeout 10m
+helm install artex deploy/helm/gauntlet -n artex -f my-values.yaml --atomic --timeout 10m
 ```
 
 Use the same flags for `helm upgrade`, and upgrade the chart and the images together: the

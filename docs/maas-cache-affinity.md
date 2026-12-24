@@ -51,7 +51,7 @@ Automatic matches require HTTPS, the exact parsed hostname, default port or 443,
 | `ark.cn-beijing.volces.com/api/v3` | Chat, Responses | None | Key only | [Context caching](https://console.volcengine.com/ark/region:cn-beijing/docs/context-cache) |
 | `api.openai.com/v1` | Chat, Responses | None | Neither; explicit session key available | Conservative default; users can opt in |
 
-Support for a routing field does not prove that every model caches or that a particular request will hit. Model support, prefix length/stability, eviction and load still matter. TokenHub Responses/Anthropic automatic affinity, Ark Messages metadata, Gemini cache resources and unknown gateways are deliberately outside this initial table. OpenRouter can reroute an unavailable provider itself; ARTEX does not invent a generic client-side session reset for other platforms.
+Support for a routing field does not prove that every model caches or that a particular request will hit. Model support, prefix length/stability, eviction and load still matter. TokenHub Responses/Anthropic automatic affinity, Ark Messages metadata, Gemini cache resources and unknown gateways are deliberately outside this initial table. OpenRouter can reroute an unavailable provider itself; GAUNTLET does not invent a generic client-side session reset for other platforms.
 
 ## Request and recovery behavior
 
@@ -65,4 +65,4 @@ Rotated bindings are held per provider instance and origin/logical session, sync
 
 The provider, profile/API and settings UI changes are separate review units. Profile and draft-preview inputs normalize options before constructing or inspecting a provider; older clients retain their omitted-field and explicitly cleared-header semantics.
 
-This uses the same official `github.com/BaaRai/Norma v0.4.13` release as main. Request-scoped cache keys are applied by the ARTEX transport; endpoint fallback mirrors that pinned SDK release and is passed explicitly to the SDK. There is no personal fork or unreleased SDK prerequisite.
+This uses the same official `github.com/BaaRai/Norma v0.4.13` release as main. Request-scoped cache keys are applied by the GAUNTLET transport; endpoint fallback mirrors that pinned SDK release and is passed explicitly to the SDK. There is no personal fork or unreleased SDK prerequisite.

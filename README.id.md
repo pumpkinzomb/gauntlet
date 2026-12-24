@@ -9,11 +9,11 @@
 Keamanan ofensif multi-agent yang di-host sendiri. Planner mengeksplorasi, worker menjalankan tool sungguhan,
 dan setiap temuan tetap terikat pada aset dan lalu lintas HTTP yang membuktikannya.
 
-[![Release](https://badgen.net/github/release/BaaRai/ARTEX?label=release&color=6b34db)](https://github.com/BaaRai/ARTEX/releases)
-[![License](https://img.shields.io/github/license/BaaRai/ARTEX?color=6b34db)](LICENSE)
+[![Release](https://badgen.net/github/release/pumpkinzomb/gauntlet?label=release&color=6b34db)](https://github.com/pumpkinzomb/gauntlet/releases)
+[![License](https://img.shields.io/github/license/pumpkinzomb/gauntlet?color=6b34db)](LICENSE)
 [![X](web/public/x-badge.svg)](https://x.com/racem_m3lm)
-[![CI](https://github.com/BaaRai/ARTEX/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BaaRai/ARTEX/actions/workflows/ci.yml)
-[![Go](https://img.shields.io/github/go-mod/go-version/BaaRai/ARTEX?color=6b34db)](go.mod)
+[![CI](https://github.com/pumpkinzomb/gauntlet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pumpkinzomb/gauntlet/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/github/go-mod/go-version/pumpkinzomb/gauntlet?color=6b34db)](go.mod)
 [![Discord](https://img.shields.io/badge/Discord-join%20the%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/VKyvMTcgXh)
 
 [Mulai cepat](#mulai-cepat) · [Panduan instalasi](INSTALL.md) · [Tangkapan layar](#tangkapan-layar) · [Cara kerja](#cara-kerja) · [Instalasi](#instalasi) · [Konfigurasi](#konfigurasi) · [Keamanan](SECURITY.md)
@@ -51,8 +51,8 @@ menjustifikasinya, dan setiap aksi otonom melewati aturan scope, gerbang persetu
 ## Mulai cepat
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
-cd ARTEX
+git clone https://github.com/pumpkinzomb/gauntlet.git
+cd gauntlet
 cp .env.example .env            # set POSTGRES_PASSWORD, ARTEX_RUNNER_TOKEN (and optionally an LLM key)
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
@@ -393,8 +393,8 @@ worker tetap terbatas pada intent yang diklaimnya.
 ### Opsi 1: skrip instalasi sekali klik (disarankan)
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
-cd ARTEX
+git clone https://github.com/pumpkinzomb/gauntlet.git
+cd gauntlet
 ./install.sh
 ```
 
@@ -414,8 +414,8 @@ melindungi klaim first-run), atau pertahankan loopback dan gunakan reverse proxy
 Build dari checkout dengan Docker Compose:
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
-cd ARTEX
+git clone https://github.com/pumpkinzomb/gauntlet.git
+cd gauntlet
 cp .env.example .env            # set POSTGRES_PASSWORD, optionally ANTHROPIC_API_KEY
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
@@ -487,8 +487,8 @@ build dari checkout. Ia mem-pin `0.7.1` kecuali ditimpa `ARTEX_IMAGE_TAG`. Unduh
 `.env.example` untuk instalasi awal:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/docker-compose.ghcr.yml
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/.env.example
+curl -fsSLO https://raw.githubusercontent.com/pumpkinzomb/gauntlet/main/docker-compose.ghcr.yml
+curl -fsSLO https://raw.githubusercontent.com/pumpkinzomb/gauntlet/main/.env.example
 cp .env.example .env            # set POSTGRES_PASSWORD, ARTEX_RUNNER_TOKEN (openssl rand -hex 32)
 docker compose -f docker-compose.ghcr.yml --profile build-only pull
 # --profile build-only also pulls artex-worker and artex-egress-proxy. The runner
@@ -600,7 +600,7 @@ trust boundary, daftar tool, penggunaan resource dan troubleshooting.
 
 ### Opsi 3: binary siap pakai (Releases)
 
-Unduh zip untuk platformmu dari [Releases](https://github.com/BaaRai/ARTEX/releases). Isinya
+Fork ini belum menerbitkan release; sampai ada, build dari source (opsi 4). Setelah ada, unduh zip untuk platformmu dari [Releases](https://github.com/pumpkinzomb/gauntlet/releases). Isinya
 `artex`, `start.sh` (`start.bat` di Windows), `skills/` dan `config.example.json`:
 
 ```bash
@@ -620,7 +620,7 @@ tidak memiliki keduanya.
 
 ```bash
 sha256sum -c SHA256SUMS                           # add --ignore-missing if you downloaded only some zips
-gh attestation verify <zip> --repo BaaRai/ARTEX   # built by this repository's release workflow
+gh attestation verify <zip> --repo pumpkinzomb/gauntlet   # built by this repository's release workflow
 ```
 
 ### Opsi 4: build binary tunggal dari sumber
@@ -1038,7 +1038,7 @@ ketika database menyimpan secret terenkripsi dan tidak ada key yang tersedia.
 Contoh cron harian (03:20, crontab operator):
 
 ```
-20 3 * * * cd /path/to/ARTEX && scripts/backup.sh --with-data >> backups/backup.log 2>&1
+20 3 * * * cd /path/to/gauntlet && scripts/backup.sh --with-data >> backups/backup.log 2>&1
 ```
 
 ### Memperbarui dan meningkatkan versi
@@ -1085,7 +1085,7 @@ Datamu tidak terpengaruh: `./data`, volume `pgdata` dan `./skills` bukan bagian 
 #### Opsi 1: skrip update sekali klik
 
 ```bash
-cd ARTEX
+cd gauntlet
 ./update.sh
 ```
 
@@ -1096,7 +1096,7 @@ aset statis frontend, lalu mengompilasi ulang `./artex`; restart proses agar ber
 #### Opsi 2: Docker (Compose atau image GHCR)
 
 ```bash
-cd ARTEX
+cd gauntlet
 git pull
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
@@ -1247,7 +1247,7 @@ Properti keamanan operasional:
 
 ## Tentang proyek ini
 
-GAUNTLET adalah fork dari [ARTEX](https://github.com/BaaRai/ARTEX) dan mempertahankan lisensi serta kreditnya. Perintah, nama image, variabel environment, dan identifier API tetap memakai nama `artex` / `ARTEX_`.
+GAUNTLET adalah fork dari [ARTEX](https://github.com/BaaRai/ARTEX) dan mempertahankan lisensi serta kreditnya. Perintah, binary, nama service dan volume Compose, tag image lokal, nama chart Helm beserta nama objek Kubernetes-nya, variabel environment, header HTTP, dan identifier API tetap memakai nama `artex` / `ARTEX_`. Begitu juga image siap pakai yang digunakan `docker-compose.ghcr.yml` dan perintah `docker pull` (`ghcr.io/baarai/artex*`): itu build upstream. Release workflow dan chart Helm fork ini menunjuk ke `ghcr.io/pumpkinzomb/gauntlet*`, yang belum diterbitkan.
 
 Repository upstream adalah kelanjutan komunitas ARTEX yang aktif dipelihara, awalnya oleh [Autumn-27](https://github.com/Autumn-27). Ia menyimpang dari yang asli dengan fitur dan perbaikannya sendiri, yang dilacak di [CHANGELOG.md](CHANGELOG.md), di bawah lisensi AGPL-3.0 yang sama. Repository aslinya tidak lagi publik, sehingga tautannya mengarah ke profil penulis.
 

@@ -1,4 +1,4 @@
-# ARTEX from the published GHCR image, with the same PostgreSQL service as
+# GAUNTLET from the published GHCR image, with the same PostgreSQL service as
 # docker-compose.yml. Use this file to run and update without a git checkout:
 #
 #   First merge the release's Compose changes, preserving local overrides.

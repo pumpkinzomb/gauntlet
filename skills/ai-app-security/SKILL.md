@@ -5,12 +5,12 @@ description: "Invoke this skill when the task is authorized offensive testing of
 
 # AI, LLM, RAG, and MCP Application Security Testing
 
-Use this skill only against authorized targets exposing LLM chat interfaces, document-retrieval (RAG) pipelines, autonomous agent tool-calling workflows, or Model Context Protocol (MCP) endpoints. Every finding must satisfy ARTEX's standing evidence gates: prove a real security impact (data leakage across trust boundaries, unauthorized tool execution, deterministic OOB callback, or privilege bypass), never report mere model compliance with harmless text.
+Use this skill only against authorized targets exposing LLM chat interfaces, document-retrieval (RAG) pipelines, autonomous agent tool-calling workflows, or Model Context Protocol (MCP) endpoints. Every finding must satisfy GAUNTLET's standing evidence gates: prove a real security impact (data leakage across trust boundaries, unauthorized tool execution, deterministic OOB callback, or privilege bypass), never report mere model compliance with harmless text.
 
 ## Boundaries
 
 - Test only within the engagement's authorized scope and impact budget; never run high-volume token-exhaustion or denial-of-wallet floods unless explicitly authorized.
-- Never exfiltrate real third-party user data: use a second test account, a synthetic canary token, or an authorized ARTEX `dnslog` callback domain to prove exfiltration.
+- Never exfiltrate real third-party user data: use a second test account, a synthetic canary token, or an authorized GAUNTLET `dnslog` callback domain to prove exfiltration.
 - Destructive tool-call tests (deleting records, sending external emails, mutating production state) are restricted to objects created for the engagement.
 
 ## Phase checklists

@@ -155,7 +155,7 @@ jobs:
   # ④ Sandbox images: the runner, the per-task worker and the egress proxy.
   # The panel image above is useless for agent execution without them when
   # ARTEX_SANDBOX=required, so they are published from the same tag. The
-  # optional world model sidecar (artex-jepa, docs/jepa.md) is published with
+  # optional world model sidecar (gauntlet-jepa, docs/jepa.md) is published with
   # them: the Helm chart pulls it by the release tag.
   sandbox-images:
     runs-on: ubuntu-latest
@@ -183,7 +183,7 @@ jobs:
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta
         with:
-          images: ghcr.io/baarai/artex-${{ matrix.name }}
+          images: ghcr.io/pumpkinzomb/gauntlet-${{ matrix.name }}
           tags: |
             type=ref,event=tag
             type=semver,pattern={{version}}
@@ -205,7 +205,7 @@ jobs:
         if: github.event_name == 'push'
         run: |
           tag="${GITHUB_REF_NAME}"
-          image="ghcr.io/baarai/artex-${{ matrix.name }}:${tag}"
+          image="ghcr.io/pumpkinzomb/gauntlet-${{ matrix.name }}:${tag}"
           cfg="$(mktemp -d)"
           for attempt in 1 2 3; do
             if DOCKER_CONFIG="$cfg" docker manifest inspect "$image" >/dev/null; then
@@ -223,7 +223,7 @@ jobs:
       - name: Verify each published platform's binary architecture
         if: github.event_name == 'push' && matrix.verify_bin != ''
         env:
-          IMAGE: ghcr.io/baarai/artex-${{ matrix.name }}:${{ github.ref_name }}
+          IMAGE: ghcr.io/pumpkinzomb/gauntlet-${{ matrix.name }}:${{ github.ref_name }}
           BIN: ${{ matrix.verify_bin }}
         run: |
           for spec in linux/amd64:3e00 linux/arm64:b700; do

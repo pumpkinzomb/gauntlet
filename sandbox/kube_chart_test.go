@@ -28,7 +28,7 @@ import (
 // policy data with what the backend sends to the API server: the worker's
 // volumes, mounts and environment, the egress proxy's environment and
 // ARTEX_NEVER_CIDRS, and the commands it runs in a proxy pod. A change to
-// those in kube.go fails here until deploy/helm/artex/templates/admission.yaml
+// those in kube.go fails here until deploy/helm/gauntlet/templates/admission.yaml
 // follows. It needs helm: the ubuntu runners of CI have it, so CI never skips.
 func TestKubeChartPolicy(t *testing.T) {
 	helm := chartHelm(t)
@@ -81,7 +81,7 @@ func chartHelm(t *testing.T) string {
 func helmTemplate(helm string, values []string) ([]byte, error) {
 	// helm reads the chart in another process, which the go test cache does
 	// not see: read every chart file here, so a change to one reruns the test.
-	err := filepath.WalkDir("../deploy/helm/artex", func(p string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir("../deploy/helm/gauntlet", func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			_, err = os.ReadFile(p)
 		}
@@ -90,7 +90,7 @@ func helmTemplate(helm string, values []string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	args := []string{"template", "rel", "../deploy/helm/artex", "-n", "artex", "--kube-version", "1.31.0",
+	args := []string{"template", "rel", "../deploy/helm/gauntlet", "-n", "artex", "--kube-version", "1.31.0",
 		"--set", "images.tag=test", "--set", "existingSecret=artex-secrets"}
 	for _, v := range values {
 		args = append(args, "--set-json", v)

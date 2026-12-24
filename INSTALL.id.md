@@ -32,8 +32,8 @@ tanpanya dan key bisa ditambahkan nanti di UI.
 ## Opsi 1: skrip sekali klik (disarankan)
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
-cd ARTEX
+git clone https://github.com/pumpkinzomb/gauntlet.git
+cd gauntlet
 ./install.sh
 ```
 
@@ -50,8 +50,8 @@ docker compose logs artex | grep "Setup token"
 ## Opsi 2: Docker Compose manual
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
-cd ARTEX
+git clone https://github.com/pumpkinzomb/gauntlet.git
+cd gauntlet
 [ -f .env ] || cp .env.example .env   # set POSTGRES_PASSWORD, optionally an LLM key
 # set ARTEX_RUNNER_TOKEN too: Compose refuses to start while it is empty
 # (openssl rand -hex 32)

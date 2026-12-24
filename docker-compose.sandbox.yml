@@ -1,4 +1,4 @@
-# ARTEX sandbox compatibility overlay.
+# GAUNTLET sandbox compatibility overlay.
 #
 # Since 0.7.1 the runner, worker and egress proxy are part of
 # docker-compose.yml and docker-compose.ghcr.yml, so a plain

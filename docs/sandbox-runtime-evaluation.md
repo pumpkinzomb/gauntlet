@@ -17,7 +17,7 @@ The detailed, dated research is preserved in
 [the previous evaluation](https://github.com/renaesop/ARTEX/blob/bd3547a3d65a609a2d5483a3593ce1113f7c8de7/docs/sandbox-runtime-evaluation.md).
 Its package/release numbers, vendor feature claims and Windows limitations are a
 historical snapshot, not current version recommendations or new qualification.
-This revision checks ARTEX source/PR state; it does not repeat every vendor survey,
+This revision checks GAUNTLET source/PR state; it does not repeat every vendor survey,
 install an alternative runtime or run new cross-platform containment benchmarks.
 
 ## Why the decision changed
@@ -42,7 +42,7 @@ against its stated guarantees. The exact distinction between main and pending
 
 ## Four different portability claims
 
-1. The ARTEX controller compiles/runs on a host OS.
+1. The GAUNTLET controller compiles/runs on a host OS.
 2. Its client can contact a runner or sandbox service from that OS.
 3. A backend actually creates and enforces an execution boundary there.
 4. That boundary executes the required guest/tool OS and tool set.

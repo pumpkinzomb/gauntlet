@@ -12,7 +12,7 @@ import (
 // ARTEX_NEVER_CIDRS.
 func chartNeverLiterals(t *testing.T) []netip.Prefix {
 	t.Helper()
-	raw, err := os.ReadFile("../deploy/helm/artex/templates/_helpers.tpl")
+	raw, err := os.ReadFile("../deploy/helm/gauntlet/templates/_helpers.tpl")
 	if err != nil {
 		t.Fatalf("read the chart helper: %v", err)
 	}

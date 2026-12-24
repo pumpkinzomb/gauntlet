@@ -1,6 +1,6 @@
 # artex-jepa
 
-An optional sidecar of the ARTEX panel: a small predictive world model
+An optional sidecar of the GAUNTLET panel: a small predictive world model
 (JEPA style, PyTorch) that scores what a target web application will answer
 to a request. The Go panel (package `jepa`) sends it canonical descriptions
 of HTTP exchanges and reads numbers back.

@@ -1,4 +1,4 @@
-# Optional, Linux-only egress allowlist for the ARTEX network. See egress-guard/README.md.
+# Optional, Linux-only egress allowlist for the GAUNTLET network. See egress-guard/README.md.
 # Enable by adding this overlay to every compose command:
 #   docker compose -f docker-compose.yml -f docker-compose.egress.yml up -d
 # It needs NET_ADMIN and edits the host firewall (DOCKER-USER chain). Without
@@ -33,7 +33,7 @@ services:
       - ./egress-guard/logs:/var/log/egress
     restart: unless-stopped
 
-# Give the ARTEX network a fixed subnet/gateway so dnsmasq and the firewall
+# Give the GAUNTLET network a fixed subnet/gateway so dnsmasq and the firewall
 # rules have a known address to bind and match.
 networks:
   default:

@@ -9,4 +9,4 @@ installed version is affected.
 Record the identifier, source URL, advisory's last-updated date when available, and the installed
 version in your review notes. If the advisory and the observed version disagree, document the
 difference and defer the applicability decision until you can confirm it. Search using public identifiers
-and keep private hostnames, logs and credentials in your ARTEX instance.
+and keep private hostnames, logs and credentials in your GAUNTLET instance.
