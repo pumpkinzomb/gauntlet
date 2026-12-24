@@ -22,6 +22,7 @@ import type {
   InterceptRule,
   LLMPoolStatus,
   LLMProfile,
+  LLMProvider,
   LLMTask,
   MCPServer,
   MCPTool,
@@ -3164,10 +3165,34 @@ export const audit: Audit = {
 };
 
 // ── LLM profiles ─────────────────────────────────────────────────────────────
+export const llmProviders: LLMProvider[] = [
+  {
+    id: "1",
+    name: "Claude Opus 4.8",
+    format: "anthropic",
+    base_url: "",
+    proxy: "",
+    api_key_hint: "…a3f2",
+    user_agent: "",
+    profile_count: 1,
+  },
+  {
+    id: "2",
+    name: "DeepSeek V4",
+    format: "openai",
+    base_url: "https://api.deepseek.com",
+    proxy: "",
+    api_key_hint: "…9c11",
+    user_agent: "",
+    profile_count: 1,
+  },
+];
+
 export const llmProfiles: LLMProfile[] = [
   {
     id: "1",
     name: "Claude Opus 4.8",
+    provider_id: "1",
     format: "anthropic",
     model: "claude-opus-4-8",
     api_key_hint: "…a3f2",
@@ -3186,6 +3211,7 @@ export const llmProfiles: LLMProfile[] = [
   {
     id: "2",
     name: "DeepSeek V4",
+    provider_id: "2",
     format: "openai",
     base_url: "https://api.deepseek.com",
     model: "deepseek-v4-flash",

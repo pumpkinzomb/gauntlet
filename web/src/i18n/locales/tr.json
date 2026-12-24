@@ -3076,5 +3076,18 @@
   "Reapply": "Yeniden uygula",
   "{label} is no longer the active entry, so nothing was changed. Activate it if you want to switch to it.": "{label} artık etkin girdi değil, bu yüzden hiçbir şey değiştirilmedi. Ona geçmek istiyorsanız etkinleştirin.",
   "That is the placeholder for a hidden saved value, not a proxy address.": "Bu, gizli kayıtlı bir değerin yer tutucusudur, bir proxy adresi değildir.",
-  "A proxy is saved (hidden). Type a new address to replace it, or Clear for a direct connection.": "Bir proxy kayıtlı (gizli). Değiştirmek için yeni bir adres yazın veya doğrudan bağlantı için Temizle'ye basın."
+  "A proxy is saved (hidden). Type a new address to replace it, or Clear for a direct connection.": "Bir proxy kayıtlı (gizli). Değiştirmek için yeni bir adres yazın veya doğrudan bağlantı için Temizle'ye basın.",
+  "Provider": "Sağlayıcı",
+  "New provider": "Yeni sağlayıcı",
+  "Provider name": "Sağlayıcı adı",
+  "Connection settings come from the provider. Edit them on the Providers tab.": "Bağlantı ayarları sağlayıcıdan gelir. Sağlayıcılar sekmesinden düzenleyin.",
+  "Providers": "Sağlayıcılar",
+  "Add provider": "Sağlayıcı ekle",
+  "No providers yet": "Henüz sağlayıcı yok",
+  "Profiles: {count}": "Profiller: {count}",
+  "Delete provider": "Sağlayıcıyı sil",
+  "A provider with profiles cannot be deleted": "Profili olan bir sağlayıcı silinemez",
+  "Every profile of a provider shares its endpoint and key.": "Bir sağlayıcının tüm profilleri aynı uç noktayı ve anahtarı kullanır.",
+  "Please fill in a provider name": "Lütfen bir sağlayıcı adı girin",
+  "The endpoint changed, so extra arguments were cleared on: {names}": "Uç nokta değiştiği için şu profillerdeki ek argümanlar temizlendi: {names}"
 }

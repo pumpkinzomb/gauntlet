@@ -69,6 +69,15 @@ func deleteTestProfile(t *testing.T, d *DB, id int64) {
 	if _, err := d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, id); err != nil {
 		t.Errorf("cleanup profile %d: %v", id, err)
 	}
+	deleteUnusedTestProviders(t, d)
+}
+
+// deleteUnusedTestProviders drops the providers left behind by deleted fixtures.
+func deleteUnusedTestProviders(t *testing.T, d *DB) {
+	t.Helper()
+	if _, err := d.Exec(`DELETE FROM llm_providers pr WHERE NOT EXISTS (SELECT 1 FROM llm_profiles p WHERE p.provider_id=pr.id)`); err != nil {
+		t.Errorf("cleanup providers: %v", err)
+	}
 }
 
 func TestDeleteProfileContextHonorsCancellation(t *testing.T) {

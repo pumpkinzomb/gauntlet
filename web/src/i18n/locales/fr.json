@@ -3076,5 +3076,18 @@
   "Reapply": "Réappliquer",
   "{label} is no longer the active entry, so nothing was changed. Activate it if you want to switch to it.": "{label} n'est plus l'entrée active, rien n'a donc été modifié. Activez-la si vous voulez passer à cette entrée.",
   "That is the placeholder for a hidden saved value, not a proxy address.": "C'est l'espace réservé d'une valeur enregistrée masquée, pas une adresse de proxy.",
-  "A proxy is saved (hidden). Type a new address to replace it, or Clear for a direct connection.": "Un proxy est enregistré (masqué). Saisissez une nouvelle adresse pour le remplacer, ou Effacer pour une connexion directe."
+  "A proxy is saved (hidden). Type a new address to replace it, or Clear for a direct connection.": "Un proxy est enregistré (masqué). Saisissez une nouvelle adresse pour le remplacer, ou Effacer pour une connexion directe.",
+  "Provider": "Fournisseur",
+  "New provider": "Nouveau fournisseur",
+  "Provider name": "Nom du fournisseur",
+  "Connection settings come from the provider. Edit them on the Providers tab.": "Les paramètres de connexion viennent du fournisseur. Modifiez-les dans l'onglet Fournisseurs.",
+  "Providers": "Fournisseurs",
+  "Add provider": "Ajouter un fournisseur",
+  "No providers yet": "Aucun fournisseur pour l'instant",
+  "Profiles: {count}": "Profils : {count}",
+  "Delete provider": "Supprimer le fournisseur",
+  "A provider with profiles cannot be deleted": "Un fournisseur qui a des profils ne peut pas être supprimé",
+  "Every profile of a provider shares its endpoint and key.": "Tous les profils d'un fournisseur partagent son point de terminaison et sa clé.",
+  "Please fill in a provider name": "Veuillez renseigner un nom de fournisseur",
+  "The endpoint changed, so extra arguments were cleared on: {names}": "Le point de terminaison a changé : les arguments supplémentaires ont été effacés pour : {names}"
 }

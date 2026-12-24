@@ -1,4 +1,5 @@
-import type { LLMModelLimits, LLMProfile, LLMRetryOverride } from "@/lib/types";
+import { openAICompatiblePresetSelected } from "@/lib/openai-compatible";
+import type { LLMModelLimits, LLMProfile, LLMProvider, LLMRetryOverride } from "@/lib/types";
 
 import { type ModelPreset, modelLimitsFor } from "./model-catalog";
 
@@ -36,6 +37,10 @@ export type ProfileFormat = "anthropic" | "openai" | "openai-responses" | "ollam
 
 export type ProfileForm = {
   name: string;
+  /** The saved provider this profile uses; "" = a new one, described by the connection fields. */
+  providerId: string;
+  /** Name of the new provider; empty = the profile name. */
+  providerName: string;
   format: ProfileFormat;
   /** The "Custom OpenAI-compatible" preset: UI-only, selects the openai format, never stored. */
   compatPreset: boolean;
@@ -76,7 +81,6 @@ export type ProfileForm = {
   /** Custom User-Agent; empty = keep the default UA. */
   userAgent: string;
   customHeaders: string;
-  clearCustomHeaders: boolean;
   /** Retry override for this profile; all 0 = follow the global. */
   retry: LLMRetryOverride;
 };
@@ -91,20 +95,16 @@ export type ModelPicker = {
 
 export type ProfileSheetState = {
   form: ProfileForm;
-  keyHint: string;
   models: ModelPicker;
 };
 
 export type ProfileSheetAction =
-  | { type: "opened"; form: ProfileForm; keyHint: string }
-  | {
-      type: "formFieldChanged";
-      patch: Partial<Omit<ProfileForm, "customHeaders" | "clearCustomHeaders">>;
-    }
-  /** Typing new headers cancels "clear saved headers". */
-  | { type: "customHeadersChanged"; customHeaders: string }
-  /** Ticking "clear saved headers" empties the typed headers. */
-  | { type: "clearCustomHeadersChanged"; clear: boolean }
+  | { type: "opened"; form: ProfileForm }
+  /** null = describe a new provider. */
+  | { type: "providerPicked"; provider: LLMProvider | null }
+  /** The new provider was stored, so a retried save must reuse it. */
+  | { type: "providerCreated"; providerId: string }
+  | { type: "formFieldChanged"; patch: Partial<ProfileForm> }
   | { type: "modelsLoadStarted" }
   | { type: "modelsLoaded"; models: string[]; limits?: Record<string, LLMModelLimits>; silent?: boolean }
   | { type: "catalogPicked"; preset: ModelPreset; isNew: boolean }
@@ -115,14 +115,36 @@ export type ProfileSheetAction =
 
 const CLOSED_PICKER: ModelPicker = { items: [], open: false, query: "" };
 
-export function createProfileSheetState(form: ProfileForm, keyHint: string): ProfileSheetState {
-  return { form, keyHint, models: CLOSED_PICKER };
+export function createProfileSheetState(form: ProfileForm): ProfileSheetState {
+  return { form, models: CLOSED_PICKER };
 }
 
 export function profileSheetReducer(state: ProfileSheetState, action: ProfileSheetAction): ProfileSheetState {
   switch (action.type) {
     case "opened":
-      return { ...state, form: action.form, keyHint: action.keyHint, models: CLOSED_PICKER };
+      return { ...state, form: action.form, models: CLOSED_PICKER };
+    case "providerPicked": {
+      const { provider } = action;
+      const form: ProfileForm = {
+        ...state.form,
+        providerId: provider?.id ?? "",
+        format: provider?.format ?? state.form.format,
+        compatPreset: openAICompatiblePresetSelected(provider?.format, provider?.base_url),
+        baseUrl: provider?.base_url ?? "",
+        proxy: provider?.proxy ?? "",
+        userAgent: provider?.user_agent ?? "",
+        apiKey: "",
+        customHeaders: "",
+        limits: undefined,
+      };
+      if (form.contextMode === "catalog" && form.format !== state.form.format) form.contextMode = "detect";
+      return { ...state, form, models: CLOSED_PICKER };
+    }
+    case "providerCreated":
+      return {
+        ...state,
+        form: { ...state.form, providerId: action.providerId, apiKey: "", customHeaders: "" },
+      };
     case "formFieldChanged": {
       const { patch } = action;
       const form = { ...state.form, ...patch };
@@ -139,12 +161,6 @@ export function profileSheetReducer(state: ProfileSheetState, action: ProfileShe
       const models = routeChanged ? CLOSED_PICKER : state.models;
       if (routeChanged || form.model !== state.form.model) form.limits = modelLimitsFor(models.limits, form.model);
       return { ...state, form, models };
-    }
-    case "customHeadersChanged":
-      return { ...state, form: { ...state.form, customHeaders: action.customHeaders, clearCustomHeaders: false } };
-    case "clearCustomHeadersChanged": {
-      const customHeaders = action.clear ? "" : state.form.customHeaders;
-      return { ...state, form: { ...state.form, clearCustomHeaders: action.clear, customHeaders } };
     }
     case "modelsLoadStarted":
       return { ...state, models: { ...CLOSED_PICKER, open: state.models.open } };
@@ -174,7 +190,12 @@ export function profileSheetReducer(state: ProfileSheetState, action: ProfileShe
       // Never reroute a configured endpoint or a credential when choosing a model.
       const separateDeployment = form.format === "ollama" || form.format === "bedrock-gateway";
       const setFormat =
-        action.isNew && !form.baseUrl.trim() && !form.apiKey && !form.customHeaders && !separateDeployment;
+        action.isNew &&
+        !form.providerId &&
+        !form.baseUrl.trim() &&
+        !form.apiKey &&
+        !form.customHeaders &&
+        !separateDeployment;
       const compatible = format === "compatible";
       const defaultMode = separateDeployment ? "detect" : "catalog";
       const models = setFormat ? CLOSED_PICKER : state.models;

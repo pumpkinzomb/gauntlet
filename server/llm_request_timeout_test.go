@@ -54,7 +54,7 @@ func TestConnectionRetestsSavedTimeout(t *testing.T) {
 	s.cfgMu.Lock()
 	s.llmCfg = agent.ConfigFrom("anthropic", "m", endpoint.URL, "fixture-active", "")
 	s.cfgMu.Unlock()
-	if _, err := m.pg.Exec("UPDATE llm_profiles SET api_key=NULL WHERE id=$1", id); err != nil {
+	if _, err := m.pg.Exec("UPDATE llm_providers SET api_key='' WHERE id=(SELECT provider_id FROM llm_profiles WHERE id=$1)", id); err != nil {
 		t.Fatal(err)
 	}
 	if r := test(); r["ok"] != false || hits.Load() != 2 {
@@ -128,7 +128,7 @@ func TestProfileSaveReportsReloadFailure(t *testing.T) {
 	if active["active_profile_reload"] != "applied" {
 		t.Fatalf("activation: %v", active)
 	}
-	if _, err := m.pg.Exec("UPDATE llm_profiles SET api_key=NULL WHERE id=$1", id); err != nil {
+	if _, err := m.pg.Exec("UPDATE llm_providers SET api_key='' WHERE id=(SELECT provider_id FROM llm_profiles WHERE id=$1)", id); err != nil {
 		t.Fatal(err)
 	}
 	form := map[string]any{"id": id, "name": p.Name, "format": p.Format, "model": p.Model,

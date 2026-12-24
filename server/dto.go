@@ -680,6 +680,7 @@ type LLMProfileDTO struct {
 	llmpolicy.Options
 	ID              string  `json:"id"`
 	Name            string  `json:"name"`
+	ProviderID      string  `json:"provider_id"` // the connection fields below are the provider's
 	Format          string  `json:"format"`
 	BaseURL         string  `json:"base_url,omitempty"`
 	Proxy           string  `json:"proxy,omitempty"` // masked: the placeholder when set
@@ -728,6 +729,7 @@ func llmProfileDTO(p *db.LLMProfile) LLMProfileDTO {
 	return LLMProfileDTO{
 		ID:                    i64s(p.ID),
 		Name:                  p.Name,
+		ProviderID:            i64s(p.ProviderID),
 		Format:                p.Format,
 		BaseURL:               p.BaseURL,
 		Proxy:                 maskedSecret(p.Proxy),

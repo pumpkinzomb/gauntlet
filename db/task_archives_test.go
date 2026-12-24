@@ -172,7 +172,8 @@ func TestTaskArchiveDatabaseRoundTrip(t *testing.T) {
 		fmt.Sprintf("archive-company-%d", task.ID), fmt.Sprintf("archive-company-%d", task.ID)).Scan(&companyID); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.QueryRow(`INSERT INTO llm_profiles(name,format,model) VALUES($1,'openai','archive-model') RETURNING id`,
+	if err := d.QueryRow(`WITH pr AS (INSERT INTO llm_providers(name,nkey,format) VALUES($1,$1,'openai') RETURNING id)
+INSERT INTO llm_profiles(name,provider_id,model) SELECT $1,id,'archive-model' FROM pr RETURNING id`,
 		fmt.Sprintf("archive-chain-%d", task.ID)).Scan(&llmProfileID); err != nil {
 		t.Fatal(err)
 	}
@@ -201,6 +202,7 @@ VALUES($1,$2,0,'quota_exhausted','balance exhausted',$3,$4,$3)`, task.ID, llmPro
 			_, _ = d.Exec(`DELETE FROM assets WHERE id=$1`, assetID)
 		}
 		_, _ = d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, llmProfileID)
+		deleteUnusedTestProviders(t, d)
 		_, _ = d.Exec(`DELETE FROM companies WHERE id=$1`, companyID)
 	}()
 	if err := d.SetPaused(task.ID, true); err != nil {

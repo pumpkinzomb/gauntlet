@@ -91,6 +91,7 @@ func secretFixture(t *testing.T, d *DB, legacy bool) (r secretRows) {
 	t.Cleanup(func() {
 		_ = d.DeleteTask(r.task)
 		d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, r.llm)
+		deleteUnusedTestProviders(t, d)
 		d.Exec(`DELETE FROM mcp_servers WHERE id=$1`, r.mcp)
 		d.Exec(`DELETE FROM notification_channels WHERE id=$1`, r.ch)
 		d.Exec(deleteSecretSettings)
@@ -102,7 +103,8 @@ func secretFixture(t *testing.T, d *DB, legacy bool) (r secretRows) {
 				t.Fatal(err)
 			}
 		}
-		ins(&r.llm, `INSERT INTO llm_profiles(name,format,model,api_key,proxy) VALUES ('t-sec','openai','m','sk-plain-llm',$1) RETURNING id`, llmProxyPlain)
+		ins(&r.llm, `WITH pr AS (INSERT INTO llm_providers(name,nkey,format,api_key,proxy) VALUES ('t-sec','t-sec','openai','sk-plain-llm',$1) RETURNING id)
+INSERT INTO llm_profiles(name,provider_id,model) SELECT 't-sec',id,'m' FROM pr RETURNING id`, llmProxyPlain)
 		for k, v := range secretSettingValues {
 			if _, err := d.Exec(`INSERT INTO settings(key,value) VALUES ($1,$2)`, k, v); err != nil {
 				t.Fatal(err)
@@ -140,9 +142,9 @@ func secretFixture(t *testing.T, d *DB, legacy bool) (r secretRows) {
 func rawSecrets(t *testing.T, d *DB, r secretRows) string {
 	t.Helper()
 	var a, b, c, e, px string
-	if err := d.QueryRow(`SELECT (SELECT api_key FROM llm_profiles WHERE id=$1), (SELECT env::text FROM mcp_servers WHERE id=$2),
+	if err := d.QueryRow(`SELECT (SELECT pr.api_key FROM llm_profiles p JOIN llm_providers pr ON pr.id=p.provider_id WHERE p.id=$1), (SELECT env::text FROM mcp_servers WHERE id=$2),
 (SELECT password FROM task_credentials WHERE id=$3), (SELECT config::text FROM notification_channels WHERE id=$4),
-(SELECT proxy FROM llm_profiles WHERE id=$1)`,
+(SELECT pr.proxy FROM llm_profiles p JOIN llm_providers pr ON pr.id=p.provider_id WHERE p.id=$1)`,
 		r.llm, r.mcp, r.cred, r.ch).Scan(&a, &b, &c, &e, &px); err != nil {
 		t.Fatal(err)
 	}
@@ -314,10 +316,10 @@ func TestSecretsBackfillLegacyAndKeyChecks(t *testing.T) {
 	other, _ = newSecretBox([]byte("ffffffffffffffffffffffffffffffff"))
 	mixed, _ := other.encrypt("llm_profiles.api_key", "sk-other-key")
 	var mixedID int64
-	if err := d.QueryRow(`INSERT INTO llm_profiles(name,format,model,api_key) VALUES ('t-sec-mixed','openai','m',$1) RETURNING id`, mixed).Scan(&mixedID); err != nil {
+	if err := d.QueryRow(`INSERT INTO llm_providers(name,nkey,format,api_key) VALUES ('t-sec-mixed','t-sec-mixed','openai',$1) RETURNING id`, mixed).Scan(&mixedID); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, mixedID) })
+	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM llm_providers WHERE id=$1`, mixedID) })
 	if err := d.InitSecrets(t.TempDir()); err == nil || !strings.Contains(err.Error(), "llm_profiles.api_key") {
 		t.Fatalf("want a key-check failure on llm_profiles.api_key, got %v", err)
 	}
@@ -348,6 +350,7 @@ func TestSecretSettingsEmptyAndClear(t *testing.T) {
 		d.Exec(deleteSecretSettings)
 		d.Exec(`DELETE FROM settings WHERE key='t_sec_clear'`)
 		d.Exec(`DELETE FROM llm_profiles WHERE name='t-sec-noproxy'`)
+		deleteUnusedTestProviders(t, d)
 		d.Close()
 	})
 	raw := func(k string) string {
@@ -373,9 +376,9 @@ func TestSecretSettingsEmptyAndClear(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var px *string
-	if err := d.QueryRow(`SELECT proxy FROM llm_profiles WHERE id=$1`, id).Scan(&px); err != nil || px != nil {
-		t.Fatalf("empty proxy stored as %v (%v), want NULL", px, err)
+	var px string
+	if err := d.QueryRow(`SELECT pr.proxy FROM llm_profiles p JOIN llm_providers pr ON pr.id=p.provider_id WHERE p.id=$1`, id).Scan(&px); err != nil || px != "" {
+		t.Fatalf("empty proxy stored as %q (%v), want empty", px, err)
 	}
 	if p, err := d.ProfileByID(id); err != nil || p.Proxy != "" {
 		t.Fatalf("empty proxy read back as %q (%v)", p.Proxy, err)

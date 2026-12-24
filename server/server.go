@@ -666,6 +666,7 @@ func (s *Server) prepareLegacyLLMProfile(cfg agent.Config) (*db.LLMProfile, erro
 	var affinityOptions llmpolicy.Options
 	var retry db.RetryOverride
 	clearCustomHeaders := format != "bedrock-gateway"
+	baseURL, proxy := cfg.BaseURL, cfg.Proxy
 	profs, err := s.m.pg.ListProfiles()
 	if err != nil {
 		return nil, err
@@ -679,6 +680,8 @@ func (s *Server) prepareLegacyLLMProfile(cfg agent.Config) (*db.LLMProfile, erro
 				clearCustomHeaders = true
 			} else {
 				extraBody = p.ExtraBody
+				// The database keeps the key only on the route as stored.
+				baseURL, proxy = p.BaseURL, p.Proxy
 			}
 			id, priority, poolExclude, streaming = p.ID, p.Priority, p.PoolExclude, p.Streaming
 			maxTokens, maxTokensField = p.MaxTokens, p.MaxTokensField
@@ -690,7 +693,7 @@ func (s *Server) prepareLegacyLLMProfile(cfg agent.Config) (*db.LLMProfile, erro
 		}
 	}
 	return &db.LLMProfile{
-		ID: id, Name: "default", Format: format, Model: cfg.Model, BaseURL: cfg.BaseURL, Proxy: cfg.Proxy,
+		ID: id, Name: "default", Format: format, Model: cfg.Model, BaseURL: baseURL, Proxy: proxy,
 		APIKey: cfg.APIKey, RatePerSecond: cfg.RatePerSecond, RatePerMinute: cfg.RatePerMinute,
 		ContextWindowK: cfg.ContextWindowK, ThinkingType: cfg.ThinkingType, ReasoningEffort: cfg.ReasoningEffort, IsDefault: true,
 		Priority: priority, PoolExclude: poolExclude, Streaming: streaming,
@@ -1393,6 +1396,11 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/visibility/skill/{name}", perm.Authenticated, s.pgSkillVisibility)
 	s.handle(mux, "POST /api/visibility/skill/toggle", perm.Authenticated, s.pgToggleSkillVisibility)
 	// LLM multi-profile
+	s.handle(mux, "GET /api/llm/providers", perm.Authenticated, s.pgListProviders)
+	s.handle(mux, "POST /api/llm/providers", perm.Authenticated, s.pgCreateProvider)
+	s.handle(mux, "GET /api/llm/providers/{id}", perm.Authenticated, s.pgGetProvider)
+	s.handle(mux, "POST /api/llm/providers/{id}", perm.Authenticated, s.pgUpdateProvider)
+	s.handle(mux, "DELETE /api/llm/providers/{id}", perm.Authenticated, s.pgDeleteProvider)
 	s.handle(mux, "GET /api/llm/profiles", perm.Authenticated, s.pgListProfiles)
 	s.handle(mux, "POST /api/llm/profiles", perm.Authenticated, s.pgSaveProfile)
 	s.handle(mux, "DELETE /api/llm/profiles/{id}", perm.Authenticated, s.pgDeleteProfile)
@@ -2005,6 +2013,7 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 		ThinkingType     string  `json:"thinking_type"`
 		ReasoningEffort  string  `json:"reasoning_effort"`
 		ProfileID        *int64  `json:"profile_id"`         // passed when testing a stored profile: if api_key is empty, its stored key is used
+		ProviderID       *int64  `json:"provider_id"`        // the provider chosen in the form: its connection fills what the form leaves empty
 		Streaming        *bool   `json:"streaming"`          // omitted = streaming, the same defaults as when saving a profile
 		SessionHeaderKey *string `json:"session_header_key"` // non-empty = the test also sends this custom session header, with a one-off random session id as the value
 		UserAgent        string  `json:"user_agent"`         // non-empty = the test overrides the User-Agent header with this value (mirrors production)
@@ -2040,28 +2049,38 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 			stored = p
 		}
 	}
-	useStoredDefault := savedOnly && stored != nil && stored.BaseURL == agent.DefaultOllamaBaseURL &&
+	// conn is where the connection comes from: the named provider, else the
+	// stored profile's. Model settings always come from the stored profile.
+	namedProvider := req.ProviderID != nil && *req.ProviderID != 0
+	conn, err := s.connectionSource(stored, req.ProviderID)
+	if err != nil {
+		writeJSON(w, 200, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	useStoredDefault := savedOnly && conn != nil && conn.BaseURL == agent.DefaultOllamaBaseURL &&
 		strings.TrimSpace(req.BaseURL) == "" && strings.TrimSpace(req.Proxy) == ""
 	if isMaskedSecret(req.Proxy) { // the form echoes the masked proxy: test with the stored one
 		req.Proxy = ""
-		if stored == nil {
+		if conn == nil {
 			s.cfgMu.Lock()
 			req.Proxy = s.llmCfg.Proxy
 			s.cfgMu.Unlock()
 		}
 	}
-	if stored != nil {
+	if conn != nil {
 		if strings.TrimSpace(req.Provider) == "" {
-			req.Provider = stored.Format
-		}
-		if strings.TrimSpace(req.Model) == "" {
-			req.Model = stored.Model
+			req.Provider = conn.Format
 		}
 		if strings.TrimSpace(req.BaseURL) == "" {
-			req.BaseURL = stored.BaseURL
+			req.BaseURL = conn.BaseURL
 		}
 		if strings.TrimSpace(req.Proxy) == "" {
-			req.Proxy = stored.Proxy
+			req.Proxy = conn.Proxy
+		}
+	}
+	if stored != nil {
+		if strings.TrimSpace(req.Model) == "" {
+			req.Model = stored.Model
 		}
 		if req.Streaming == nil {
 			st := stored.Streaming
@@ -2121,8 +2140,8 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	// The custom User-Agent follows the profile too, so the test request uses the
 	// exact UA a real conversation would; the form value wins, else the stored one.
 	cfg.UserAgent = strings.TrimSpace(req.UserAgent)
-	if stored != nil && cfg.UserAgent == "" {
-		cfg.UserAgent = strings.TrimSpace(stored.UserAgent)
+	if conn != nil && cfg.UserAgent == "" {
+		cfg.UserAgent = strings.TrimSpace(conn.UserAgent)
 	}
 	// Same rule as saving a profile: a value with control characters or over the
 	// length cap never reaches the wire, not even from the test button.
@@ -2133,8 +2152,8 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg.UserAgent = ua
 	cfg.CustomHeaders = req.CustomHeaders
-	if stored != nil && cfg.CustomHeaders == "" && sameLLMCredentialRoute(cfg, stored.Format, stored.BaseURL, stored.Proxy) {
-		cfg.CustomHeaders = stored.CustomHeaders
+	if conn != nil && cfg.CustomHeaders == "" && sameLLMCredentialRoute(cfg, conn.Format, conn.BaseURL, conn.Proxy) {
+		cfg.CustomHeaders = conn.CustomHeaders
 	}
 	if _, err := agent.ParseBedrockGatewayHeaders(cfg.CustomHeaders); err != nil {
 		writeErr(w, 400, err.Error())
@@ -2142,9 +2161,9 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	}
 	// Ollama gateways may have an optional profile key. Never substitute
 	// the global key for a keyless profile.
-	if savedOnly && cfg.Format == agent.FormatOllama && stored != nil && cfg.APIKey == "" &&
-		sameLLMCredentialRoute(cfg, stored.Format, stored.BaseURL, stored.Proxy) {
-		cfg.APIKey = strings.TrimSpace(stored.APIKey)
+	if (savedOnly || namedProvider) && cfg.Format == agent.FormatOllama && conn != nil && cfg.APIKey == "" &&
+		sameLLMCredentialRoute(cfg, conn.Format, conn.BaseURL, conn.Proxy) {
+		cfg.APIKey = strings.TrimSpace(conn.APIKey)
 	}
 	if cfg.NeedsAPIKey() {
 		// API key resolution precedence: form input > the named profile's stored key > the global config's key.
@@ -2152,17 +2171,18 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 		// Saved credentials follow only their saved endpoint and proxy. An HTTP
 		// proxy can observe a plaintext gateway request even when its URL is unchanged.
 		withheld := false
-		if stored != nil && cfg.APIKey == "" {
-			if sameLLMCredentialRoute(cfg, stored.Format, stored.BaseURL, stored.Proxy) {
+		if conn != nil && cfg.APIKey == "" {
+			if sameLLMCredentialRoute(cfg, conn.Format, conn.BaseURL, conn.Proxy) {
 				// Trim like ConfigFrom does for form values: a key stored with
 				// surrounding whitespace runs fine in conversations (the runtime
 				// path re-trims) but would be sent raw here and fail auth.
-				cfg.APIKey = strings.TrimSpace(stored.APIKey)
+				cfg.APIKey = strings.TrimSpace(conn.APIKey)
 			} else {
 				withheld = true
 			}
 		}
-		if cfg.APIKey == "" && !savedOnly {
+		// A saved profile or provider runs with its own key only.
+		if cfg.APIKey == "" && !savedOnly && !namedProvider {
 			s.cfgMu.Lock()
 			global := s.llmCfg
 			s.cfgMu.Unlock()

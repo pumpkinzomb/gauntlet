@@ -34,10 +34,11 @@ const form = {
   sessionHeaderKey: "",
   userAgent: "",
   customHeaders: "",
-  clearCustomHeaders: false,
+  providerId: "",
+  providerName: "",
   retry: {},
 };
-const initial = createProfileSheetState(form, "");
+const initial = createProfileSheetState(form);
 const reduce = (actions, state = initial) => actions.reduce(profileSheetReducer, state);
 
 const preset = MODEL_CATALOG.find((p) => p.id === "deepseek-v4-pro");
@@ -76,9 +77,8 @@ test("detected context wins over a preset, rounds down, and never changes the ou
 test("saved profiles and manual edits including zero are never silently resized", () => {
   for (const cw of ["0", "96"]) {
     const saved = { ...form, contextMode: "manual", cw, format: "openai", model: preset.id };
-    const edit = reduce([{ type: "opened", form: saved, keyHint: "masked" }, { ...pick, isNew: false }, loaded]);
+    const edit = reduce([{ type: "opened", form: saved }, { ...pick, isNew: false }, loaded]);
     assert.equal(profileWindow(edit.form).cw, cw);
-    assert.equal(edit.keyHint, "masked");
     const manual = reduce([pick, { type: "formFieldChanged", patch: { cw } }, loaded]);
     assert.equal(profileWindow(manual.form).cw, cw);
     const accepted = reduce([{ type: "useSuggestedContext" }], manual);
@@ -155,23 +155,46 @@ test("model-list metadata belongs to the exact model and endpoint", () => {
   assert.equal(profileWindow(typed.form).suggestedK, undefined);
 });
 
-test("custom headers: typing cancels clear; ticking clear empties the typed headers", () => {
-  const cleared = reduce([
-    { type: "customHeadersChanged", customHeaders: "A: b" },
-    { type: "clearCustomHeadersChanged", clear: true },
-  ]);
-  assert.equal(cleared.form.customHeaders, "");
-  assert.equal(cleared.form.clearCustomHeaders, true);
-  const typed = reduce([{ type: "customHeadersChanged", customHeaders: "C: d" }], cleared);
-  assert.equal(typed.form.clearCustomHeaders, false);
-  const unticked = reduce(
-    [
-      { type: "customHeadersChanged", customHeaders: "E: f" },
-      { type: "clearCustomHeadersChanged", clear: false },
-    ],
-    cleared,
-  );
-  assert.equal(unticked.form.customHeaders, "E: f");
+const provider = {
+  id: "7",
+  name: "OpenRouter",
+  format: "openai",
+  base_url: "https://openrouter.ai/api/v1",
+  proxy: "__masked__",
+  api_key_hint: "…1234",
+  user_agent: "gauntlet-test",
+  profile_count: 1,
+};
+
+test("picking a provider takes its connection and drops typed secrets and model lists", () => {
+  const typed = reduce([{ type: "formFieldChanged", patch: { apiKey: "typed", customHeaders: "X-A: b" } }, loaded]);
+  const state = reduce([{ type: "providerPicked", provider }], typed);
+  assert.equal(state.form.providerId, "7");
+  assert.equal(state.form.format, "openai");
+  assert.equal(state.form.baseUrl, "https://openrouter.ai/api/v1");
+  assert.equal(state.form.userAgent, "gauntlet-test");
+  assert.equal(state.form.apiKey, "");
+  assert.equal(state.form.customHeaders, "");
+  assert.deepEqual(state.models.items, []);
+  const cleared = reduce([{ type: "providerPicked", provider: null }], state);
+  assert.equal(cleared.form.providerId, "");
+  assert.equal(cleared.form.baseUrl, "");
+  assert.equal(cleared.form.proxy, "");
+  assert.equal(cleared.form.userAgent, "");
+});
+
+test("a catalog pick never changes the format of a saved provider", () => {
+  const anthropic = { ...provider, format: "anthropic", base_url: "" };
+  const state = reduce([{ type: "providerPicked", provider: anthropic }, pick]);
+  assert.equal(state.form.format, "anthropic");
+  assert.equal(state.form.model, preset.id);
+});
+
+test("a stored new provider is reused when the save is retried", () => {
+  const typed = reduce([{ type: "formFieldChanged", patch: { apiKey: "typed" } }]);
+  const state = reduce([{ type: "providerCreated", providerId: "9" }], typed);
+  assert.equal(state.form.providerId, "9");
+  assert.equal(state.form.apiKey, "");
 });
 
 test("model picker: loading clears the list and filter, closing clears the filter, picking sets the model", () => {
@@ -196,16 +219,15 @@ test("opened replaces the form and drops the model list", () => {
     { type: "modelsLoaded", models: ["x"] },
     { type: "formFieldChanged", patch: { name: "old" } },
   ]);
-  const s = reduce([{ type: "opened", form: { ...form, name: "new" }, keyHint: "sk-…1234" }], busy);
+  const s = reduce([{ type: "opened", form: { ...form, name: "new" } }], busy);
   assert.equal(s.form.name, "new");
-  assert.equal(s.keyHint, "sk-…1234");
   assert.deepEqual(s.models, { items: [], open: false, query: "" });
 });
 
 test("affinity changes preserve output caps and reopening resets all policy modes", () => {
   const configured = { ...form, maxTokens: "32768", maxTokensField: "max_completion_tokens", requestTimeout: "300" };
   const edited = reduce([
-    { type: "opened", form: configured, keyHint: "" },
+    { type: "opened", form: configured },
     { type: "formFieldChanged", patch: { sessionHeaderMode: "custom", sessionHeaderKey: "x-session-id" } },
     { type: "formFieldChanged", patch: { sessionRecoveryMode: "off", promptCacheKeyMode: "session" } },
   ]);
@@ -216,7 +238,7 @@ test("affinity changes preserve output caps and reopening resets all policy mode
   assert.equal(edited.form.maxTokens, "32768");
   assert.equal(edited.form.maxTokensField, "max_completion_tokens");
   assert.equal(edited.form.requestTimeout, "300");
-  const reopened = reduce([{ type: "opened", form: { ...form }, keyHint: "new" }], edited);
+  const reopened = reduce([{ type: "opened", form: { ...form } }], edited);
   assert.equal(reopened.form.sessionHeaderMode, "off");
   assert.equal(reopened.form.sessionRecoveryMode, "off");
   assert.equal(reopened.form.promptCacheKeyMode, "off");

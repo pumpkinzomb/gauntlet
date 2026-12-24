@@ -2354,6 +2354,11 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	provider, status, err := linkProfileProvider(pg, &p, stored, body.APIKey != "" || body.CustomHeaders != "" || body.ClearCustomHeaders)
+	if status != 0 {
+		writeErr(w, status, err.Error())
+		return
+	}
 	key, opts, affinityErr := resolveAffinityInput(affinityInput{body.SessionHeaderKey, body.SessionHeaderMode, body.SessionRecoveryMode, body.PromptCacheKeyMode}, stored)
 	if affinityErr != nil {
 		writeErr(w, 400, affinityErr.Error())
@@ -2377,6 +2382,11 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	sameRoute := stored != nil && sameLLMRoute(p.Format, p.BaseURL, p.Proxy, stored.Format, stored.BaseURL, stored.Proxy)
 	p.ExtraBody = resolveExtraBody(body.ExtraBody, stored, sameRoute)
+	if provider == nil && sameRoute {
+		// An equivalent URL (trailing slash, full endpoint path) keeps the stored
+		// spelling: the database keeps the key only on the route as stored.
+		p.BaseURL, p.Proxy = stored.BaseURL, stored.Proxy
+	}
 	extra, err := agent.ParseExtraBody(p.ExtraBody)
 	if err != nil {
 		writeErr(w, 400, err.Error())
@@ -2388,8 +2398,9 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	// A blank api_key keeps the stored key (db.SaveProfile). That key may only
 	// stay with the provider, endpoint and proxy it was saved for, whatever the
-	// format: a changed route needs the key entered again.
-	if stored != nil && !sameRoute {
+	// format: a changed route needs the key entered again. A named provider
+	// brings its own key.
+	if provider == nil && stored != nil && !sameRoute {
 		if strings.TrimSpace(p.APIKey) == "" {
 			if p.Format == "bedrock-gateway" {
 				writeErr(w, 400, "enter the bearer token when changing the Bedrock gateway endpoint or proxy")
@@ -2465,7 +2476,9 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	if p.Format == "bedrock-gateway" {
 		validate := agent.ConfigFrom(p.Format, p.Model, p.BaseURL, p.APIKey, p.Proxy)
 		validate.CustomHeaders = p.CustomHeaders
-		if p.ID != 0 {
+		if provider != nil {
+			validate.APIKey, validate.CustomHeaders = provider.APIKey, provider.CustomHeaders
+		} else if p.ID != 0 {
 			stored, _ := pg.ProfileByID(p.ID)
 			if stored != nil && sameLLMRoute(p.Format, p.BaseURL, p.Proxy, stored.Format, stored.BaseURL, stored.Proxy) {
 				if validate.APIKey == "" {
@@ -2483,7 +2496,12 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := pg.SaveProfile(&p)
 	if err != nil {
-		writeErr(w, 500, err.Error())
+		switch {
+		case errors.Is(err, db.ErrLLMProviderNotFound), errors.Is(err, db.ErrLLMProviderRequired):
+			writeErr(w, 400, err.Error())
+		default:
+			writeErr(w, 500, err.Error())
+		}
 		return
 	}
 	// Even a standby edit can change the active failover chain.
@@ -3103,13 +3121,12 @@ func (s *Server) pgListModels(w http.ResponseWriter, r *http.Request) {
 		APIKey    string `json:"api_key"`
 		Proxy     string `json:"proxy"`
 		ProfileID *int64 `json:"profile_id"` // fallback: use stored key from this profile
+		// The provider chosen in the form: fills what the request leaves empty and
+		// lends its stored key on the same route.
+		ProviderID *int64 `json:"provider_id"`
 	}
 	if err := decode(w, r, &req); err != nil {
 		writeErr(w, 400, err.Error())
-		return
-	}
-	if strings.TrimSpace(req.Provider) == "bedrock-gateway" {
-		writeJSON(w, 200, map[string]any{"ok": false, "error": "enter the Bedrock model ID manually; this gateway has no model-list endpoint"})
 		return
 	}
 	var storedProfile *db.LLMProfile
@@ -3120,9 +3137,29 @@ func (s *Server) pgListModels(w http.ResponseWriter, r *http.Request) {
 	}
 	if isMaskedSecret(req.Proxy) { // the form echoes the masked proxy: use the stored one
 		req.Proxy = ""
-		if storedProfile != nil {
+		if storedProfile != nil && req.ProviderID == nil {
 			req.Proxy = storedProfile.Proxy
 		}
+	}
+	if req.ProviderID != nil && *req.ProviderID != 0 {
+		var err error
+		if storedProfile, err = s.connectionSource(nil, req.ProviderID); err != nil {
+			writeJSON(w, 200, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		if strings.TrimSpace(req.Provider) == "" {
+			req.Provider = storedProfile.Format
+		}
+		if strings.TrimSpace(req.BaseURL) == "" {
+			req.BaseURL = storedProfile.BaseURL
+		}
+		if strings.TrimSpace(req.Proxy) == "" {
+			req.Proxy = storedProfile.Proxy
+		}
+	}
+	if strings.TrimSpace(req.Provider) == "bedrock-gateway" {
+		writeJSON(w, 200, map[string]any{"ok": false, "error": "enter the Bedrock model ID manually; this gateway has no model-list endpoint"})
+		return
 	}
 	// Resolve API key: form input > profile stored key. The stored key is only
 	// sent over the exact endpoint and proxy route it was saved for.

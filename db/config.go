@@ -14,10 +14,17 @@ import (
 
 // ---------- LLM profiles ----------
 
+// LLMProfile is one model configuration together with the connection of the
+// provider it belongs to. Format, BaseURL, Proxy, APIKey, APIKeyHint,
+// CustomHeaders and UserAgent are stored on the provider (LLMProvider).
 type LLMProfile struct {
 	llmpolicy.Options
-	ID                 int64   `json:"id"`
-	Name               string  `json:"name"`
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	// ProviderID links the profile to its provider. On save, a non-zero value
+	// makes the connection fields below read-only (they are ignored); zero
+	// resolves a provider from them (see providerForInline).
+	ProviderID         int64   `json:"provider_id"`
 	Format             string  `json:"format"`
 	BaseURL            string  `json:"base_url,omitempty"`
 	Proxy              string  `json:"proxy,omitempty"` // LLM outbound proxy (http/https/socks5); empty = use environment variables
@@ -120,9 +127,11 @@ type RetryOverride struct {
 
 // profileCols is the read column list (hint variant, no api key) shared by the
 // list query; profileColsKey is the same with api_key for the single-row loads.
-const profileRetryCols = `COALESCE(retry_connect_attempts,0),COALESCE(retry_connect_interval_ms,0),COALESCE(retry_empty_attempts,0),COALESCE(retry_empty_interval_ms,0),COALESCE(retry_stream_attempts,0),COALESCE(retry_stream_interval_ms,0)`
-const profileCols = `id,name,format,COALESCE(base_url,''),COALESCE(proxy,''),model,COALESCE(api_key_hint,''),rate_per_second,rate_per_minute,context_window_k,COALESCE(reasoning_effort,''),is_default,priority,pool_exclude,COALESCE(thinking_type,''),COALESCE(streaming,true),COALESCE(max_tokens,0),COALESCE(max_tokens_field,''),COALESCE(session_header_key,''),` + profileRetryCols + `,COALESCE(price_input_per_m,0),COALESCE(price_output_per_m,0),COALESCE(price_cache_read_per_m,0),COALESCE(price_cache_write_per_m,0),COALESCE(user_agent,''),COALESCE(custom_headers,''),COALESCE(session_header_mode,'off'),COALESCE(session_recovery_mode,'off'),COALESCE(prompt_cache_key_mode,'off'),COALESCE(extra_body,'{}'),COALESCE(request_timeout_seconds,0)`
-const profileColsKey = `id,name,format,COALESCE(base_url,''),COALESCE(proxy,''),model,COALESCE(api_key,''),rate_per_second,rate_per_minute,context_window_k,COALESCE(reasoning_effort,''),is_default,priority,pool_exclude,COALESCE(thinking_type,''),COALESCE(streaming,true),COALESCE(max_tokens,0),COALESCE(max_tokens_field,''),COALESCE(session_header_key,''),` + profileRetryCols + `,COALESCE(price_input_per_m,0),COALESCE(price_output_per_m,0),COALESCE(price_cache_read_per_m,0),COALESCE(price_cache_write_per_m,0),COALESCE(user_agent,''),COALESCE(custom_headers,''),COALESCE(session_header_mode,'off'),COALESCE(session_recovery_mode,'off'),COALESCE(prompt_cache_key_mode,'off'),COALESCE(extra_body,'{}'),COALESCE(request_timeout_seconds,0)`
+// Both select from profileFrom.
+const profileFrom = ` FROM llm_profiles p JOIN llm_providers pr ON pr.id=p.provider_id`
+const profileRetryCols = `COALESCE(p.retry_connect_attempts,0),COALESCE(p.retry_connect_interval_ms,0),COALESCE(p.retry_empty_attempts,0),COALESCE(p.retry_empty_interval_ms,0),COALESCE(p.retry_stream_attempts,0),COALESCE(p.retry_stream_interval_ms,0)`
+const profileCols = `p.id,p.name,pr.format,pr.base_url,pr.proxy,p.model,pr.api_key_hint,p.rate_per_second,p.rate_per_minute,p.context_window_k,COALESCE(p.reasoning_effort,''),p.is_default,p.priority,p.pool_exclude,COALESCE(p.thinking_type,''),COALESCE(p.streaming,true),COALESCE(p.max_tokens,0),COALESCE(p.max_tokens_field,''),COALESCE(p.session_header_key,''),` + profileRetryCols + `,COALESCE(p.price_input_per_m,0),COALESCE(p.price_output_per_m,0),COALESCE(p.price_cache_read_per_m,0),COALESCE(p.price_cache_write_per_m,0),pr.user_agent,pr.custom_headers,COALESCE(p.session_header_mode,'off'),COALESCE(p.session_recovery_mode,'off'),COALESCE(p.prompt_cache_key_mode,'off'),COALESCE(p.extra_body,'{}'),COALESCE(p.request_timeout_seconds,0),p.provider_id`
+const profileColsKey = `p.id,p.name,pr.format,pr.base_url,pr.proxy,p.model,pr.api_key,p.rate_per_second,p.rate_per_minute,p.context_window_k,COALESCE(p.reasoning_effort,''),p.is_default,p.priority,p.pool_exclude,COALESCE(p.thinking_type,''),COALESCE(p.streaming,true),COALESCE(p.max_tokens,0),COALESCE(p.max_tokens_field,''),COALESCE(p.session_header_key,''),` + profileRetryCols + `,COALESCE(p.price_input_per_m,0),COALESCE(p.price_output_per_m,0),COALESCE(p.price_cache_read_per_m,0),COALESCE(p.price_cache_write_per_m,0),pr.user_agent,pr.custom_headers,COALESCE(p.session_header_mode,'off'),COALESCE(p.session_recovery_mode,'off'),COALESCE(p.prompt_cache_key_mode,'off'),COALESCE(p.extra_body,'{}'),COALESCE(p.request_timeout_seconds,0),p.provider_id`
 
 // scanProfile reads one row in the profileCols / profileColsKey column order. The
 // 7th column lands in APIKeyHint or APIKey depending on which list the caller used.
@@ -135,7 +144,7 @@ func scanProfile(sc interface{ Scan(...any) error }, into *string, p *LLMProfile
 		&p.Retry.Stream.Attempts, &p.Retry.Stream.IntervalMS,
 		&p.PriceInputPerM, &p.PriceOutputPerM, &p.PriceCacheReadPerM, &p.PriceCacheWritePerM,
 		&p.UserAgent, &p.CustomHeaders, &p.SessionHeaderMode, &p.SessionRecoveryMode, &p.PromptCacheKeyMode, &p.ExtraBody,
-		&p.RequestTimeoutSeconds)
+		&p.RequestTimeoutSeconds, &p.ProviderID)
 	if err != nil {
 		return err
 	}
@@ -150,7 +159,7 @@ func scanProfile(sc interface{ Scan(...any) error }, into *string, p *LLMProfile
 }
 
 func (d *DB) ListProfiles() ([]*LLMProfile, error) {
-	rows, err := d.Query(`SELECT ` + profileCols + ` FROM llm_profiles ORDER BY id`)
+	rows, err := d.Query(`SELECT ` + profileCols + profileFrom + ` ORDER BY p.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -169,18 +178,30 @@ func (d *DB) ListProfiles() ([]*LLMProfile, error) {
 // ActiveProfile returns the default (active) profile with its api key, or nil.
 func (d *DB) ActiveProfile() (*LLMProfile, error) {
 	var p LLMProfile
-	err := scanProfile(d.QueryRow(`SELECT `+profileColsKey+` FROM llm_profiles WHERE is_default LIMIT 1`), &p.APIKey, &p)
+	err := scanProfile(d.QueryRow(`SELECT `+profileColsKey+profileFrom+` WHERE p.is_default LIMIT 1`), &p.APIKey, &p)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
 	return &p, err
 }
 
+// lockedProfile share-locks the profile matching where, then its provider. One
+// locking join would drop the profile if a concurrent save moved it to another
+// provider while the query waited.
+func lockedProfile(ctx context.Context, tx *sql.Tx, where string, args ...any) (LLMProfile, error) {
+	var p LLMProfile
+	var id int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM llm_profiles WHERE `+where+` FOR SHARE`, args...).Scan(&id); err != nil {
+		return p, err
+	}
+	err := scanProfile(tx.QueryRowContext(ctx, `SELECT `+profileColsKey+profileFrom+` WHERE p.id=$1 FOR SHARE OF pr`, id), &p.APIKey, &p)
+	return p, err
+}
+
 // ActiveProfileForShareTx locks and returns the active profile inside tx so a
 // concurrent profile edit cannot change it until the transaction commits.
 func (d *DB) ActiveProfileForShareTx(ctx context.Context, tx *sql.Tx) (*LLMProfile, error) {
-	var p LLMProfile
-	err := scanProfile(tx.QueryRowContext(ctx, `SELECT `+profileColsKey+` FROM llm_profiles WHERE is_default LIMIT 1 FOR SHARE`), &p.APIKey, &p)
+	p, err := lockedProfile(ctx, tx, `is_default LIMIT 1`)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -193,8 +214,7 @@ func (d *DB) ActiveProfileForShareTx(ctx context.Context, tx *sql.Tx) (*LLMProfi
 // ProfileByIDForShareTx locks and returns one profile inside tx so a concurrent
 // profile edit (model, endpoint, headers) cannot change it until commit.
 func (d *DB) ProfileByIDForShareTx(ctx context.Context, tx *sql.Tx, id int64) (*LLMProfile, error) {
-	var p LLMProfile
-	err := scanProfile(tx.QueryRowContext(ctx, `SELECT `+profileColsKey+` FROM llm_profiles WHERE id=$1 FOR SHARE`, id), &p.APIKey, &p)
+	p, err := lockedProfile(ctx, tx, `id=$1`, id)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -208,7 +228,7 @@ func (d *DB) ProfileByIDForShareTx(ctx context.Context, tx *sql.Tx, id int64) (*
 // Used to run a task on a specific (non-default) LLM profile.
 func (d *DB) ProfileByID(id int64) (*LLMProfile, error) {
 	var p LLMProfile
-	err := scanProfile(d.QueryRow(`SELECT `+profileColsKey+` FROM llm_profiles WHERE id=$1`, id), &p.APIKey, &p)
+	err := scanProfile(d.QueryRow(`SELECT `+profileColsKey+profileFrom+` WHERE p.id=$1`, id), &p.APIKey, &p)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -222,9 +242,9 @@ func (d *DB) ProfileByID(id int64) (*LLMProfile, error) {
 // they never enter the chain. The ordering IS the policy — callers walk the
 // slice front to back.
 func (d *DB) PoolProfiles() ([]*LLMProfile, error) {
-	rows, err := d.Query(`SELECT ` + profileColsKey + ` FROM llm_profiles
-WHERE (COALESCE(api_key,'') <> '' OR format='ollama') AND (is_default OR NOT pool_exclude)
-ORDER BY is_default DESC, priority DESC, id ASC`)
+	rows, err := d.Query(`SELECT ` + profileColsKey + profileFrom + `
+WHERE (pr.api_key <> '' OR pr.format='ollama') AND (p.is_default OR NOT p.pool_exclude)
+ORDER BY p.is_default DESC, p.priority DESC, p.id ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +260,9 @@ ORDER BY is_default DESC, priority DESC, id ASC`)
 	return out, rows.Err()
 }
 
-// SaveProfile inserts (id==0) or updates a profile. Empty apiKey on update keeps existing.
+// SaveProfile inserts (id==0) or updates a profile. With ProviderID set only the
+// model settings are written. With ProviderID zero the connection fields name the
+// provider: an empty apiKey on update keeps the existing one.
 func (d *DB) SaveProfile(p *LLMProfile) (int64, error) {
 	{
 		opts, err := p.Options.Normalize(p.SessionHeaderKey)
@@ -254,59 +276,36 @@ func (d *DB) SaveProfile(p *LLMProfile) (int64, error) {
 	}
 	p.RequestTimeoutSeconds = ClampRequestTimeoutSeconds(p.RequestTimeoutSeconds)
 
-	// Pasted keys can carry surrounding whitespace; every reader that goes
-	// through ConfigFrom trims, so store the trimmed form or the raw value
-	// leaks into paths that assign it directly (the llm/test fallback).
-	p.APIKey = strings.TrimSpace(p.APIKey)
-	hint := p.APIKeyHint
-	if len(p.APIKey) >= 4 {
-		hint = "…" + p.APIKey[len(p.APIKey)-4:]
-	}
-	key, err := sealSecret(colLLMKey, p.APIKey)
-	if err != nil {
-		return 0, err
-	}
-	proxy, err := sealSecret(colLLMProxy, p.Proxy)
-	if err != nil {
-		return 0, err
-	}
-	// Keep the endpoint and its secret headers in the same SQL write. A second
-	// UPDATE would let a concurrent reader see a new gateway with old headers.
-	replaceHeaders := p.CustomHeaders != "" || p.ClearCustomHeaders
-	if p.Format != "bedrock-gateway" {
-		p.CustomHeaders = ""
-		replaceHeaders = true
-	}
-	headerValue := ""
-	if replaceHeaders {
-		headerValue, err = sealSecret(colLLMHeaders, p.CustomHeaders)
-		if err != nil {
-			return 0, err
-		}
-	}
-	// Readers must see the profile, timeout and prices from the same save.
+	// Readers must see the profile, its provider, timeout and prices from the same save.
 	tx, err := d.Begin()
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
+	// p.ProviderID is left alone: like p.ID, the caller's struct keeps describing
+	// what it asked for.
+	providerID := p.ProviderID
+	if providerID == 0 {
+		if providerID, err = providerForInline(tx, p); err != nil {
+			return 0, err
+		}
+	}
 	r := p.Retry.Clamped()
 	id := p.ID
 	if id == 0 {
-		err = tx.QueryRow(`INSERT INTO llm_profiles(name,format,base_url,proxy,model,api_key,api_key_hint,rate_per_second,rate_per_minute,context_window_k,reasoning_effort,priority,pool_exclude,thinking_type,streaming,max_tokens,max_tokens_field,session_header_key,retry_connect_attempts,retry_connect_interval_ms,retry_empty_attempts,retry_empty_interval_ms,retry_stream_attempts,retry_stream_interval_ms,user_agent,custom_headers,session_header_mode,session_recovery_mode,prompt_cache_key_mode,extra_body)
-VALUES ($1,$2,NULLIF($3,''),NULLIF($4,''),$5,NULLIF($6,''),NULLIF($7,''),$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30) RETURNING id`,
-			p.Name, p.Format, p.BaseURL, proxy, p.Model, key, hint, p.RatePerSecond, p.RatePerMinute, p.ContextWindowK, p.ReasoningEffort, p.Priority, p.PoolExclude, p.ThinkingType, p.Streaming, p.MaxTokens, p.MaxTokensField, p.SessionHeaderKey,
-			r.Connect.Attempts, r.Connect.IntervalMS, r.Empty.Attempts, r.Empty.IntervalMS, r.Stream.Attempts, r.Stream.IntervalMS, p.UserAgent, headerValue, p.SessionHeaderMode, p.SessionRecoveryMode, p.PromptCacheKeyMode, p.ExtraBody).Scan(&id)
-	} else if p.APIKey == "" {
-		_, err = tx.Exec(`UPDATE llm_profiles SET name=$1,format=$2,base_url=NULLIF($3,''),proxy=NULLIF($4,''),model=$5,api_key=CASE WHEN $2='bedrock-gateway' AND (format <> $2 OR COALESCE(base_url,'') <> $3) THEN '' ELSE api_key END,api_key_hint=CASE WHEN $2='bedrock-gateway' AND (format <> $2 OR COALESCE(base_url,'') <> $3) THEN '' ELSE api_key_hint END,rate_per_second=$6,rate_per_minute=$7,context_window_k=$8,reasoning_effort=$9,priority=$10,pool_exclude=$11,thinking_type=$12,streaming=$13,max_tokens=$14,max_tokens_field=$15,session_header_key=$16,retry_connect_attempts=$17,retry_connect_interval_ms=$18,retry_empty_attempts=$19,retry_empty_interval_ms=$20,retry_stream_attempts=$21,retry_stream_interval_ms=$22,user_agent=$23,custom_headers=CASE WHEN $25 THEN $26 WHEN format <> $2 OR COALESCE(base_url,'') <> $3 THEN '' ELSE custom_headers END,session_header_mode=$27,session_recovery_mode=$28,prompt_cache_key_mode=$29,extra_body=$30 WHERE id=$24`,
-			p.Name, p.Format, p.BaseURL, proxy, p.Model, p.RatePerSecond, p.RatePerMinute, p.ContextWindowK, p.ReasoningEffort, p.Priority, p.PoolExclude, p.ThinkingType, p.Streaming, p.MaxTokens, p.MaxTokensField, p.SessionHeaderKey,
-			r.Connect.Attempts, r.Connect.IntervalMS, r.Empty.Attempts, r.Empty.IntervalMS, r.Stream.Attempts, r.Stream.IntervalMS, p.UserAgent, p.ID, replaceHeaders, headerValue, p.SessionHeaderMode, p.SessionRecoveryMode, p.PromptCacheKeyMode, p.ExtraBody)
+		err = tx.QueryRow(`INSERT INTO llm_profiles(name,provider_id,model,rate_per_second,rate_per_minute,context_window_k,reasoning_effort,priority,pool_exclude,thinking_type,streaming,max_tokens,max_tokens_field,session_header_key,retry_connect_attempts,retry_connect_interval_ms,retry_empty_attempts,retry_empty_interval_ms,retry_stream_attempts,retry_stream_interval_ms,session_header_mode,session_recovery_mode,prompt_cache_key_mode,extra_body)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id`,
+			p.Name, providerID, p.Model, p.RatePerSecond, p.RatePerMinute, p.ContextWindowK, p.ReasoningEffort, p.Priority, p.PoolExclude, p.ThinkingType, p.Streaming, p.MaxTokens, p.MaxTokensField, p.SessionHeaderKey,
+			r.Connect.Attempts, r.Connect.IntervalMS, r.Empty.Attempts, r.Empty.IntervalMS, r.Stream.Attempts, r.Stream.IntervalMS, p.SessionHeaderMode, p.SessionRecoveryMode, p.PromptCacheKeyMode, p.ExtraBody).Scan(&id)
 	} else {
-		_, err = tx.Exec(`UPDATE llm_profiles SET name=$1,format=$2,base_url=NULLIF($3,''),proxy=NULLIF($4,''),model=$5,api_key=$6,api_key_hint=$7,rate_per_second=$8,rate_per_minute=$9,context_window_k=$10,reasoning_effort=$11,priority=$12,pool_exclude=$13,thinking_type=$14,streaming=$15,max_tokens=$16,max_tokens_field=$17,session_header_key=$18,retry_connect_attempts=$19,retry_connect_interval_ms=$20,retry_empty_attempts=$21,retry_empty_interval_ms=$22,retry_stream_attempts=$23,retry_stream_interval_ms=$24,user_agent=$25,custom_headers=CASE WHEN $27 THEN $28 WHEN format <> $2 OR COALESCE(base_url,'') <> $3 THEN '' ELSE custom_headers END,session_header_mode=$29,session_recovery_mode=$30,prompt_cache_key_mode=$31,extra_body=$32 WHERE id=$26`,
-			p.Name, p.Format, p.BaseURL, proxy, p.Model, key, hint, p.RatePerSecond, p.RatePerMinute, p.ContextWindowK, p.ReasoningEffort, p.Priority, p.PoolExclude, p.ThinkingType, p.Streaming, p.MaxTokens, p.MaxTokensField, p.SessionHeaderKey,
-			r.Connect.Attempts, r.Connect.IntervalMS, r.Empty.Attempts, r.Empty.IntervalMS, r.Stream.Attempts, r.Stream.IntervalMS, p.UserAgent, p.ID, replaceHeaders, headerValue, p.SessionHeaderMode, p.SessionRecoveryMode, p.PromptCacheKeyMode, p.ExtraBody)
+		_, err = tx.Exec(`UPDATE llm_profiles SET name=$1,provider_id=$2,model=$3,rate_per_second=$4,rate_per_minute=$5,context_window_k=$6,reasoning_effort=$7,priority=$8,pool_exclude=$9,thinking_type=$10,streaming=$11,max_tokens=$12,max_tokens_field=$13,session_header_key=$14,retry_connect_attempts=$15,retry_connect_interval_ms=$16,retry_empty_attempts=$17,retry_empty_interval_ms=$18,retry_stream_attempts=$19,retry_stream_interval_ms=$20,session_header_mode=$21,session_recovery_mode=$22,prompt_cache_key_mode=$23,extra_body=$24 WHERE id=$25`,
+			p.Name, providerID, p.Model, p.RatePerSecond, p.RatePerMinute, p.ContextWindowK, p.ReasoningEffort, p.Priority, p.PoolExclude, p.ThinkingType, p.Streaming, p.MaxTokens, p.MaxTokensField, p.SessionHeaderKey,
+			r.Connect.Attempts, r.Connect.IntervalMS, r.Empty.Attempts, r.Empty.IntervalMS, r.Stream.Attempts, r.Stream.IntervalMS, p.SessionHeaderMode, p.SessionRecoveryMode, p.PromptCacheKeyMode, p.ExtraBody, p.ID)
 	}
 	if err != nil {
+		if isMissingProvider(err) {
+			return 0, ErrLLMProviderNotFound
+		}
 		return 0, err
 	}
 
@@ -568,6 +567,10 @@ func (d *DB) SetActiveProfile(id int64) error {
 		return err
 	}
 	defer tx.Rollback()
+	// Both rows in id order, the order a provider save locks profiles in.
+	if _, err := tx.Exec(`SELECT id FROM llm_profiles WHERE is_default OR id=$1 ORDER BY id FOR NO KEY UPDATE`, id); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`UPDATE llm_profiles SET is_default=false WHERE is_default`); err != nil {
 		return err
 	}

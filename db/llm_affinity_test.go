@@ -124,13 +124,14 @@ func TestAffinityNullModesStayOff(t *testing.T) {
 		ALTER TABLE llm_profiles ALTER COLUMN session_header_mode DROP NOT NULL;
 		ALTER TABLE llm_profiles ALTER COLUMN session_recovery_mode DROP NOT NULL;
 		ALTER TABLE llm_profiles ALTER COLUMN prompt_cache_key_mode DROP NOT NULL;
-		INSERT INTO llm_profiles(name,format,model,session_header_mode,session_recovery_mode,prompt_cache_key_mode)
-		VALUES('null-modes','openai','test',NULL,NULL,NULL)`); err != nil {
+		WITH pr AS (INSERT INTO llm_providers(name,nkey,format) VALUES('t-null-modes','t-null-modes','openai') RETURNING id)
+		INSERT INTO llm_profiles(name,provider_id,model,session_header_mode,session_recovery_mode,prompt_cache_key_mode)
+		SELECT 'null-modes',id,'test',NULL,NULL,NULL FROM pr`); err != nil {
 		t.Fatal(err)
 	}
 	for _, cols := range []string{profileCols, profileColsKey} {
 		var p LLMProfile
-		if err := scanProfile(tx.QueryRow("SELECT "+cols+" FROM llm_profiles"), &p.APIKey, &p); err != nil {
+		if err := scanProfile(tx.QueryRow("SELECT "+cols+profileFrom), &p.APIKey, &p); err != nil {
 			t.Fatal(err)
 		}
 		if p.SessionHeaderMode != "off" || p.SessionRecoveryMode != "off" || p.PromptCacheKeyMode != "off" {

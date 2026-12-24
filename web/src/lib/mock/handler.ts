@@ -2441,6 +2441,13 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     }));
     return { profiles };
   }
+  if (path === "/llm/providers" && m === "GET") return { providers: D.llmProviders };
+  if (m === "POST" && seg[0] === "llm" && seg[1] === "providers") {
+    const id = seg[2] ? Number(seg[2]) : D.llmProviders.length + 1;
+    return { id, active_profile_reload: seg[2] ? "applied" : undefined };
+  }
+  if (seg[0] === "llm" && seg[1] === "providers" && seg.length === 3 && m === "DELETE")
+    return { deleted: Number(seg[2]) };
   if (m === "POST" && (path === "/llm/test" || path === "/llm/profiles")) {
     const testing = path === "/llm/test";
     const profileId = Number(testing ? b.profile_id : b.id);

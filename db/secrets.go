@@ -22,7 +22,7 @@ import (
 )
 
 // Secrets at rest: AES-256-GCM, a random nonce per value, AAD "<table>.<column>"
-// ("settings.<key>" for the secret settings).
+// ("settings.<key>" for the secret settings; llm_providers keeps "llm_profiles.<column>").
 // TEXT stores "enc:v1:<base64(nonce||ciphertext)>"; JSONB stores
 // {"__artex_enc":"enc:v1:..."} over the canonical JSON. Empty values stay empty.
 // A value that fails to decrypt is an error, never returned as-is.
@@ -43,6 +43,11 @@ type secretColumn struct {
 func (c secretColumn) aad() string {
 	if c.setting != "" {
 		return "settings." + c.setting
+	}
+	// Migration 0050 moved these values here from llm_profiles without
+	// re-sealing them, so they keep the additional data they were sealed with.
+	if c.table == "llm_providers" {
+		return "llm_profiles." + c.col
 	}
 	return c.table + "." + c.col
 }
@@ -77,9 +82,9 @@ func (c secretColumn) valueExpr() string {
 }
 
 var (
-	colLLMKey      = secretColumn{"llm_profiles", "api_key", false, ""}
-	colLLMProxy    = secretColumn{"llm_profiles", "proxy", false, ""} // may carry user:pass
-	colLLMHeaders  = secretColumn{"llm_profiles", "custom_headers", false, ""}
+	colLLMKey      = secretColumn{"llm_providers", "api_key", false, ""}
+	colLLMProxy    = secretColumn{"llm_providers", "proxy", false, ""} // may carry user:pass
+	colLLMHeaders  = secretColumn{"llm_providers", "custom_headers", false, ""}
 	colMCPEnv      = secretColumn{"mcp_servers", "env", true, ""}
 	colCredPass    = secretColumn{"task_credentials", "password", false, ""}
 	colNotifConfig = secretColumn{"notification_channels", "config", true, ""}

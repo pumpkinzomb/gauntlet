@@ -21,7 +21,7 @@ func TestBedrockGatewayHeadersEncryptedAndWriteOnly(t *testing.T) {
 	}
 	defer deleteTestProfile(t, d, id)
 	var stored string
-	if err := d.QueryRow(`SELECT custom_headers FROM llm_profiles WHERE id=$1`, id).Scan(&stored); err != nil {
+	if err := d.QueryRow(`SELECT pr.custom_headers FROM llm_profiles p JOIN llm_providers pr ON pr.id=p.provider_id WHERE p.id=$1`, id).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
 	if !isEncrypted(stored) || strings.Contains(stored, "synthetic-secret") {

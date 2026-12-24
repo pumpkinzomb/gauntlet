@@ -1313,9 +1313,26 @@ export interface LLMModelLimits {
   max_output_tokens?: number;
 }
 
+/** One connection to a model service, shared by any number of profiles. */
+export interface LLMProvider {
+  id: string;
+  name: string;
+  format: LLMProfile["format"];
+  base_url: string;
+  /** Masked when set; sending the mask back keeps the stored value. */
+  proxy: string;
+  proxy_set?: boolean;
+  api_key_hint: string;
+  custom_headers_set?: boolean;
+  user_agent: string;
+  profile_count: number;
+}
+
 export interface LLMProfile {
   id: string;
   name: string;
+  /** The provider that owns format, base_url, proxy, key, headers and User-Agent below. */
+  provider_id?: string;
   format: "openai" | "anthropic" | "openai-responses" | "ollama" | "bedrock-gateway";
   base_url?: string;
   proxy?: string;

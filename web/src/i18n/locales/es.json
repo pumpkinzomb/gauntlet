@@ -3076,5 +3076,18 @@
   "Reapply": "Volver a aplicar",
   "{label} is no longer the active entry, so nothing was changed. Activate it if you want to switch to it.": "{label} ya no es la entrada activa, así que no se cambió nada. Actívala si quieres cambiar a ella.",
   "That is the placeholder for a hidden saved value, not a proxy address.": "Ese es el marcador de un valor guardado oculto, no una dirección de proxy.",
-  "A proxy is saved (hidden). Type a new address to replace it, or Clear for a direct connection.": "Hay un proxy guardado (oculto). Escribe una dirección nueva para reemplazarlo, o Borrar para una conexión directa."
+  "A proxy is saved (hidden). Type a new address to replace it, or Clear for a direct connection.": "Hay un proxy guardado (oculto). Escribe una dirección nueva para reemplazarlo, o Borrar para una conexión directa.",
+  "Provider": "Proveedor",
+  "New provider": "Nuevo proveedor",
+  "Provider name": "Nombre del proveedor",
+  "Connection settings come from the provider. Edit them on the Providers tab.": "Los ajustes de conexión vienen del proveedor. Edítalos en la pestaña Proveedores.",
+  "Providers": "Proveedores",
+  "Add provider": "Añadir proveedor",
+  "No providers yet": "Aún no hay proveedores",
+  "Profiles: {count}": "Perfiles: {count}",
+  "Delete provider": "Eliminar proveedor",
+  "A provider with profiles cannot be deleted": "No se puede eliminar un proveedor que tiene perfiles",
+  "Every profile of a provider shares its endpoint and key.": "Todos los perfiles de un proveedor comparten su endpoint y su clave.",
+  "Please fill in a provider name": "Introduce un nombre de proveedor",
+  "The endpoint changed, so extra arguments were cleared on: {names}": "El endpoint cambió, así que se borraron los argumentos adicionales de: {names}"
 }

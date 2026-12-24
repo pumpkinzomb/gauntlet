@@ -44,6 +44,8 @@ func TestProfileExtraBodyRoundTrip(t *testing.T) {
 	}
 
 	// Both update branches must retain the extra body and the appropriate key.
+	// Connection fields are only written without a provider_id.
+	loaded.ProviderID = 0
 	loaded.APIKey = ""
 	loaded.ExtraBody = `{}`
 	if _, err := d.SaveProfile(loaded); err != nil {
@@ -53,6 +55,7 @@ func TestProfileExtraBodyRoundTrip(t *testing.T) {
 	if err != nil || loaded.ExtraBody != `{}` || loaded.APIKey != "synthetic-key" {
 		t.Fatalf("blank-key update = %v, %v", loaded, err)
 	}
+	loaded.ProviderID = 0
 	loaded.APIKey = "replacement-key"
 	loaded.ExtraBody = blue
 	if _, err := d.SaveProfile(loaded); err != nil {

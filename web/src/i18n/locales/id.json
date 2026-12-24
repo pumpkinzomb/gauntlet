@@ -3076,5 +3076,18 @@
   "Reapply": "Terapkan ulang",
   "{label} is no longer the active entry, so nothing was changed. Activate it if you want to switch to it.": "{label} bukan lagi entri yang aktif, jadi tidak ada yang diubah. Jadikan aktif jika Anda ingin beralih ke entri itu.",
   "That is the placeholder for a hidden saved value, not a proxy address.": "Itu adalah penanda untuk nilai tersimpan yang disembunyikan, bukan alamat proxy.",
-  "A proxy is saved (hidden). Type a new address to replace it, or Clear for a direct connection.": "Proxy sudah tersimpan (disembunyikan). Ketik alamat baru untuk menggantinya, atau Bersihkan untuk koneksi langsung."
+  "A proxy is saved (hidden). Type a new address to replace it, or Clear for a direct connection.": "Proxy sudah tersimpan (disembunyikan). Ketik alamat baru untuk menggantinya, atau Bersihkan untuk koneksi langsung.",
+  "Provider": "Penyedia",
+  "New provider": "Penyedia baru",
+  "Provider name": "Nama penyedia",
+  "Connection settings come from the provider. Edit them on the Providers tab.": "Pengaturan koneksi berasal dari penyedia. Ubah di tab Penyedia.",
+  "Providers": "Penyedia",
+  "Add provider": "Tambah penyedia",
+  "No providers yet": "Belum ada penyedia",
+  "Profiles: {count}": "Profil: {count}",
+  "Delete provider": "Hapus penyedia",
+  "A provider with profiles cannot be deleted": "Penyedia yang memiliki profil tidak dapat dihapus",
+  "Every profile of a provider shares its endpoint and key.": "Semua profil milik satu penyedia berbagi endpoint dan key yang sama.",
+  "Please fill in a provider name": "Isi nama penyedia",
+  "The endpoint changed, so extra arguments were cleared on: {names}": "Endpoint berubah, sehingga argumen tambahan dikosongkan pada: {names}"
 }

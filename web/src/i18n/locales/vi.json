@@ -3076,5 +3076,18 @@
   "Reapply": "Áp dụng lại",
   "{label} is no longer the active entry, so nothing was changed. Activate it if you want to switch to it.": "{label} không còn là mục đang hoạt động nên không có gì thay đổi. Hãy kích hoạt nó nếu bạn muốn chuyển sang nó.",
   "That is the placeholder for a hidden saved value, not a proxy address.": "Đó là giá trị giữ chỗ của một giá trị đã lưu bị ẩn, không phải địa chỉ proxy.",
-  "A proxy is saved (hidden). Type a new address to replace it, or Clear for a direct connection.": "Đã lưu một proxy (ẩn). Nhập địa chỉ mới để thay thế, hoặc Xóa để kết nối trực tiếp."
+  "A proxy is saved (hidden). Type a new address to replace it, or Clear for a direct connection.": "Đã lưu một proxy (ẩn). Nhập địa chỉ mới để thay thế, hoặc Xóa để kết nối trực tiếp.",
+  "Provider": "Nhà cung cấp",
+  "New provider": "Nhà cung cấp mới",
+  "Provider name": "Tên nhà cung cấp",
+  "Connection settings come from the provider. Edit them on the Providers tab.": "Cài đặt kết nối lấy từ nhà cung cấp. Hãy sửa trong thẻ Nhà cung cấp.",
+  "Providers": "Nhà cung cấp",
+  "Add provider": "Thêm nhà cung cấp",
+  "No providers yet": "Chưa có nhà cung cấp",
+  "Profiles: {count}": "Số hồ sơ: {count}",
+  "Delete provider": "Xóa nhà cung cấp",
+  "A provider with profiles cannot be deleted": "Không thể xóa nhà cung cấp còn hồ sơ",
+  "Every profile of a provider shares its endpoint and key.": "Mọi hồ sơ của một nhà cung cấp dùng chung endpoint và khóa.",
+  "Please fill in a provider name": "Vui lòng điền tên nhà cung cấp",
+  "The endpoint changed, so extra arguments were cleared on: {names}": "Endpoint đã thay đổi nên tham số bổ sung đã bị xóa ở: {names}"
 }

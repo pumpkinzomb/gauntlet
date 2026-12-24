@@ -368,6 +368,10 @@ CREATE TABLE IF NOT EXISTS settings (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- The connection columns here (format, base_url, proxy, api_key, api_key_hint,
+-- user_agent, custom_headers) exist only until migration 0050 moves them to
+-- llm_providers. This file runs on every startup, so any statement touching them
+-- must be guarded on the column still being there.
 CREATE TABLE IF NOT EXISTS llm_profiles (
     id               BIGSERIAL PRIMARY KEY,
     name             TEXT NOT NULL UNIQUE,
@@ -431,13 +435,6 @@ ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS priority     INTEGER NOT NULL 
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS pool_exclude BOOLEAN NOT NULL DEFAULT false;
 -- Streaming toggle; backfills old databases. Default true = keep existing streaming behavior; old configs upgrade transparently.
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS streaming    BOOLEAN NOT NULL DEFAULT true;
--- Relax the format constraint to allow openai-responses (OpenAI Responses API) and
--- ollama (local Ollama server, keyless OpenAI-compatible endpoint); backfills old databases.
--- Runs at every startup, idempotent: drop the old CHECK first, then create the current format CHECK.
-ALTER TABLE llm_profiles DROP CONSTRAINT IF EXISTS llm_profiles_format_check;
-ALTER TABLE llm_profiles ADD  CONSTRAINT llm_profiles_format_check
-    CHECK (format IN ('openai','anthropic','openai-responses','ollama','bedrock-gateway'));
-
 -- Output cap and its field name; backfills old databases. Defaults 0 / '' = send no cap and keep the max_tokens field name;
 -- old configs behave exactly as before.
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS max_tokens       INTEGER NOT NULL DEFAULT 0;
@@ -451,9 +448,22 @@ ALTER TABLE llm_profiles ADD  CONSTRAINT llm_profiles_max_tokens_check
     CHECK (max_tokens >= 0);
 -- Custom session header name; backfills old databases. Default '' = do not send; old configs behave unchanged.
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS session_header_key TEXT NOT NULL DEFAULT '';
--- Custom User-Agent; backfills old databases. Default '' = do not override (keep the default UA); old configs behave unchanged.
-ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS user_agent TEXT NOT NULL DEFAULT '';
-ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS custom_headers TEXT NOT NULL DEFAULT '';
+-- Pre-0050 shape only: backfill older databases before the migration reads these
+-- columns. The format CHECK allows openai-responses and ollama; user_agent ''
+-- keeps the default User-Agent.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'llm_profiles' AND column_name = 'format'
+    ) THEN
+        ALTER TABLE llm_profiles DROP CONSTRAINT IF EXISTS llm_profiles_format_check;
+        ALTER TABLE llm_profiles ADD CONSTRAINT llm_profiles_format_check
+            CHECK (format IN ('openai','anthropic','openai-responses','ollama','bedrock-gateway'));
+        ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS user_agent TEXT NOT NULL DEFAULT '';
+        ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS custom_headers TEXT NOT NULL DEFAULT '';
+    END IF;
+END $$;
 
 -- NULL marks only the first migration: preserve explicit modes on later startups.
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS session_header_mode TEXT

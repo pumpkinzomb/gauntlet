@@ -52,7 +52,7 @@ OR EXISTS(SELECT 1 FROM task_llm_profiles c WHERE c.task_id=t.id AND c.profile_i
 		return nil, revision, err
 	}
 	var p LLMProfile
-	err = scanProfile(d.QueryRowContext(ctx, `SELECT `+profileColsKey+` FROM llm_profiles WHERE id=$1`, id.Int64), &p.APIKey, &p)
+	err = scanProfile(d.QueryRowContext(ctx, `SELECT `+profileColsKey+profileFrom+` WHERE p.id=$1`, id.Int64), &p.APIKey, &p)
 	return &p, revision, err
 }
 
@@ -271,8 +271,8 @@ FOR UPDATE OF t,s`, c.TaskID, c.Revision, c.Token).Scan(&id, &expID)
 		if !profileID.Valid || profileID.Int64 != c.Model.ID || revision != c.ModelRevision {
 			return false, nil
 		}
-		var current LLMProfile
-		if err := scanProfile(tx.QueryRowContext(ctx, `SELECT `+profileColsKey+` FROM llm_profiles WHERE id=$1 FOR SHARE`, profileID.Int64), &current.APIKey, &current); err != nil {
+		current, err := lockedProfile(ctx, tx, `id=$1`, profileID.Int64)
+		if err != nil {
 			return false, err
 		}
 		if current != *c.Model {

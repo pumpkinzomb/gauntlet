@@ -75,6 +75,7 @@ import type {
   LLMModelLimits,
   LLMPoolStatus,
   LLMProfile,
+  LLMProvider,
   LLMRecordDetail,
   LLMRecordItem,
   LLMRetryOverride,
@@ -1430,6 +1431,7 @@ export const api = {
     affinity?: Pick<LLMProfile, "session_header_mode" | "session_recovery_mode" | "prompt_cache_key_mode">,
     extra_body?: string, // JSON object merged into OpenAI Responses requests; omitted = use the stored profile's value
     request_timeout_seconds?: number, // 0 = inherit server limits, -1 = no timeout; omitted = use the stored profile's value
+    provider_id?: number, // test over this provider's saved connection
   ) =>
     // reply = the model's actual reply (truncated); the backend marks a profile that replies with nothing as failed
     post<{
@@ -1457,12 +1459,34 @@ export const api = {
       ...affinity,
       extra_body,
       request_timeout_seconds,
+      provider_id,
     }),
+  llmProviders: () => get<{ providers: LLMProvider[] }>("/llm/providers").then((r) => arr(r.providers)),
+  saveLLMProvider: (
+    id: string | undefined, // omit = create
+    p: {
+      name: string;
+      format: string;
+      base_url: string;
+      proxy: string;
+      user_agent: string;
+      api_key?: string; // blank on update keeps the existing key
+      custom_headers?: string; // static Bedrock gateway headers; values are write-only
+      clear_custom_headers?: boolean;
+    },
+  ) =>
+    post<{ id: number; active_profile_reload?: ProfileReload["active_profile_reload"]; cleared_extra_body?: string[] }>(
+      id ? `/llm/providers/${id}` : "/llm/providers",
+      p,
+    ),
+  deleteLLMProvider: (id: string) => del<{ deleted: number }>(`/llm/providers/${id}`),
   llmProfiles: () => get<{ profiles: LLMProfile[] }>("/llm/profiles").then((r) => arr(r.profiles)),
   saveLLMProfile: (p: {
     id?: number; // omit/0 = create; set = update that profile
     name: string;
-    format: string;
+    // With provider_id the connection fields below are the provider's and are omitted.
+    provider_id?: number;
+    format?: string;
     model: string;
     base_url?: string;
     proxy?: string;
@@ -1503,13 +1527,21 @@ export const api = {
   // Global retry policy (count + interval for each of the five layers). All zeros = built-in defaults everywhere.
   llmRetryPolicy: () => get<LLMRetryPolicy>("/llm/retry-policy"),
   saveLLMRetryPolicy: (p: LLMRetryPolicy) => post<LLMRetryPolicy>("/llm/retry-policy", p),
-  fetchLLMModels: (provider: string, base_url: string, api_key: string, proxy = "", profile_id?: number) =>
+  fetchLLMModels: (
+    provider: string,
+    base_url: string,
+    api_key: string,
+    proxy = "",
+    profile_id?: number,
+    provider_id?: number,
+  ) =>
     post<{ ok: boolean; error?: string; models?: string[]; limits?: Record<string, LLMModelLimits> }>("/llm/models", {
       provider,
       base_url,
       api_key,
       proxy,
       profile_id,
+      provider_id,
     }),
 
   // ---- agents ----

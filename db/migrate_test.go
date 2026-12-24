@@ -302,6 +302,7 @@ func TestPathScopeReviewMigrationReplay(t *testing.T) {
 	exec(`INSERT INTO task_path_scope(task_id, path, access, reviewed_at, decided_by) VALUES
 		($1, '/srv/reviewed', 'read', '2022-01-02 03:04:05+00', 'model'),
 		($1, '/srv/cancelled', 'read', NULL, '')`, task.ID)
+	restoreInlineProfileShape(t, d)
 	exec("DROP TABLE schema_migrations")
 
 	reopened, err := Open(dsn)
@@ -511,6 +512,7 @@ func TestLessonWithdrawnMigrationKeepsExistingEvidence(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
+	restoreInlineProfileShape(t, d)
 	d.Close()
 
 	check := func(d *DB) {
@@ -666,5 +668,17 @@ func TestMigrate0040ConversationTurbo(t *testing.T) {
 	}
 	if constraintOIDAfter != constraintOIDBefore {
 		t.Fatalf("schema.sql recreated task_scope_source_check unconditionally: oid %d -> %d", constraintOIDBefore, constraintOIDAfter)
+	}
+}
+
+// restoreInlineProfileShape turns an empty current database back into the
+// pre-0050 llm_profiles shape, so a test can replay from before 0014.
+func restoreInlineProfileShape(t *testing.T, d *DB) {
+	t.Helper()
+	if _, err := d.Exec(`ALTER TABLE llm_profiles DROP COLUMN provider_id,
+		ADD COLUMN format TEXT NOT NULL, ADD COLUMN base_url TEXT, ADD COLUMN proxy TEXT,
+		ADD COLUMN api_key TEXT, ADD COLUMN api_key_hint TEXT;
+		DROP TABLE llm_providers`); err != nil {
+		t.Fatal(err)
 	}
 }

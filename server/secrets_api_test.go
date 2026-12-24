@@ -218,12 +218,12 @@ func TestProxySecretsAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	proxy := func() string {
-		var raw *string
-		if err := pg.QueryRow(`SELECT proxy FROM llm_profiles WHERE id=$1`, id).Scan(&raw); err != nil {
+		var raw string
+		if err := pg.QueryRow(`SELECT pr.proxy FROM llm_profiles p JOIN llm_providers pr ON pr.id=p.provider_id WHERE p.id=$1`, id).Scan(&raw); err != nil {
 			t.Fatal(err)
 		}
-		if raw != nil && !strings.HasPrefix(*raw, "enc:v1:") {
-			t.Fatalf("profile proxy stored in clear: %q", *raw)
+		if raw != "" && !strings.HasPrefix(raw, "enc:v1:") {
+			t.Fatalf("profile proxy stored in clear: %q", raw)
 		}
 		p, err := pg.ProfileByID(id)
 		if err != nil {
