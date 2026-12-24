@@ -28,8 +28,13 @@ func clearBudgetEnv(t *testing.T) {
 		"ARTEX_TASK_BUDGET_COST", "ARTEX_TASK_BUDGET_USD",
 		"ARTEX_INTENT_BUDGET_COST", "ARTEX_INTENT_BUDGET_USD",
 	} {
-		t.Setenv(k, "")
+		t.Setenv(k, "0")
 	}
+	// An alias is only read while its primary is unset.
+	t.Setenv("ARTEX_TASK_BUDGET_COST", "")
+	t.Setenv("ARTEX_INTENT_BUDGET_COST", "")
+	t.Setenv("ARTEX_TASK_BUDGET_USD", "0")
+	t.Setenv("ARTEX_INTENT_BUDGET_USD", "0")
 }
 
 func testBudgetLedger(t *testing.T, e *Engine, id string) *agent.BudgetLedger {
@@ -41,7 +46,37 @@ func testBudgetLedger(t *testing.T, e *Engine, id string) *agent.BudgetLedger {
 	return ledger
 }
 
-// With the budget env vars unset the engine decides exactly as before (no round
+// defaultBudgetEnv leaves every budget env var unset, so the built-in caps apply.
+func defaultBudgetEnv(t *testing.T) {
+	t.Helper()
+	clearBudgetEnv(t)
+	for _, k := range []string{
+		"ARTEX_TASK_BUDGET_TOKENS", "ARTEX_TASK_BUDGET_TURNS",
+		"ARTEX_INTENT_BUDGET_TOKENS", "ARTEX_INTENT_BUDGET_TURNS",
+		"ARTEX_TASK_BUDGET_COST", "ARTEX_INTENT_BUDGET_COST",
+	} {
+		t.Setenv(k, "")
+	}
+}
+
+func TestEngineBudgetOnByDefault(t *testing.T) {
+	defaultBudgetEnv(t)
+	e := NewEngine(nil)
+	ledger := testBudgetLedger(t, e, "1")
+	if ledger == nil {
+		t.Fatal("no ledger without configuration")
+	}
+	st := ledger.State()
+	if st.Task.Tokens != agent.DefaultTaskBudgetTokens || st.Task.Turns != agent.DefaultTaskBudgetTurns || !st.Dispatch {
+		t.Fatalf("default task budget: %+v", st)
+	}
+	_, meter := budgetIntent(context.Background(), ledger)
+	if rem := meter.Remaining(); rem.Tokens != agent.DefaultIntentBudgetTokens || rem.Turns != agent.DefaultIntentBudgetTurns {
+		t.Fatalf("default intent budget: %+v", rem)
+	}
+}
+
+// With every budget env var at 0 the engine decides exactly as before (no round
 // stopped, no claim blocked, contexts untouched, every tool call let through);
 // a task budget flips the same decisions once the task cannot afford a worker.
 func TestEngineBudgetPassthroughAndGate(t *testing.T) {

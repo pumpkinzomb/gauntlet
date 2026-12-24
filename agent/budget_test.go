@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/norma/llm"
 )
 
@@ -108,17 +109,98 @@ func TestDispatchStopsUnderOneWorkerEstimate(t *testing.T) {
 	}
 }
 
-func TestBudgetUnsetIsPassthrough(t *testing.T) {
-	for _, v := range []string{"", "0", "abc"} {
-		for _, k := range []string{
-			"ARTEX_TASK_BUDGET_TOKENS", "ARTEX_TASK_BUDGET_TURNS",
-			"ARTEX_INTENT_BUDGET_TOKENS", "ARTEX_INTENT_BUDGET_TURNS",
-			"ARTEX_TASK_BUDGET_COST", "ARTEX_TASK_BUDGET_USD",
-			"ARTEX_INTENT_BUDGET_COST", "ARTEX_INTENT_BUDGET_USD",
-		} {
+// Unset, empty and invalid values keep the built-in caps: a budget is on without
+// any configuration, and a typo does not remove it.
+func TestBudgetDefaultsOn(t *testing.T) {
+	task := NewBudgetWithCost(DefaultTaskBudgetTokens, DefaultTaskBudgetTurns, DefaultTaskBudgetCostMicros)
+	intent := NewBudgetWithCost(DefaultIntentBudgetTokens, DefaultIntentBudgetTurns, DefaultIntentBudgetCostMicros)
+	for _, v := range []string{"", "abc", "-1", "1e9"} {
+		for _, k := range budgetEnvKeys {
 			t.Setenv(k, v)
 		}
-		if NewBudgetLedger(BudgetsFromEnv()) != nil {
+		gotTask, gotIntent := BudgetsFromEnvOrDefault()
+		if gotTask != task || gotIntent != intent {
+			t.Fatalf("env %q: task=%+v intent=%+v, want the defaults", v, gotTask, gotIntent)
+		}
+		if NewBudgetLedger(gotTask, gotIntent) == nil {
+			t.Fatalf("env %q: no ledger", v)
+		}
+	}
+	for _, k := range budgetEnvKeys {
+		t.Setenv(k, "")
+	}
+	// One override leaves every other dimension at its default; an explicit zero
+	// lifts just that one.
+	t.Setenv("ARTEX_TASK_BUDGET_TOKENS", "123000")
+	t.Setenv("ARTEX_INTENT_BUDGET_TURNS", "0")
+	t.Setenv("ARTEX_TASK_BUDGET_COST", "0.00")
+	gotTask, gotIntent := BudgetsFromEnvOrDefault()
+	wantTask, wantIntent := task, intent
+	wantTask.Tokens, wantTask.CostMicros, wantIntent.Turns = 123_000, Unlimited, Unlimited
+	if gotTask != wantTask || gotIntent != wantIntent {
+		t.Fatalf("overrides: task=%+v intent=%+v", gotTask, gotIntent)
+	}
+}
+
+var budgetEnvKeys = []string{
+	"ARTEX_TASK_BUDGET_TOKENS", "ARTEX_TASK_BUDGET_TURNS",
+	"ARTEX_INTENT_BUDGET_TOKENS", "ARTEX_INTENT_BUDGET_TURNS",
+	"ARTEX_TASK_BUDGET_COST", "ARTEX_TASK_BUDGET_USD",
+	"ARTEX_INTENT_BUDGET_COST", "ARTEX_INTENT_BUDGET_USD",
+}
+
+// The planner's and the worker's data envelope carry the live remaining budget.
+func TestBudgetSnapshotInEnvelope(t *testing.T) {
+	store := guardTaskStore(t)
+	tools := NewToolSet(store, "planner")
+	l := NewBudgetLedger(NewBudget(1_000_000, 100), NewBudget(200_000, 20))
+	env := newDataEnvelope()
+
+	ctx := context.Background()
+	if data, _ := plannerOverviewData(ctx, tools); data["budget"] != nil {
+		t.Fatalf("unmetered run got a budget: %v", data["budget"])
+	}
+
+	round := l.StartPlannerRound(false)
+	round.Record(llm.Usage{InputTokens: 10_000})
+	planner := WithBudgetRound(ctx, BudgetRound{Meter: round})
+	data, _ := plannerOverviewData(planner, tools)
+	const taskBlock = `"budget":{"task":{"tokens_remaining":990000,"tokens_spent":10000,"turns_remaining":99,"turns_spent":1}}`
+	if got := renderOverviewSections(data, env); !strings.Contains(got, taskBlock) {
+		t.Fatalf("planner envelope lacks %s:\n%s", taskBlock, got)
+	}
+	if compact := compactPlannerControlOverview(data); compact["budget"] == nil {
+		t.Fatal("compact planner view dropped the budget")
+	}
+
+	meter := l.StartIntent()
+	meter.Record(llm.Usage{InputTokens: 50_000})
+	worker := WithIntentMeter(ctx, meter)
+	intentID, err := store.AddNode(db.KindIntent, map[string]any{"summary": "probe"}, 5, "running", "planner", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	intent, err := store.GetNode(intentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const runBlock = `"this_run":{"tokens_remaining":150000,"turns_remaining":19}`
+	for name, got := range map[string]string{
+		"projection": renderWorkerIntentProjection(tools.buildWorkerIntentProjection(worker, intent), env),
+		"full":       renderWorkerGraphOverview(tools.graphOverviewDataFor(worker, false), env),
+	} {
+		if !strings.Contains(got, runBlock) || !strings.Contains(got, `"tokens_remaining":940000`) {
+			t.Fatalf("worker %s envelope lacks the budget:\n%s", name, got)
+		}
+	}
+}
+
+func TestBudgetAllZeroIsPassthrough(t *testing.T) {
+	for _, v := range []string{"0", " 0 "} {
+		for _, k := range budgetEnvKeys {
+			t.Setenv(k, v)
+		}
+		if NewBudgetLedger(BudgetsFromEnvOrDefault()) != nil {
 			t.Fatalf("env %q: got a ledger, want nil (no budget)", v)
 		}
 	}
@@ -465,13 +547,19 @@ func TestBudgetsFromEnvCostAndAliases(t *testing.T) {
 		} {
 			t.Setenv(k, "")
 		}
+		for _, k := range []string{
+			"ARTEX_TASK_BUDGET_TOKENS", "ARTEX_TASK_BUDGET_TURNS",
+			"ARTEX_INTENT_BUDGET_TOKENS", "ARTEX_INTENT_BUDGET_TURNS",
+		} {
+			t.Setenv(k, "0")
+		}
 	}
 
 	t.Run("primary cost vars", func(t *testing.T) {
 		clearAll(t)
 		t.Setenv("ARTEX_TASK_BUDGET_COST", "5.00")
 		t.Setenv("ARTEX_INTENT_BUDGET_COST", "0.75")
-		task, intent := BudgetsFromEnv()
+		task, intent := BudgetsFromEnvOrDefault()
 		if task != NewBudgetWithCost(0, 0, 5_000_000) || intent != NewBudgetWithCost(0, 0, 750_000) {
 			t.Fatalf("got task=%+v intent=%+v", task, intent)
 		}
@@ -484,7 +572,7 @@ func TestBudgetsFromEnvCostAndAliases(t *testing.T) {
 		clearAll(t)
 		t.Setenv("ARTEX_TASK_BUDGET_USD", "2.5")
 		t.Setenv("ARTEX_INTENT_BUDGET_USD", "0.25")
-		task, intent := BudgetsFromEnv()
+		task, intent := BudgetsFromEnvOrDefault()
 		if task != NewBudgetWithCost(0, 0, 2_500_000) || intent != NewBudgetWithCost(0, 0, 250_000) {
 			t.Fatalf("got task=%+v intent=%+v", task, intent)
 		}
@@ -496,7 +584,7 @@ func TestBudgetsFromEnvCostAndAliases(t *testing.T) {
 		t.Setenv("ARTEX_TASK_BUDGET_USD", "9.99")
 		t.Setenv("ARTEX_INTENT_BUDGET_COST", "0")
 		t.Setenv("ARTEX_INTENT_BUDGET_USD", "0.50")
-		task, intent := BudgetsFromEnv()
+		task, intent := BudgetsFromEnvOrDefault()
 		if task.CostMicros != 1_500_000 || intent.CostMicros != Unlimited {
 			t.Fatalf("got task=%+v intent=%+v, want task=1500000 intent=Unlimited", task, intent)
 		}

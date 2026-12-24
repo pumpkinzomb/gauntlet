@@ -824,9 +824,19 @@ main agent and chat agents receive a code-owned prompt block with the profile's 
 exact rate/delay flags for the installed scanners. It tells them to test one host at a time, back
 off on 429/503 and never raise the rate to meet a deadline.
 
-**Run budgets (off by default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` cap a
+**Run budgets (on by default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` cap a
 task's total spend (planner rounds and workers); `ARTEX_INTENT_BUDGET_TOKENS` /
-`ARTEX_INTENT_BUDGET_TURNS` cap one worker run. Unset or `0` means unlimited. A worker is not
+`ARTEX_INTENT_BUDGET_TURNS` cap one worker run; the `_COST` variants cap cost. Each unset variable
+keeps its built-in default (an invalid value does too), and `0` lifts that cap:
+
+| Cap | Tokens | Turns | Cost |
+| --- | --- | --- | --- |
+| Task | 5,000,000 | 300 | 50.00 |
+| Intent | 1,500,000 | 60 | 15.00 |
+
+Cost is in the unit of the LLM profile prices and counts nothing for a profile without prices. A
+task's spend is counted over its whole life, so resuming a task that already used its budget needs
+a higher value. The planner and workers see the remaining budget in their context. A worker is not
 started when the remaining task budget cannot cover its estimated cost (the average of finished
 workers, else 50,000 tokens and 10 turns). Near the wrap-up reserve (the larger of 5% and 20,000
 tokens, and 2 turns) the task enters a forced wrap-up: the planner writes a summary and final goal

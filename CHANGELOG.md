@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- **Run budgets are on by default.** A task is capped at 5,000,000 tokens, 300 turns and a cost of 50.00, one worker run at 1,500,000 tokens, 60 turns and 15.00. The `ARTEX_{TASK,INTENT}_BUDGET_{TOKENS,TURNS,COST}` variables override each cap and `0` lifts it. Spend is counted over a task's whole life, so a task that already used more than the default cannot be resumed until the cap is raised. The planner and workers see the remaining budget in their context.
+
 ## [0.8.0] - 2026-12-24
 
 ### Changed

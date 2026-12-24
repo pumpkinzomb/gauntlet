@@ -585,6 +585,11 @@ func (t *ToolSet) overviewTaskFields(ctx context.Context) map[string]any {
 		out["task_credentials"] = creds
 		out["task_credentials_note"] = "test accounts for this task; use the matching entry for authenticated testing instead of registering a new account; entries with an empty password mean you must register that account first (strong unique password) and record it via save_task_credential; ALWAYS record accounts you register via save_task_credential"
 	}
+	// Live remaining budget (code-owned counters, so not framed as data): the
+	// planner and worker weigh it when they choose what to try next.
+	if snapshot := BudgetSnapshot(ctx); snapshot != nil {
+		out["budget"] = snapshot
+	}
 	return out
 }
 

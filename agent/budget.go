@@ -14,8 +14,8 @@ import (
 	"github.com/Autumn-27/norma/llm"
 )
 
-// Hierarchical run budgets (off by default). Levels: task -> intent (one worker
-// run) -> planner round (counted inside the task). A child's effective budget is
+// Hierarchical run budgets (on by default, see the Default*Budget* consts). Levels:
+// task -> intent (one worker run) -> planner round (counted inside the task). A child's effective budget is
 // min(its own budget, the parent's remaining above the wrap-up reserve). When the
 // task can no longer afford a worker, dispatch stops and the run settles through
 // one forced wrap-up planner round (same pattern as the task-timeout endgame).
@@ -23,8 +23,27 @@ import (
 // one turn per metered call (one row), tokens = input + output; norma's Usage
 // already folds the cache buckets into InputTokens, so they are not added again.
 
-// Unlimited is the cap of a dimension with no budget (env value 0 or unset).
+// Unlimited is the cap of a dimension with no budget (env value explicitly 0).
 const Unlimited int64 = math.MaxInt64
+
+// Built-in budgets, used per dimension when its ARTEX_*_BUDGET_* env var is
+// unset. Without them a task that never reaches its goal runs until someone
+// notices: one SSTI benchmark task burned about 21M tokens that way.
+//
+// Tokens are input + output as llm_usage records them (cache reads included), so
+// they grow with context size times turns. 5M per task is under a quarter of
+// that run and still leaves room for several full worker runs. One intent gets
+// at most 1.5M tokens or 60 turns, so a single looping worker cannot take the
+// whole task. Cost is a backstop in the unit of the LLM profile prices (EUR per
+// 1M tokens); it counts nothing for a profile without prices.
+const (
+	DefaultTaskBudgetTokens       int64 = 5_000_000
+	DefaultTaskBudgetTurns        int64 = 300
+	DefaultTaskBudgetCostMicros   int64 = 50_000_000 // 50.00
+	DefaultIntentBudgetTokens     int64 = 1_500_000
+	DefaultIntentBudgetTurns      int64 = 60
+	DefaultIntentBudgetCostMicros int64 = 15_000_000 // 15.00
+)
 
 const (
 	CostMicrosUnit                   int64 = 1_000_000 // 1,000,000 micros = 1.00 currency unit
@@ -233,32 +252,100 @@ func FormatCostMicros(micros int64) string {
 	return fmt.Sprintf("%s%d.%s", sign, whole, fracStr)
 }
 
-// BudgetsFromEnv reads ARTEX_TASK_BUDGET_{TOKENS,TURNS,COST} and
+// BudgetsFromEnvOrDefault reads ARTEX_TASK_BUDGET_{TOKENS,TURNS,COST} and
 // ARTEX_INTENT_BUDGET_{TOKENS,TURNS,COST} (with ARTEX_TASK_BUDGET_USD and
-// ARTEX_INTENT_BUDGET_USD as fallback aliases when *_COST is unset).
-// Unset, 0, or invalid = Unlimited.
-func BudgetsFromEnv() (task, intent Budget) {
-	env := func(k string) int64 {
-		n, _ := strconv.ParseInt(strings.TrimSpace(os.Getenv(k)), 10, 64)
-		return n
+// ARTEX_INTENT_BUDGET_USD as fallback aliases when *_COST is unset). Each
+// dimension is read on its own: unset, empty or invalid keeps the built-in
+// default, so a typo never removes a cap; an explicit 0 means Unlimited.
+func BudgetsFromEnvOrDefault() (task, intent Budget) {
+	count := func(k string, def int64) int64 {
+		n, err := strconv.ParseInt(strings.TrimSpace(os.Getenv(k)), 10, 64)
+		if err != nil || n < 0 {
+			return def
+		}
+		return n // 0 maps to Unlimited
 	}
-	envCost := func(primary, alias string) int64 {
+	cost := func(primary, alias string, def int64) int64 {
 		v := strings.TrimSpace(os.Getenv(primary))
 		if v == "" {
 			v = strings.TrimSpace(os.Getenv(alias))
 		}
-		return parseCostMicros(v)
+		if isZeroDecimal(v) {
+			return 0 // Unlimited
+		}
+		if n := parseCostMicros(v); n > 0 {
+			return n
+		}
+		return def
 	}
 	return NewBudgetWithCost(
-			env("ARTEX_TASK_BUDGET_TOKENS"),
-			env("ARTEX_TASK_BUDGET_TURNS"),
-			envCost("ARTEX_TASK_BUDGET_COST", "ARTEX_TASK_BUDGET_USD"),
+			count("ARTEX_TASK_BUDGET_TOKENS", DefaultTaskBudgetTokens),
+			count("ARTEX_TASK_BUDGET_TURNS", DefaultTaskBudgetTurns),
+			cost("ARTEX_TASK_BUDGET_COST", "ARTEX_TASK_BUDGET_USD", DefaultTaskBudgetCostMicros),
 		),
 		NewBudgetWithCost(
-			env("ARTEX_INTENT_BUDGET_TOKENS"),
-			env("ARTEX_INTENT_BUDGET_TURNS"),
-			envCost("ARTEX_INTENT_BUDGET_COST", "ARTEX_INTENT_BUDGET_USD"),
+			count("ARTEX_INTENT_BUDGET_TOKENS", DefaultIntentBudgetTokens),
+			count("ARTEX_INTENT_BUDGET_TURNS", DefaultIntentBudgetTurns),
+			cost("ARTEX_INTENT_BUDGET_COST", "ARTEX_INTENT_BUDGET_USD", DefaultIntentBudgetCostMicros),
 		)
+}
+
+// isZeroDecimal reports whether v is a plain zero such as "0" or "0.00".
+func isZeroDecimal(v string) bool {
+	return strings.ContainsRune(v, '0') && strings.Trim(v, "0.") == "" && strings.Count(v, ".") <= 1
+}
+
+// BudgetSnapshot is the compact remaining budget a planner or worker sees in its
+// data envelope, read from the live meter on ctx. nil when the run is not
+// metered. Unlimited dimensions are left out.
+func BudgetSnapshot(ctx context.Context) map[string]any {
+	intent, _ := ctx.Value(intentMeterKey{}).(*IntentMeter)
+	var ledger *BudgetLedger
+	if intent != nil {
+		ledger = intent.l
+	} else if m := budgetRoundFrom(ctx).Meter; m != nil {
+		ledger = m.l
+	}
+	if ledger == nil {
+		return nil
+	}
+	level := func(into map[string]any, name string, remaining, spent int64) {
+		if remaining == Unlimited {
+			return
+		}
+		into[name+"_remaining"] = remaining
+		if spent >= 0 {
+			into[name+"_spent"] = spent
+		}
+	}
+	st := ledger.State()
+	task := map[string]any{}
+	level(task, "tokens", st.Remaining.Tokens, st.Spent.Tokens)
+	level(task, "turns", st.Remaining.Turns, st.Spent.Turns)
+	if st.Remaining.CostMicros != Unlimited {
+		task["cost_remaining"] = FormatCostMicros(st.Remaining.CostMicros)
+		task["cost_spent"] = FormatCostMicros(st.Spent.CostMicros)
+	}
+	out := map[string]any{}
+	if len(task) > 0 {
+		out["task"] = task
+	}
+	if intent != nil {
+		rem := intent.Remaining()
+		run := map[string]any{}
+		level(run, "tokens", rem.Tokens, -1)
+		level(run, "turns", rem.Turns, -1)
+		if rem.CostMicros != Unlimited {
+			run["cost_remaining"] = FormatCostMicros(rem.CostMicros)
+		}
+		if len(run) > 0 {
+			out["this_run"] = run
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // BudgetLedger meters one task. The total is restored from llm_usage when the
@@ -274,7 +361,8 @@ type BudgetLedger struct {
 	wrapup       bool // the forced wrap-up has started
 }
 
-// NewBudgetLedger returns nil when no budget is set: callers then change nothing.
+// NewBudgetLedger returns nil when no budget is set (every cap explicitly 0):
+// callers then change nothing.
 func NewBudgetLedger(task, intent Budget) *BudgetLedger {
 	if task == NewBudget(0, 0) && intent == NewBudget(0, 0) {
 		return nil

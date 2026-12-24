@@ -34,7 +34,7 @@ const plannerCompactSystemSuffix = "\n\n## Compact Control-State View\nThis roun
 // the task contract, goals, queue state, coverage signals, findings and guard
 // state, and drops the growing history lists that the planner can query on demand.
 var plannerControlOverviewKeys = []string{
-	"task", "goals", "hints", "task_credentials", "task_credentials_note",
+	"task", "goals", "hints", "task_credentials", "task_credentials_note", "budget",
 	"frontier_ready", "goals_total", "open_goals_total", "goals_order", "goals_count_error",
 	"planning_continuations_error",
 	"open_intents", "running_intents",

@@ -800,9 +800,19 @@ agent utama dan agent chat menerima blok prompt milik kode berisi batas per host
 flag rate/delay persis untuk scanner yang terpasang. Ia meminta mereka menguji satu host pada satu waktu, back
 off pada 429/503 dan tidak pernah menaikkan rate demi mengejar deadline.
 
-**Anggaran run (nonaktif secara default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` membatasi
+**Anggaran run (aktif secara default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` membatasi
 total belanja satu tugas (putaran planner dan worker); `ARTEX_INTENT_BUDGET_TOKENS` /
-`ARTEX_INTENT_BUDGET_TURNS` membatasi satu run worker. Tidak diset atau `0` berarti tanpa batas. Worker tidak
+`ARTEX_INTENT_BUDGET_TURNS` membatasi satu run worker; varian `_COST` membatasi biaya. Variabel yang tidak
+diset (atau tidak valid) memakai default bawaan, dan `0` menghapus batas itu:
+
+| Batas | Token | Turn | Biaya |
+| --- | --- | --- | --- |
+| Tugas | 5.000.000 | 300 | 50,00 |
+| Intent | 1.500.000 | 60 | 15,00 |
+
+Biaya memakai satuan harga profil LLM dan tidak menghitung apa pun untuk profil tanpa harga. Belanja
+tugas dihitung sepanjang umurnya, jadi melanjutkan tugas yang sudah menghabiskan anggarannya perlu
+nilai yang lebih besar. Planner dan worker melihat sisa anggaran di konteksnya. Worker tidak
 dimulai ketika sisa anggaran tugas tidak menutup estimasi biayanya (rata-rata worker yang selesai, jika tidak
 50.000 token dan 10 turn). Mendekati reserve wrap-up (yang lebih besar dari 5% dan 20.000
 token, dan 2 turn) tugas masuk wrap-up paksa: planner menulis ringkasan dan penilaian tujuan
