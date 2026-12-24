@@ -559,3 +559,19 @@ func TestReplayIsPacedByEgressGovernor(t *testing.T) {
 		t.Fatalf("the governor counted %d replay requests", sent)
 	}
 }
+
+// A reader of the API can tell a replay-confirmed finding from a quoted one.
+func TestConfirmationMethodIsReadable(t *testing.T) {
+	srv, hits := replayTarget(t, "")
+	x := newReplayFixture(t, "ssti", srv.URL+"/ssti", hits, 200)
+	x.allow(t)
+	x.verify(t)
+	stored, err := x.s.m.pg.GetFinding(x.f.FindingID)
+	if err != nil || stored.ConfirmationMethod != db.ConfirmationReplay {
+		t.Fatalf("GetFinding: %+v %v", stored, err)
+	}
+	w := x.req("GET", fmt.Sprintf("/api/exploration/findings/%d", x.f.FindingID), "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"confirmation_method":"replay"`) {
+		t.Fatalf("detail: %d %s", w.Code, w.Body)
+	}
+}
