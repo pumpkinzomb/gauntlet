@@ -75,7 +75,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
     <div className="space-y-1.5">
       <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{label}</Label>
       {children}
-      {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -242,7 +242,7 @@ export default function AssetInterceptPage() {
                     <TableCell className="text-sm text-muted-foreground">
                       <div className="flex items-center gap-1.5">
                         {rule.builtin && (
-                          <Badge variant="secondary" className="shrink-0 px-1 py-0 text-[10px]">
+                          <Badge variant="secondary" className="shrink-0 px-1 py-0 text-xs">
                             {t("Built-in")}
                           </Badge>
                         )}
@@ -308,7 +308,7 @@ export default function AssetInterceptPage() {
                 <SelectContent>
                   {KIND_GROUPS.map((g) => (
                     <React.Fragment key={g}>
-                      <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                         {t(g)}
                       </div>
                       {KIND_OPTIONS.filter((o) => o.group === g).map((o) => (

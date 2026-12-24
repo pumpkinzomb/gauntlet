@@ -18,6 +18,16 @@ import {
 import { toast } from "sonner";
 
 import { ReadErrorNotice } from "@/components/read-error-notice";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -1565,6 +1575,12 @@ export default function LLMPage() {
     }
   }
 
+  // The target stays put on close so the name does not blank out while the dialog animates away.
+  const [deleting, setDeleting] = React.useState<{ open: boolean; target: LLMProfile | null }>({
+    open: false,
+    target: null,
+  });
+
   async function remove(p: LLMProfile) {
     if (!profilesRead.seen) return;
     if (p.is_default) {
@@ -1627,14 +1643,16 @@ export default function LLMPage() {
                   tabIndex={0}
                   onClick={() => openEditor(p)}
                   onKeyDown={(e) => {
+                    // Keys pressed on the card's own buttons bubble up here; leave those to the button.
+                    if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       openEditor(p);
                     }
                   }}
                   className={cn(
-                    "cursor-pointer gap-0 py-4 outline-none transition-colors hover:border-foreground/30",
-                    p.is_default && "border-amber-400/50 bg-amber-400/5",
+                    "cursor-pointer gap-0 py-4 outline-none transition-shadow hover:ring-foreground/30 focus-visible:ring-2 focus-visible:ring-ring",
+                    p.is_default && "bg-amber-400/5 ring-amber-500/60",
                   )}
                 >
                   <CardContent className="grid gap-2 px-4">
@@ -1703,7 +1721,8 @@ export default function LLMPage() {
                         disabled={!profilesRead.seen}
                         onClick={(e) => {
                           e.stopPropagation();
-                          void remove(p);
+                          if (p.is_default) toast.error(t("Cannot delete the active profile"));
+                          else setDeleting({ open: true, target: p });
                         }}
                       >
                         <Trash2Icon className="text-destructive" />
@@ -1737,6 +1756,21 @@ export default function LLMPage() {
           <RetryPolicyPanel />
         </TabsContent>
       </Tabs>
+
+      <AlertDialog open={deleting.open} onOpenChange={(open) => setDeleting((d) => ({ ...d, open }))}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("Delete {label}?", { label: deleting.target?.name ?? "" })}</AlertDialogTitle>
+            <AlertDialogDescription>{t("This action cannot be undone.")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => deleting.target && void remove(deleting.target)}>
+              {t("Delete")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <ProfileSheet
         profile={editing}
