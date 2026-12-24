@@ -211,7 +211,6 @@ so it is limited to the Korean UI. */
   [data-theme-preset]:not([data-theme-preset="default"]) .shadow-2xl {
     box-shadow: var(--shadow-2xl);
   }
-
 }
 
 html {

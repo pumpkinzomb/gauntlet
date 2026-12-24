@@ -3089,5 +3089,13 @@
   "A provider with profiles cannot be deleted": "仍有配置的提供商无法删除",
   "Every profile of a provider shares its endpoint and key.": "同一提供商的所有配置共用其端点和 Key。",
   "Please fill in a provider name": "请填写提供商名称",
-  "The endpoint changed, so extra arguments were cleared on: {names}": "端点已更改，以下配置的额外参数已清空：{names}"
+  "The endpoint changed, so extra arguments were cleared on: {names}": "端点已更改，以下配置的额外参数已清空：{names}",
+  "Could not load": "无法加载",
+  "Stale": "已过期",
+  "Out of date since {time}": "自 {time} 起未更新",
+  "Some dashboard data is missing or out of date": "部分仪表盘数据缺失或已过期",
+  "Could not load: {names}. These values are unknown, not zero.": "无法加载：{names}。这些数值未知，并非为零。",
+  "Not updated since {time}: {names}": "自 {time} 起未更新：{names}",
+  "Latest {count}": "最近 {count} 条",
+  "Could not check for pending approvals. Agents may be waiting for a decision.": "无法检查待审批请求，可能有 Agent 正在等待决定。"
 }

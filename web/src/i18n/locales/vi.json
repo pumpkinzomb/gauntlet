@@ -3089,5 +3089,13 @@
   "A provider with profiles cannot be deleted": "Không thể xóa nhà cung cấp còn hồ sơ",
   "Every profile of a provider shares its endpoint and key.": "Mọi hồ sơ của một nhà cung cấp dùng chung endpoint và khóa.",
   "Please fill in a provider name": "Vui lòng điền tên nhà cung cấp",
-  "The endpoint changed, so extra arguments were cleared on: {names}": "Endpoint đã thay đổi nên tham số bổ sung đã bị xóa ở: {names}"
+  "The endpoint changed, so extra arguments were cleared on: {names}": "Endpoint đã thay đổi nên tham số bổ sung đã bị xóa ở: {names}",
+  "Could not load": "Không tải được",
+  "Stale": "Đã cũ",
+  "Out of date since {time}": "Chưa cập nhật từ {time}",
+  "Some dashboard data is missing or out of date": "Một số dữ liệu trên bảng điều khiển bị thiếu hoặc đã cũ",
+  "Could not load: {names}. These values are unknown, not zero.": "Không tải được: {names}. Các giá trị này chưa xác định, không phải bằng 0.",
+  "Not updated since {time}: {names}": "Chưa cập nhật từ {time}: {names}",
+  "Latest {count}": "{count} mục mới nhất",
+  "Could not check for pending approvals. Agents may be waiting for a decision.": "Không thể kiểm tra các phê duyệt đang chờ. Có thể có agent đang chờ quyết định."
 }

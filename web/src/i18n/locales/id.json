@@ -3089,5 +3089,13 @@
   "A provider with profiles cannot be deleted": "Penyedia yang memiliki profil tidak dapat dihapus",
   "Every profile of a provider shares its endpoint and key.": "Semua profil milik satu penyedia berbagi endpoint dan key yang sama.",
   "Please fill in a provider name": "Isi nama penyedia",
-  "The endpoint changed, so extra arguments were cleared on: {names}": "Endpoint berubah, sehingga argumen tambahan dikosongkan pada: {names}"
+  "The endpoint changed, so extra arguments were cleared on: {names}": "Endpoint berubah, sehingga argumen tambahan dikosongkan pada: {names}",
+  "Could not load": "Gagal dimuat",
+  "Stale": "Usang",
+  "Out of date since {time}": "Tidak diperbarui sejak {time}",
+  "Some dashboard data is missing or out of date": "Sebagian data dasbor tidak tersedia atau usang",
+  "Could not load: {names}. These values are unknown, not zero.": "Gagal dimuat: {names}. Nilai ini tidak diketahui, bukan nol.",
+  "Not updated since {time}: {names}": "Tidak diperbarui sejak {time}: {names}",
+  "Latest {count}": "{count} terbaru",
+  "Could not check for pending approvals. Agents may be waiting for a decision.": "Tidak dapat memeriksa persetujuan yang tertunda. Agen mungkin sedang menunggu keputusan."
 }

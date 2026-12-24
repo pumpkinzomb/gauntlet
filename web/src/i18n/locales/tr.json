@@ -3089,5 +3089,13 @@
   "A provider with profiles cannot be deleted": "Profili olan bir sağlayıcı silinemez",
   "Every profile of a provider shares its endpoint and key.": "Bir sağlayıcının tüm profilleri aynı uç noktayı ve anahtarı kullanır.",
   "Please fill in a provider name": "Lütfen bir sağlayıcı adı girin",
-  "The endpoint changed, so extra arguments were cleared on: {names}": "Uç nokta değiştiği için şu profillerdeki ek argümanlar temizlendi: {names}"
+  "The endpoint changed, so extra arguments were cleared on: {names}": "Uç nokta değiştiği için şu profillerdeki ek argümanlar temizlendi: {names}",
+  "Could not load": "Yüklenemedi",
+  "Stale": "Güncel değil",
+  "Out of date since {time}": "{time} saatinden beri güncel değil",
+  "Some dashboard data is missing or out of date": "Bazı pano verileri eksik veya güncel değil",
+  "Could not load: {names}. These values are unknown, not zero.": "Yüklenemedi: {names}. Bu değerler sıfır değil, bilinmiyor.",
+  "Not updated since {time}: {names}": "{time} saatinden beri güncellenmedi: {names}",
+  "Latest {count}": "Son {count}",
+  "Could not check for pending approvals. Agents may be waiting for a decision.": "Bekleyen onaylar kontrol edilemedi. Agent'lar bir karar bekliyor olabilir."
 }
