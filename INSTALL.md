@@ -140,7 +140,8 @@ not the console afterwards.
 - Kubernetes: the Helm chart in [`deploy/helm/gauntlet`](deploy/helm/gauntlet/README.md) runs the panel,
   PostgreSQL and the sandbox runner with its Kubernetes backend: each task runs in its own pods, and
   no container runtime socket is mounted. It needs Kubernetes 1.31 or later, a CNI that enforces
-  NetworkPolicy and images of 0.7.2 or later.
+  NetworkPolicy and images with the Kubernetes backend. The chart's default images are not published
+  yet; see its README.
 
 ## Troubleshooting
 

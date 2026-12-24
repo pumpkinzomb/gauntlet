@@ -2,7 +2,7 @@
 # Regenerate egress-guard/lists/scope-domains.txt and scope-cidrs.txt from the
 # operator-approved task scope in the ARTEX database, so the overlay enforces
 # the same boundary as the per-task sandbox egress proxy instead of a list
-# maintained by hand. See README.md, "Deriving the scope lists from ARTEX".
+# maintained by hand. See README.md, "Deriving the scope lists from GAUNTLET".
 #
 # Usage:
 #   egress-guard/export-scope.sh [--lists DIR] [--tasks IDS] [--allow-empty] [-- COMMAND...]

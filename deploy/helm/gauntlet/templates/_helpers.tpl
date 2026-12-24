@@ -39,7 +39,7 @@ helm.sh/chart: {{ printf "%s-%s" $root.Chart.Name $root.Chart.Version | replace 
 {{- if $img.digest -}}
 {{- printf "%s@%s" $img.repository $img.digest -}}
 {{- else -}}
-{{- $msg := printf "%s needs a tag: set images.tag to a GAUNTLET release with the Kubernetes sandbox backend (after 0.7.1), or a tag or digest for this image" $img.repository -}}
+{{- $msg := printf "%s needs a tag: set images.tag to the tag of an image with the Kubernetes sandbox backend (your own build or a published release), or a tag or digest for this image" $img.repository -}}
 {{- printf "%s:%s" $img.repository (required $msg ($img.tag | default $root.Values.images.tag)) -}}
 {{- end -}}
 {{- end -}}

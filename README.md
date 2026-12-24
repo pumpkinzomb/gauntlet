@@ -959,7 +959,7 @@ default) to the address GAUNTLET sees the proxy connect from:
   with `ARTEX_TRUSTED_PROXIES=127.0.0.1/32`.
 - **nginx on the host, GAUNTLET in Docker** (`docker-compose.yml`): the connection reaches the
   container from the Docker bridge gateway (a `172.x` address), not from `127.0.0.1`. Find it with
-  `docker network inspect artex_default --format '{{(index .IPAM.Config 0).Gateway}}'` (the network
+  `docker network inspect gauntlet_default --format '{{(index .IPAM.Config 0).Gateway}}'` (the network
   is `<project directory>_default`), put `ARTEX_TRUSTED_PROXIES=<gateway>/32` in `.env`, then
   `docker compose up -d`.
 
@@ -1079,7 +1079,7 @@ Daily cron example (03:20, operator crontab):
 **Update banner (opt-in, off by default)**: start GAUNTLET with `ARTEX_UPDATE_CHECK=1` to ask the
 public GitHub releases API for the latest tag, at most once per 24 hours (cached in memory; a
 failed check is not retried within that window). When the release is newer, the web UI shows a
-dismissible strip linking to Releases. The request sends only `User-Agent: artex-update-check`.
+dismissible strip linking to the upstream (ARTEX) releases, which is also where the check looks. The request sends only `User-Agent: artex-update-check`.
 Unset, GAUNTLET makes no update request and shows no banner.
 
 #### Upgrading from a clone made before 2026-10-23
@@ -1096,6 +1096,12 @@ git stash pop             # only if you stashed
 ```
 
 Your data is unaffected: `./data`, the `pgdata` volume and `./skills` are not part of git history.
+
+The commands below use `gauntlet`, the directory a fresh clone creates. An existing checkout in a
+directory with another name, such as `ARTEX`, must keep that name: Compose names the project, and so
+the database volume, after the directory. If you rename or re-clone it, move `.env`, `data`, `keys`
+and `skills` across and set `COMPOSE_PROJECT_NAME` in `.env` to the old project name (`artex` for
+`ARTEX`); otherwise Compose starts with an empty database.
 
 #### Option 1: one-click update script
 
@@ -1263,7 +1269,7 @@ Operational security properties:
 
 ## About this project
 
-GAUNTLET is a fork of [ARTEX](https://github.com/BaaRai/ARTEX) and keeps its license and credits. Commands, binaries, Compose service and volume names, local image tags, the Helm chart name and its Kubernetes object names, environment variables, HTTP headers and API identifiers still use the `artex` / `ARTEX_` names. So do the prebuilt images that `docker-compose.ghcr.yml` and the `docker pull` commands use (`ghcr.io/baarai/artex*`): they are upstream builds. This fork's release workflow and Helm chart name `ghcr.io/pumpkinzomb/gauntlet*`, which is not published yet.
+GAUNTLET is a fork of [ARTEX](https://github.com/BaaRai/ARTEX) and keeps its license and credits. Commands, binaries, Compose service names and volume keys, local image tags, the Helm chart name and its Kubernetes object names, environment variables, HTTP headers and API identifiers still use the `artex` / `ARTEX_` names. So do the prebuilt images that `docker-compose.ghcr.yml` and the `docker pull` commands use (`ghcr.io/baarai/artex*`): they are upstream builds. This fork's release workflow and Helm chart name `ghcr.io/pumpkinzomb/gauntlet*`, which is not published yet.
 
 The upstream repository is the actively maintained community continuation of ARTEX, originally by [Autumn-27](https://github.com/Autumn-27). It diverges from the original with its own features and fixes, tracked in [CHANGELOG.md](CHANGELOG.md), under the same AGPL-3.0 license. The original repository is no longer public, so the link points to the author profile.
 

@@ -24,7 +24,8 @@ behind its own egress-proxy pod. No container runtime socket is mounted.
   backend; upstream's four images of it are on GHCR (`ghcr.io/baarai/artex*`). The chart's default
   repositories are this fork's `ghcr.io/pumpkinzomb/gauntlet*`, which are **not published yet**:
   until they are, build the images yourself as described below, or set each
-  `images.<image>.repository` to an upstream image. Take the chart from the same release or checkout as the
+  `images.<image>.repository` to an upstream image (for upstream 0.7.2 images, use upstream's 0.7.2
+  chart). Take the chart from the same release or checkout as the
   images: its admission policies admit only the objects that version of the runner builds. The
   worker filesystem policy (`sandbox.landlock`) and the world model sidecar came after 0.7.2: until
   a release has them, build the images from this checkout (`Dockerfile`, `Dockerfile.runner`,
@@ -86,7 +87,7 @@ With an external database, change the role's password there instead of the first
 
 | Value | What it is |
 |---|---|
-| `images.tag` | The GAUNTLET release the chart comes from (0.7.2 or later), or the tag of your own build of this checkout. Digests (`images.<image>.digest`) pin the exact image. |
+| `images.tag` | The tag of the images the chart comes with: your own build of this checkout, or a release once one is published (see Requirements). Digests (`images.<image>.digest`) pin the exact image. |
 | `existingSecret` | The Secret from step 1. |
 | `sandbox.clusterCIDRs` | The cluster's pod, service and node CIDRs, IPv4 and IPv6. No task scope can open them or their NAT64 forms, and the panel's egress excepts them. |
 | `networkPolicy.apiServerCIDRs` | The kubernetes Service IP and the API server endpoint addresses. The runner reaches only these (on 443 and 6443), and no task scope can open them. |
@@ -151,6 +152,10 @@ helm install artex deploy/helm/gauntlet -n artex -f my-values.yaml --rollback-on
 # Helm 3
 helm install artex deploy/helm/gauntlet -n artex -f my-values.yaml --atomic --timeout 10m
 ```
+
+The default image repositories changed from `ghcr.io/baarai/artex*` to `ghcr.io/pumpkinzomb/gauntlet*`,
+which are not published yet: before upgrading an existing release, set each
+`images.<image>.repository` explicitly.
 
 Use the same flags for `helm upgrade`, and upgrade the chart and the images together: the
 admission policies of an older chart can refuse the pods of a newer runner. The runner adopts the

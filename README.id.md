@@ -78,7 +78,8 @@ docker compose logs artex | grep "Setup token"
 > [Docker Desktop di Windows dan macOS](#docker-desktop-di-windows-dan-macos).
 
 > Image rilis multi-arch (`linux/amd64`, `linux/arm64`) dipublikasikan ke GitHub Container
-> Registry di `ghcr.io/baarai/artex`; `0.7.1` dan setelahnya bisa di-pull tanpa autentikasi. Untuk menarik
+> Registry di `ghcr.io/baarai/artex`; itu image upstream, dan `0.7.1` dan setelahnya bisa di-pull tanpa autentikasi. Fork ini belum
+> menerbitkan image. Untuk menarik
 > image siap pakai dan semua jalur instalasi lainnya (skrip, binary, sumber, arsip rilis),
 > lihat [Instalasi](#instalasi).
 
@@ -952,7 +953,7 @@ default) ke alamat tempat GAUNTLET melihat proxy terhubung:
   dengan `ARTEX_TRUSTED_PROXIES=127.0.0.1/32`.
 - **nginx di host, GAUNTLET di Docker** (`docker-compose.yml`): koneksi mencapai
   container dari gateway bridge Docker (alamat `172.x`), bukan dari `127.0.0.1`. Temukan dengan
-  `docker network inspect artex_default --format '{{(index .IPAM.Config 0).Gateway}}'` (jaringan
+  `docker network inspect gauntlet_default --format '{{(index .IPAM.Config 0).Gateway}}'` (jaringan
   bernama `<project directory>_default`), taruh `ARTEX_TRUSTED_PROXIES=<gateway>/32` di `.env`, lalu
   `docker compose up -d`.
 
@@ -1064,7 +1065,7 @@ Contoh cron harian (03:20, crontab operator):
 **Banner update (opt-in, nonaktif secara default)**: jalankan GAUNTLET dengan `ARTEX_UPDATE_CHECK=1` untuk
 menanyakan API rilis GitHub publik tentang tag terbaru, paling sering sekali per 24 jam (di-cache di memori;
 pemeriksaan yang gagal tidak dicoba lagi dalam jendela itu). Ketika rilisnya lebih baru, UI web menampilkan
-strip yang dapat ditutup yang menautkan ke Releases. Request hanya mengirim `User-Agent: artex-update-check`.
+strip yang dapat ditutup yang menautkan ke rilis upstream (ARTEX), sumber yang juga diperiksa. Request hanya mengirim `User-Agent: artex-update-check`.
 Jika tidak diset, GAUNTLET tidak membuat request update dan tidak menampilkan banner.
 
 #### Meningkatkan versi dari clone sebelum 2026-10-23
@@ -1081,6 +1082,12 @@ git stash pop             # only if you stashed
 ```
 
 Datamu tidak terpengaruh: `./data`, volume `pgdata` dan `./skills` bukan bagian dari riwayat git.
+
+Perintah di bawah memakai `gauntlet`, direktori yang dibuat oleh clone baru. Checkout lama di
+direktori bernama lain, misalnya `ARTEX`, harus tetap memakai nama itu: Compose menamai project, dan
+karena itu volume database, menurut nama direktori. Jika kamu mengganti nama atau clone ulang,
+pindahkan `.env`, `data`, `keys` dan `skills`, lalu set `COMPOSE_PROJECT_NAME` di `.env` ke nama
+project lama (`artex` untuk `ARTEX`); jika tidak, Compose mulai dengan database kosong.
 
 #### Opsi 1: skrip update sekali klik
 
@@ -1247,7 +1254,7 @@ Properti keamanan operasional:
 
 ## Tentang proyek ini
 
-GAUNTLET adalah fork dari [ARTEX](https://github.com/BaaRai/ARTEX) dan mempertahankan lisensi serta kreditnya. Perintah, binary, nama service dan volume Compose, tag image lokal, nama chart Helm beserta nama objek Kubernetes-nya, variabel environment, header HTTP, dan identifier API tetap memakai nama `artex` / `ARTEX_`. Begitu juga image siap pakai yang digunakan `docker-compose.ghcr.yml` dan perintah `docker pull` (`ghcr.io/baarai/artex*`): itu build upstream. Release workflow dan chart Helm fork ini menunjuk ke `ghcr.io/pumpkinzomb/gauntlet*`, yang belum diterbitkan.
+GAUNTLET adalah fork dari [ARTEX](https://github.com/BaaRai/ARTEX) dan mempertahankan lisensi serta kreditnya. Perintah, binary, nama service dan key volume Compose, tag image lokal, nama chart Helm beserta nama objek Kubernetes-nya, variabel environment, header HTTP, dan identifier API tetap memakai nama `artex` / `ARTEX_`. Begitu juga image siap pakai yang digunakan `docker-compose.ghcr.yml` dan perintah `docker pull` (`ghcr.io/baarai/artex*`): itu build upstream. Release workflow dan chart Helm fork ini menunjuk ke `ghcr.io/pumpkinzomb/gauntlet*`, yang belum diterbitkan.
 
 Repository upstream adalah kelanjutan komunitas ARTEX yang aktif dipelihara, awalnya oleh [Autumn-27](https://github.com/Autumn-27). Ia menyimpang dari yang asli dengan fitur dan perbaikannya sendiri, yang dilacak di [CHANGELOG.md](CHANGELOG.md), di bawah lisensi AGPL-3.0 yang sama. Repository aslinya tidak lagi publik, sehingga tautannya mengarah ke profil penulis.
 
