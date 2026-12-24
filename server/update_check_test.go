@@ -67,6 +67,10 @@ func TestVersionLess(t *testing.T) {
 		{"v2.2.0", "v2.2.0", false},
 		{"2.10.0", "v2.9.0", false},
 		{"2.2.0-3-gabc123-dirty", "v2.2.1", true},
+		// v<ARTEX>-gauntlet.<N> is on par with the ARTEX release it builds on.
+		{"0.7.2-gauntlet.1", "v0.7.2", false},
+		{"0.7.2-gauntlet.1", "v0.7.3", true},
+		{"0.7.2-gauntlet.1-4-gabc123", "v0.8.0", true},
 		{"dev", "v9.0.0", false},
 		{"2.2.0", "not-a-tag", false},
 	}
