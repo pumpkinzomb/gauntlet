@@ -225,7 +225,7 @@ func (e *Engine) listProfilesForPricing() ([]*db.LLMProfile, error) {
 	if e.m == nil || e.m.pg == nil {
 		return nil, nil
 	}
-	return e.m.pg.ListProfiles()
+	return e.m.pg.ListProfilePrices()
 }
 
 func (e *Engine) profileForPricing(profileName string) (*db.LLMProfile, error) {
@@ -255,7 +255,7 @@ func (e *Engine) profileForPricing(profileName string) (*db.LLMProfile, error) {
 			if p == nil {
 				continue
 			}
-			// First matching profile by id wins, matching ListProfiles and TaskLLMSpendCostMicros.
+			// First matching profile by id wins, matching ListProfilePrices and TaskLLMSpendCostMicros.
 			if _, exists := byName[p.Name]; !exists {
 				byName[p.Name] = p
 			}

@@ -189,6 +189,19 @@ func (d *DB) ListProfiles() ([]*LLMProfile, error) {
 	return out, rows.Err()
 }
 
+// ListProfilePrices returns each profile's name and per-1M-token prices, ordered
+// by id. It opens no stored secret: cost accounting must not stop because some
+// profile's proxy cannot be decrypted.
+func (d *DB) ListProfilePrices() ([]*LLMProfile, error) {
+	return queryList(d, func(rows *sql.Rows) (*LLMProfile, error) {
+		var p LLMProfile
+		err := rows.Scan(&p.Name, &p.PriceInputPerM, &p.PriceOutputPerM, &p.PriceCacheReadPerM, &p.PriceCacheWritePerM)
+		return &p, err
+	}, `SELECT name, COALESCE(price_input_per_m,0), COALESCE(price_output_per_m,0),
+	           COALESCE(price_cache_read_per_m,0), COALESCE(price_cache_write_per_m,0)
+	    FROM llm_profiles ORDER BY id`)
+}
+
 // ActiveProfile returns the default (active) profile with its api key, or nil.
 func (d *DB) ActiveProfile() (*LLMProfile, error) {
 	var p LLMProfile

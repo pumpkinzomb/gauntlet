@@ -174,7 +174,7 @@ type Engine struct {
 	priceCacheGen    uint64
 	priceCacheAt     time.Time
 	priceCacheByName map[string]*db.LLMProfile
-	priceListFn      func() ([]*db.LLMProfile, error) // nil = e.m.pg.ListProfiles; overridden in tests
+	priceListFn      func() ([]*db.LLMProfile, error) // nil = e.m.pg.ListProfilePrices; overridden in tests
 	pendingCostMu    sync.Mutex
 	pendingCost      map[string][]pendingCostUsage
 	pendingCostCount atomic.Int64

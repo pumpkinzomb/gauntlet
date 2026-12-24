@@ -189,6 +189,46 @@ AND column_name IN ('format','base_url','proxy','api_key','api_key_hint','custom
 	assertEmbeddedApplied(t, d)
 }
 
+// Cost accounting reads prices only, so a proxy that cannot be decrypted does
+// not stop it.
+func TestListProfilePricesOpensNoSecret(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		SkipPGUnavailable(t, err)
+	}
+	t.Cleanup(func() { d.Close() })
+	name := fmt.Sprintf("priced-%d", time.Now().UnixNano())
+	id, err := d.SaveProfile(&LLMProfile{Name: name, Format: "openai", BaseURL: "https://" + name + ".example/v1", APIKey: "sk-price", Model: "m",
+		Proxy: "http://127.0.0.1:8080", PriceInputPerM: 3, PriceOutputPerM: 15})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, id)
+		deleteUnusedTestProviders(t, d)
+	})
+	var sealed string
+	if err := d.QueryRow(`SELECT pr.proxy FROM llm_providers pr JOIN llm_profiles p ON p.provider_id=pr.id WHERE p.id=$1`, id).Scan(&sealed); err != nil || sealed == "" {
+		t.Fatalf("stored proxy %q: %v", sealed, err)
+	}
+	if _, err := d.Exec(`UPDATE llm_providers SET proxy=$2 WHERE id=(SELECT provider_id FROM llm_profiles WHERE id=$1)`, id, sealed[:len(sealed)-8]+"AAAAAAAA"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.ListProfiles(); err == nil {
+		t.Fatal("the proxy still opens; the test needs one that does not")
+	}
+	prices, err := d.ListProfilePrices()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range prices {
+		if p.Name == name && p.PriceInputPerM == 3 && p.PriceOutputPerM == 15 {
+			return
+		}
+	}
+	t.Fatalf("%s not priced", name)
+}
+
 func TestLLMProviderSharingAndInlineSaves(t *testing.T) {
 	d, err := Open(testDSN(t))
 	if err != nil {
