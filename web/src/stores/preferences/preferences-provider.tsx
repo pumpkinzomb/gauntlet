@@ -12,6 +12,7 @@ import {
   SIDEBAR_VARIANT_VALUES,
 } from "@/lib/preferences/layout";
 import { readPreferenceAttribute } from "@/lib/preferences/layout-utils";
+import { renewSavedPreferences } from "@/lib/preferences/preferences-storage";
 import { THEME_MODE_VALUES, THEME_PRESET_VALUES } from "@/lib/preferences/theme";
 import { applyThemeMode, subscribeToSystemTheme } from "@/lib/preferences/theme-utils";
 
@@ -70,6 +71,7 @@ export const PreferencesStoreProvider = ({
   );
 
   useEffect(() => {
+    renewSavedPreferences();
     const domState = readDomState(store.getState());
     store.setState({ ...domState, isSynced: true });
     let unsubscribeMedia: (() => void) | undefined;

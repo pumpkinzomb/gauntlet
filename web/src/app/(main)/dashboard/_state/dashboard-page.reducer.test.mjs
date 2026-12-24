@@ -1,4 +1,4 @@
-import { dashboardPageReducer, initialDashboardPageState } from "./dashboard-page.reducer.ts";
+import { dashboardPageReducer, initialDashboardPageState, sourceState } from "./dashboard-page.reducer.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -43,4 +43,37 @@ test("a profile refresh keeps the selected ID across renames and falls back to A
     assert.deepEqual(next.system.llmProfiles, profiles);
     assert.equal(refresh(next, [profile]).tokenView.tab, "all");
   }
+});
+
+test("a source that never answered is an error, not an empty value; one that did goes stale and recovers", () => {
+  const failed = (state, at) => dashboardPageReducer(state, { type: "sourcesFailed", keys: ["pending"], at });
+  assert.equal(sourceState(initialDashboardPageState.sources, "pending").status, "loading");
+  const down = failed(initialDashboardPageState, 1);
+  assert.equal(sourceState(down.sources, "pending").status, "error");
+  assert.equal(failed(down, 2), down);
+
+  const up = dashboardPageReducer(down, { type: "liveLoaded", live: { pending: [] } });
+  assert.equal(sourceState(up.sources, "pending").status, "ok");
+  assert.equal(sourceState(up.sources, "pending", "findings").status, "loading");
+
+  const stale = failed(failed(up, 5), 9);
+  assert.deepEqual(sourceState(stale.sources, "pending"), { status: "stale", since: 5 });
+  const recovered = dashboardPageReducer(stale, { type: "liveLoaded", live: { pending: [] } });
+  assert.equal(sourceState(recovered.sources, "pending").status, "ok");
+});
+
+test("a partial poll keeps the sources it did not bring", () => {
+  const s = dashboardPageReducer(initialDashboardPageState, { type: "liveLoaded", live });
+  const next = dashboardPageReducer(s, { type: "liveLoaded", live: { pending: [] } });
+  assert.equal(next.live.findings, s.live.findings);
+  assert.deepEqual(next.live.pending, []);
+});
+
+test("switching company drops the previous company's findings until the new ones load", () => {
+  const s = dashboardPageReducer(initialDashboardPageState, { type: "liveLoaded", live });
+  const next = dashboardPageReducer(s, { type: "companyChanged" });
+  assert.deepEqual(next.live.findings, []);
+  assert.equal(sourceState(next.sources, "findings").status, "loading");
+  assert.equal(sourceState(next.sources, "pending").status, "ok");
+  assert.equal(dashboardPageReducer(initialDashboardPageState, { type: "companyChanged" }), initialDashboardPageState);
 });

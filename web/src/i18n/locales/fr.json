@@ -3089,5 +3089,13 @@
   "A provider with profiles cannot be deleted": "Un fournisseur qui a des profils ne peut pas être supprimé",
   "Every profile of a provider shares its endpoint and key.": "Tous les profils d'un fournisseur partagent son point de terminaison et sa clé.",
   "Please fill in a provider name": "Veuillez renseigner un nom de fournisseur",
-  "The endpoint changed, so extra arguments were cleared on: {names}": "Le point de terminaison a changé : les arguments supplémentaires ont été effacés pour : {names}"
+  "The endpoint changed, so extra arguments were cleared on: {names}": "Le point de terminaison a changé : les arguments supplémentaires ont été effacés pour : {names}",
+  "Could not load": "Échec du chargement",
+  "Stale": "Obsolète",
+  "Out of date since {time}": "Obsolète depuis {time}",
+  "Some dashboard data is missing or out of date": "Certaines données du tableau de bord sont manquantes ou obsolètes",
+  "Could not load: {names}. These values are unknown, not zero.": "Échec du chargement : {names}. Ces valeurs sont inconnues, et non nulles.",
+  "Not updated since {time}: {names}": "Pas de mise à jour depuis {time} : {names}",
+  "Latest {count}": "{count} derniers",
+  "Could not check for pending approvals. Agents may be waiting for a decision.": "Impossible de vérifier les approbations en attente. Des agents attendent peut-être une décision."
 }

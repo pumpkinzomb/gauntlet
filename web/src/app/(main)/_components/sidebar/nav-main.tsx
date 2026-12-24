@@ -77,7 +77,7 @@ interface NavCollapsibleItemProps {
 
 function CollapsedIconFallback({ title }: { title: string }) {
   return (
-    <span className="flex size-4 shrink-0 items-center justify-center rounded-xs font-medium text-[10px] outline">
+    <span className="flex size-4 shrink-0 items-center justify-center rounded-xs font-medium text-xs outline">
       {title.slice(0, 1)}
     </span>
   );
@@ -218,15 +218,19 @@ function NavItem({ item, isItemActive, isSubItemActive, isSubmenuOpen }: NavItem
 // InterceptPendingBadge polls /api/intercept/pending every 5 s and shows a red
 // count badge when there are unresolved approval requests.
 function InterceptPendingBadge() {
-  const [count, setCount] = React.useState(0);
+  // null: no poll has succeeded yet. "unknown" must not look like "nothing pending".
+  const [count, setCount] = React.useState<number | null>(null);
+  const [failed, setFailed] = React.useState(false);
   React.useEffect(() => {
     let live = true;
     async function poll() {
       try {
         const list = await api.interceptPending();
-        if (live) setCount(list.length);
+        if (!live) return;
+        setCount(list.length);
+        setFailed(false);
       } catch {
-        /* ignore */
+        if (live) setFailed(true);
       }
     }
     void poll();
@@ -236,10 +240,15 @@ function InterceptPendingBadge() {
       stopPolling();
     };
   }, []);
-  if (count === 0) return null;
+  if (!count && !failed) return null;
   return (
-    <SidebarMenuBadge className="flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold leading-none text-white shadow-sm ring-1 ring-amber-400/40">
-      {count > 99 ? "99+" : count}
+    <SidebarMenuBadge className="flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-amber-500 px-1 text-xs font-semibold leading-none text-amber-950 shadow-sm ring-1 ring-amber-400/40">
+      {count ? (count > 99 ? "99+" : count) : "?"}
+      {failed && (
+        <span className="sr-only">
+          {t("Could not check for pending approvals. Agents may be waiting for a decision.")}
+        </span>
+      )}
     </SidebarMenuBadge>
   );
 }

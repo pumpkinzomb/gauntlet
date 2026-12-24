@@ -3089,5 +3089,13 @@
   "A provider with profiles cannot be deleted": "No se puede eliminar un proveedor que tiene perfiles",
   "Every profile of a provider shares its endpoint and key.": "Todos los perfiles de un proveedor comparten su endpoint y su clave.",
   "Please fill in a provider name": "Introduce un nombre de proveedor",
-  "The endpoint changed, so extra arguments were cleared on: {names}": "El endpoint cambió, así que se borraron los argumentos adicionales de: {names}"
+  "The endpoint changed, so extra arguments were cleared on: {names}": "El endpoint cambió, así que se borraron los argumentos adicionales de: {names}",
+  "Could not load": "No se pudo cargar",
+  "Stale": "Desactualizado",
+  "Out of date since {time}": "Desactualizado desde las {time}",
+  "Some dashboard data is missing or out of date": "Faltan datos del panel o están desactualizados",
+  "Could not load: {names}. These values are unknown, not zero.": "No se pudo cargar: {names}. Estos valores se desconocen; no son cero.",
+  "Not updated since {time}: {names}": "Sin actualizar desde las {time}: {names}",
+  "Latest {count}": "Últimos {count}",
+  "Could not check for pending approvals. Agents may be waiting for a decision.": "No se pudieron comprobar las aprobaciones pendientes. Puede haber agentes esperando una decisión."
 }

@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- **The web UI opens in the dark theme for new users.** A saved light, dark or system choice still wins, and saved preferences now last a year instead of seven days. Font choices whose files never shipped (they all rendered as Geist) are gone from Preferences; a saved one falls back to Geist.
+- **The dashboard no longer shows a zero it cannot vouch for.** Traffic and confirmed findings are server totals rather than the length of a capped page, a source that fails shows as "Could not load" or "Stale", and the token chart stops counting cache reads twice.
+- **Deleting an LLM profile or provider asks first.**
+
+### Added
+
+- **Korean UI.** Every interface string is translated, with a bundled Noto Sans KR face for Hangul.
+
 ## [0.9.0] - 2026-12-25
 
 ### Changed

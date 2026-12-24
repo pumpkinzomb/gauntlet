@@ -7,6 +7,16 @@ import { Loader2Icon, PlusIcon, SaveIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
 import { ReadErrorNotice } from "@/components/read-error-notice";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -231,6 +241,12 @@ export function ProvidersPanel() {
       ),
     );
 
+  // The target stays put on close so the name does not blank out while the dialog animates away.
+  const [deleting, setDeleting] = React.useState<{ open: boolean; target: LLMProvider | null }>({
+    open: false,
+    target: null,
+  });
+
   async function remove(p: LLMProvider) {
     try {
       await api.deleteLLMProvider(p.id);
@@ -257,12 +273,14 @@ export function ProvidersPanel() {
             tabIndex={0}
             onClick={() => setEditor({ open: true, provider: p })}
             onKeyDown={(e) => {
+              // Keys pressed on the card's own buttons bubble up here; leave those to the button.
+              if (e.target !== e.currentTarget) return;
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
                 setEditor({ open: true, provider: p });
               }
             }}
-            className="cursor-pointer gap-0 py-4 outline-none transition-colors hover:border-foreground/30"
+            className="cursor-pointer gap-0 py-4 outline-none transition-shadow hover:ring-foreground/30 focus-visible:ring-2 focus-visible:ring-ring"
           >
             <CardContent className="flex items-start gap-2 px-4">
               <div className="min-w-0 flex-1">
@@ -289,7 +307,7 @@ export function ProvidersPanel() {
                 disabled={p.profile_count > 0}
                 onClick={(e) => {
                   e.stopPropagation();
-                  void remove(p);
+                  setDeleting({ open: true, target: p });
                 }}
               >
                 <Trash2Icon className="text-destructive" />
@@ -311,6 +329,21 @@ export function ProvidersPanel() {
           </div>
         )}
       </div>
+
+      <AlertDialog open={deleting.open} onOpenChange={(open) => setDeleting((d) => ({ ...d, open }))}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("Delete {label}?", { label: deleting.target?.name ?? "" })}</AlertDialogTitle>
+            <AlertDialogDescription>{t("This action cannot be undone.")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => deleting.target && void remove(deleting.target)}>
+              {t("Delete")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Sheet open={editor.open} onOpenChange={setOpen}>
         <SheetContent

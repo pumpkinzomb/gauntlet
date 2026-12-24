@@ -1323,7 +1323,7 @@ const TaskRow = React.memo(function TaskRow({
           "—"
         )}
       </TableCell>
-      <TableCell className="sticky end-0 z-10 bg-card text-end shadow-[-1px_0_0_0_var(--border)] rtl:shadow-[1px_0_0_0_var(--border)] group-hover:bg-muted/50">
+      <TableCell className="sticky end-0 z-10 bg-card text-end shadow-[-1px_0_0_0_var(--border)] rtl:shadow-[1px_0_0_0_var(--border)] transition-colors group-hover:bg-[color-mix(in_srgb,var(--muted)_50%,var(--card))] group-has-aria-expanded:bg-[color-mix(in_srgb,var(--muted)_50%,var(--card))] group-data-[state=selected]:bg-muted">
         <div className="flex items-center justify-end gap-0.5">
           <Button
             size="icon"
