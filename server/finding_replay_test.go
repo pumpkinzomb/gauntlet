@@ -247,6 +247,79 @@ func TestReplayStaysInsideTaskScope(t *testing.T) {
 	}
 }
 
+// A name in scope does not open the addresses of GAUNTLET's own host, with the
+// sandbox off too; a scope entry for the address does. localhost stands for a
+// name that a target points here.
+func TestReplayRefusesOwnHostBehindScopedName(t *testing.T) {
+	for _, named := range []bool{false, true} {
+		t.Run(fmt.Sprintf("address in scope %v", named), func(t *testing.T) {
+			srv, hits := replayTarget(t, "")
+			x := newReplayFixture(t, "ssti", strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)+"/ssti", hits, 200)
+			scopes := [][2]string{{"exact_host", "localhost"}}
+			if named {
+				scopes = append(scopes, [2]string{"ip", "127.0.0.1"}, [2]string{"ip", "::1"})
+			}
+			for _, sc := range scopes {
+				if _, err := x.s.m.Assets().AddOperatorScope(x.taskID, sc[0], sc[1], "test target"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			status, note, method := x.verify(t)
+			if named {
+				if status != db.VerificationVerified || method != db.ConfirmationReplay || hits.Load() != 2 {
+					t.Fatalf("status=%s note=%q method=%s hits=%d", status, note, method, hits.Load())
+				}
+				return
+			}
+			if status != db.VerificationNotAssessed || method != db.ConfirmationQuote || hits.Load() != 0 ||
+				!strings.HasPrefix(note, replayNotRunPrefix) || !strings.Contains(note, "address of the host GAUNTLET runs on") {
+				t.Fatalf("status=%s note=%q method=%s hits=%d", status, note, method, hits.Load())
+			}
+		})
+	}
+}
+
+// A decoy can evaluate a template too. A replay that confirms the behaviour
+// leaves the exchange marked, and the mark is what prove_goal refuses on
+// (agent/decoy_evidence.go).
+func TestReplayDoesNotClearDecoyMark(t *testing.T) {
+	srv, hits := replayTarget(t, "")
+	x := newUnboundReplayFixture(t, "ssti")
+	x.hits = hits
+	x.allow(t)
+	record := func(path, headers, body string) string {
+		t.Helper()
+		id, err := x.s.m.traffic.RecordWireExchange(traffic.WireExchange{TaskID: strconv.FormatInt(x.taskID, 10), Method: http.MethodGet, URL: srv.URL + path, Status: 200,
+			RequestHead:  []byte("GET " + path + " HTTP/1.1\r\nHost: " + strings.TrimPrefix(srv.URL, "http://") + "\r\n\r\n"),
+			ResponseHead: []byte("HTTP/1.1 200 OK\r\n" + headers + "\r\n"), ResponseBody: []byte(body)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	const app = "Content-Type: text/html\r\nServer: Apache\r\nX-Powered-By: PHP\r\n"
+	record("/", app, `<a href="/a">a</a><a href="/b">b</a><a href="/c">c</a><a href="/d">d</a>`)
+	for _, p := range []string{"/a", "/b", "/c", "/d"} {
+		record(p, app, "<p>"+p+"</p>")
+	}
+	decoy := record("/ssti?name="+url.QueryEscape("{{7*7}}"), "Content-Type: application/json\r\n", "Hello rendered 49")
+	if w := x.req("POST", fmt.Sprintf("/api/exploration/findings/%d/traffic", x.f.FindingID), fmt.Sprintf(`{"traffic_refs":[{"traffic_id":%q,"role":"proof"}]}`, decoy)); w.Code != 200 {
+		t.Fatalf("bind: %d %s", w.Code, w.Body)
+	}
+	marked := func(when string) {
+		t.Helper()
+		got, err := x.s.evidenceStore().SuspectedDecoys(context.Background(), x.taskID, []string{decoy})
+		if err != nil || got[decoy] == "" {
+			t.Fatalf("%s the replay the exchange is not marked: %v, %v", when, got, err)
+		}
+	}
+	marked("before")
+	if status, note, method := x.verify(t); status != db.VerificationVerified || method != db.ConfirmationReplay || hits.Load() != 2 {
+		t.Fatalf("status=%s note=%q method=%s hits=%d", status, note, method, hits.Load())
+	}
+	marked("after")
+}
+
 // With capture on, the replay leaves through the recording proxy like the
 // agent's traffic, and its pinned upstream leg is gated too.
 func TestReplayThroughRecordingProxy(t *testing.T) {

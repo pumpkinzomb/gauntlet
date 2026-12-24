@@ -549,6 +549,11 @@ func (c *gatedReplayClient) authorize(ctx context.Context, u *url.URL) error {
 		if managementnet.Contains(addr) || managementnet.IsMetadata(addr) || addr.IsLinkLocalUnicast() {
 			return fmt.Errorf("%s resolves to a protected address", host)
 		}
+		// As in the egress policy: a service bound to 0.0.0.0 answers on every
+		// address of this host, so a name in scope does not open one.
+		if managementnet.IsLocalInterface(addr) && !scope.HostInScope(addr.String()) {
+			return fmt.Errorf("%s resolves to an address of the host GAUNTLET runs on", host)
+		}
 		ips = append(ips, addr.String())
 	}
 	if _, _, hit := db.MatchAssetInterceptRules(rules, domains, ips, []string{u.String()}); hit {
