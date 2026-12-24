@@ -652,6 +652,7 @@
   "Custom · {kind}": "사용자 지정 · {kind}",
   "Custom <b>script</b> tools run Python with it. Auto-detected at startup (python3 first); you can enter an absolute path to a venv / specific version here; leave empty to auto-detect at runtime.": "사용자 지정 <b>스크립트</b> 도구는 이 Python으로 실행됩니다. 시작할 때 자동 감지하며(python3 우선), 여기에 venv / 특정 버전의 절대 경로를 입력할 수 있습니다. 비워 두면 실행 시 자동 감지합니다.",
   "Custom headers": "사용자 지정 헤더",
+  "Custom headers line {line} must use KEY=VALUE with a valid header name": "사용자 지정 헤더 {line}번째 줄은 올바른 헤더 이름을 사용한 KEY=VALUE 형식이어야 합니다",
   "Extra arguments must be a JSON object": "추가 인수는 JSON 객체여야 합니다",
   "Extra arguments (JSON)": "추가 인수(JSON)",
   "Merged into each Responses API request.": "모든 Responses API 요청에 병합됩니다.",
