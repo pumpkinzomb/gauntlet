@@ -18,8 +18,9 @@ type ConfirmVerdict struct {
 	// negative control did not.
 	Confirmed bool
 	// Inconclusive marks a replay that could not decide: refused by scope, no
-	// comparable response, sink that reflects nothing. The caller keeps the
-	// stage 1 result. Confirmed and Inconclusive both false means refuted.
+	// comparable response, sink that reflects nothing. The finding is then not
+	// verified (not assessed). Confirmed and Inconclusive both false means
+	// refuted, which outranks an inconclusive replay of the same finding.
 	Inconclusive bool
 	Class        string
 	Rationale    string

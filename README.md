@@ -825,14 +825,21 @@ exact rate/delay flags for the installed scanners. It tells them to test one hos
 off on 429/503 and never raise the rate to meet a deadline.
 
 **Replay confirmation (SSTI)**: a server-side template injection finding that passes the quote
-check is replayed by the server before it is marked verified. The template expression in the
+check is verified only when the server's own replay confirms it. The template expression in the
 captured request is replaced with a random multiplication, and the same multiplication without
-delimiters must come back as written. The replay runs only against a host in the task's
-operator-approved scope, through the target gate and the task's egress policy, and follows no
-redirect. It sends at most 32 requests per report, repeating the captured method (GET or POST), so
-a POST endpoint runs again. A finding whose probes all come back unevaluated stays unverified;
-when the replay cannot decide, the quote check's result stands. `findings.confirmation_method`
-records which one it was (`quote`, `replay`, `cors-header`).
+delimiters must come back as written. A finding whose probes all come back unevaluated stays
+`unverified`; when the replay cannot run or cannot decide, the finding is `not_assessed`. One
+refuting exchange outranks any number of undecided ones. Other vulnerability classes keep the quote
+check as their only step. `confirmation_method` (`quote`, `replay`, `cors-header`) records what a
+verification rests on.
+
+The replay runs only against a host in the task's operator-approved scope, passes the intercept
+rules, the target gate, the task's egress policy and the noise profile, and follows no redirect. It
+sends GET requests only. `ARTEX_VERIFY_REPLAY_POST=1` also lets it replay a POST, which runs that
+endpoint again, for a worker intent that passes the stateful target guard (baseline and mutation
+lease). A request that carries a method override (`X-HTTP-Method-Override`, `_method`) or a
+compressed body is never replayed. Reports of an unchanged finding reuse the verdict, and one
+finding gets at most 32 replay requests until the server restarts.
 
 **Run budgets (on by default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` cap a
 task's total spend (planner rounds and workers); `ARTEX_INTENT_BUDGET_TOKENS` /

@@ -577,8 +577,11 @@ func (s *Server) toolUpdateFindingReport() actool.CoreTool {
 				}
 			} else {
 				advice := "To reach verified, declare poe_level 3 or 4 and pass exact quotes copied from a bound proof/verification response body."
-				if strings.HasPrefix(note, replayRefutedPrefix) {
+				switch {
+				case strings.HasPrefix(note, replayRefutedPrefix):
 					advice = "The server replayed the captured request with its own probes and the effect did not reproduce; better quotes will not change that. Re-check the claim."
+				case strings.HasPrefix(note, replayNotRunPrefix), strings.HasPrefix(note, replayInconclusivePrefix):
+					advice = "This vulnerability class is verified only when the server's own replay confirms it, and the replay reached no verdict; better quotes will not change that. Leave it unverified unless the reason above can be fixed with another captured exchange."
 				}
 				msg += " - " + note + "\nwarning: the report is saved but the finding is not verified. " + advice
 			}

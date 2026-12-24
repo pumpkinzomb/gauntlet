@@ -88,12 +88,8 @@ func (o *sstiOracle) Confirm(ctx context.Context, _ *db.DBFinding, bound BoundRe
 	if o.client == nil {
 		return verdict(false, true, "no replay client"), nil
 	}
-	truncated := len(points) > sstiMaxInjectionPoints
-	if truncated {
-		points = points[:sstiMaxInjectionPoints]
-	}
 	var refuted, undecided []string
-	for _, p := range points {
+	for _, p := range points[:min(len(points), sstiMaxInjectionPoints)] {
 		v := o.testPoint(ctx, bound.Status, p)
 		switch {
 		case v.Confirmed:
@@ -104,13 +100,12 @@ func (o *sstiOracle) Confirm(ctx context.Context, _ *db.DBFinding, bound BoundRe
 			refuted = append(refuted, v.Rationale)
 		}
 	}
-	if len(undecided) > 0 {
-		return verdict(false, true, undecided[0]), nil
+	// A refuted point outranks every point that could not be decided. With
+	// none refuted, every tested point is undecided.
+	if len(refuted) > 0 {
+		return verdict(false, false, strings.Join(refuted, "; ")), nil
 	}
-	if truncated {
-		return verdict(false, true, "more template expressions in the request than the replay tests"), nil
-	}
-	return verdict(false, false, strings.Join(refuted, "; ")), nil
+	return verdict(false, true, undecided[0]), nil
 }
 
 func (o *sstiOracle) testPoint(ctx context.Context, capturedStatus int, p injectionPoint) ConfirmVerdict {

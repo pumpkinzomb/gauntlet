@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -11,11 +13,16 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	actool "github.com/Autumn-27/norma/tool"
+
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/egress"
+	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/traffic"
 )
 
@@ -24,6 +31,7 @@ type replayFixture struct {
 	f      *db.RecordedFinding
 	taskID int64
 	hits   *atomic.Int64
+	req    func(string, string, string) *httptest.ResponseRecorder
 }
 
 // replayTarget renders ?name= as the path says: /ssti evaluates {{a*b}}, /echo
@@ -43,6 +51,8 @@ func replayTarget(t *testing.T, other string) (*httptest.Server, *atomic.Int64) 
 				b, _ := strconv.Atoi(g[2])
 				return strconv.Itoa(a * b)
 			})
+		case "/static": // ignores its input
+			name = "49"
 		case "/away":
 			http.Redirect(w, r, other+"/ssti?"+r.URL.RawQuery, http.StatusFound)
 			return
@@ -57,33 +67,55 @@ func replayTarget(t *testing.T, other string) (*httptest.Server, *atomic.Int64) 
 // finding of vulnClass. The host is not in the task's scope yet.
 func newReplayFixture(t *testing.T, vulnClass, targetURL string, hits *atomic.Int64, status int) replayFixture {
 	t.Helper()
+	x := newUnboundReplayFixture(t, vulnClass)
+	x.hits = hits
+	x.bind(t, capture{id: "replay", method: "GET", url: templated(targetURL), status: status, head: "User-Agent: test\nCookie: session=abc\n"})
+	return x
+}
+
+func newUnboundReplayFixture(t *testing.T, vulnClass string) replayFixture {
+	t.Helper()
 	s, f, req := trafficEvidenceServer(t)
 	// The fixture's recording proxy is not listening; replay goes direct.
 	// TestReplayThroughRecordingProxy covers the captured route.
 	s.m.trafficOn = false
-	taskID := findingTaskID(t, s, f.FindingID)
 	if _, err := s.m.pg.Exec(`UPDATE findings SET vulnclass=$2 WHERE id=$1`, f.FindingID, vulnClass); err != nil {
 		t.Fatal(err)
 	}
-	full := targetURL + "?name=" + url.QueryEscape("{{7*7}}")
-	u, err := url.Parse(full)
+	return replayFixture{s: s, f: f, taskID: findingTaskID(t, s, f.FindingID), req: req}
+}
+
+func templated(targetURL string) string { return targetURL + "?name=" + url.QueryEscape("{{7*7}}") }
+
+// capture is one exchange to put in the capture store and bind as proof. Its
+// response is always the quoted "Hello rendered 49".
+type capture struct {
+	id, method, url, head, body string
+	status                      int
+}
+
+func (x replayFixture) bind(t *testing.T, c capture) {
+	t.Helper()
+	u, err := url.Parse(c.url)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if c.status == 0 {
+		c.status = 200
+	}
 	body := []byte("Hello rendered 49")
-	if _, err := s.m.traffic.DB().Exec(`INSERT INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path,task_id) VALUES('replay',1,?,'GET',?,?,?,'text/plain',0,?,'',?)`,
-		u.Host, u.Path, full, status, len(body), strconv.FormatInt(taskID, 10)); err != nil {
+	if _, err := x.s.m.traffic.DB().Exec(`INSERT INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path,task_id) VALUES(?,1,?,?,?,?,?,'text/plain',?,?,'',?)`,
+		c.id, u.Host, c.method, u.Path, c.url, c.status, len(c.body), len(body), strconv.FormatInt(x.taskID, 10)); err != nil {
 		t.Fatal(err)
 	}
-	head := "GET " + u.RequestURI() + " HTTP/1.1\nUser-Agent: test\nCookie: session=abc\n"
-	if _, err := s.m.traffic.DB().Exec(`INSERT INTO exchange_bodies(id,req_head,resp_head,req_body,resp_body) VALUES('replay',?,'HTTP/1.1 200 OK',?,?)`, head, []byte{}, body); err != nil {
+	head := c.method + " " + u.RequestURI() + " HTTP/1.1\n" + c.head
+	if _, err := x.s.m.traffic.DB().Exec(`INSERT INTO exchange_bodies(id,req_head,resp_head,req_body,resp_body) VALUES(?,?,'HTTP/1.1 200 OK',?,?)`, c.id, head, []byte(c.body), body); err != nil {
 		t.Fatal(err)
 	}
-	w := req("POST", fmt.Sprintf("/api/exploration/findings/%d/traffic", f.FindingID), `{"traffic_refs":[{"traffic_id":"replay","role":"proof"}]}`)
+	w := x.req("POST", fmt.Sprintf("/api/exploration/findings/%d/traffic", x.f.FindingID), fmt.Sprintf(`{"traffic_refs":[{"traffic_id":%q,"role":"proof"}]}`, c.id))
 	if w.Code != 200 {
 		t.Fatalf("bind: %d %s", w.Code, w.Body)
 	}
-	return replayFixture{s: s, f: f, taskID: taskID, hits: hits}
 }
 
 func (x replayFixture) allow(t *testing.T) {
@@ -93,21 +125,35 @@ func (x replayFixture) allow(t *testing.T) {
 	}
 }
 
-// verify reports the finding and returns what was stored.
+// verify reports the finding as the reporter agent does (no intent) and returns
+// what was stored.
 func (x replayFixture) verify(t *testing.T) (status, note, method string) {
 	t.Helper()
-	msg, isErr := updateReport(t, x.s, x.f.NodeID, `,"poe_level":3,"evidence_quotes":["Hello rendered 49"]`)
-	if isErr {
-		t.Fatal(msg)
+	return x.verifyAs(t, findingTaskContext(t, x.s, x.f.NodeID))
+}
+
+func (x replayFixture) verifyAs(t *testing.T, ctx context.Context) (status, note, method string) {
+	t.Helper()
+	in := fmt.Sprintf(`{"finding_id":%d,"report":"# report","evidence_version":null,"poe_level":3,"evidence_quotes":["Hello rendered 49"]}`, x.f.NodeID)
+	res, err := x.s.toolUpdateFindingReport().Call(ctx, json.RawMessage(in), &actool.ToolContext{})
+	if err != nil || res.IsError {
+		t.Fatal(err, res.Flatten())
 	}
 	if err := x.s.m.pg.QueryRow(`SELECT verification_status, verification_note, confirmation_method FROM findings WHERE id=$1`, x.f.FindingID).
 		Scan(&status, &note, &method); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(msg, "verification: "+status) {
+	if msg := res.Flatten(); !strings.Contains(msg, "verification: "+status) {
 		t.Fatalf("tool result %q disagrees with stored %s", msg, status)
 	}
 	return
+}
+
+// intent is the context of a worker intent that reports its own finding.
+func (x replayFixture) intent(t *testing.T, guard *intercept.StatefulTargetGuard, intentID int64) context.Context {
+	t.Helper()
+	ctx := intercept.WithStatefulGuard(findingTaskContext(t, x.s, x.f.NodeID), guard)
+	return intercept.WithStatefulActor(ctx, strconv.FormatInt(x.taskID, 10), intentID)
 }
 
 func TestReplayConfirmsRealSSTI(t *testing.T) {
@@ -142,7 +188,8 @@ func TestReplaySkipsClassWithoutOracle(t *testing.T) {
 	}
 }
 
-// Every gate refusal sends nothing and leaves the stage 1 result.
+// Every gate refusal sends nothing, and a class with an oracle is not verified
+// on its quote alone.
 func TestReplayStaysInsideTaskScope(t *testing.T) {
 	cases := map[string]struct {
 		prepare func(t *testing.T, x replayFixture)
@@ -173,8 +220,8 @@ func TestReplayStaysInsideTaskScope(t *testing.T) {
 			x := newReplayFixture(t, "ssti", srv.URL+"/echo", hits, 200)
 			tc.prepare(t, x)
 			status, note, method := x.verify(t)
-			if status != db.VerificationVerified || method != db.ConfirmationQuote || hits.Load() != 0 ||
-				!strings.HasPrefix(note, "replay confirmation not run: ") || !strings.Contains(note, tc.want) {
+			if status != db.VerificationNotAssessed || method != db.ConfirmationQuote || hits.Load() != 0 ||
+				!strings.HasPrefix(note, replayNotRunPrefix) || !strings.Contains(note, tc.want) {
 				t.Fatalf("status=%s note=%q method=%s hits=%d", status, note, method, hits.Load())
 			}
 		})
@@ -243,8 +290,272 @@ func TestReplayDoesNotFollowRedirects(t *testing.T) {
 	srv, hits := replayTarget(t, other.URL)
 	x := newReplayFixture(t, "ssti", srv.URL+"/away", hits, 200)
 	x.allow(t)
-	status, _, method := x.verify(t)
-	if status != db.VerificationVerified || method != db.ConfirmationQuote || hits.Load() == 0 || otherHits.Load() != 0 {
-		t.Fatalf("status=%s method=%s hits=%d redirected=%d", status, method, hits.Load(), otherHits.Load())
+	status, note, method := x.verify(t)
+	if status != db.VerificationNotAssessed || !strings.HasPrefix(note, replayInconclusivePrefix) ||
+		method != db.ConfirmationQuote || hits.Load() == 0 || otherHits.Load() != 0 {
+		t.Fatalf("status=%s note=%q method=%s hits=%d redirected=%d", status, note, method, hits.Load(), otherHits.Load())
+	}
+}
+
+// Binding an exchange that cannot decide never turns a refuted finding into a
+// verified one, and on its own it leaves the finding unassessed.
+func TestReplayRefutationOutranksUndecided(t *testing.T) {
+	for name, order := range map[string][]string{"refuting first": {"/echo", "/static"}, "undecided first": {"/static", "/echo"}} {
+		t.Run(name, func(t *testing.T) {
+			srv, _ := replayTarget(t, "")
+			x := newUnboundReplayFixture(t, "ssti")
+			x.allow(t)
+			for _, path := range order {
+				x.bind(t, capture{id: path, method: "GET", url: templated(srv.URL + path)})
+			}
+			status, note, _ := x.verify(t)
+			if status != db.VerificationUnverified || !strings.HasPrefix(note, replayRefutedPrefix) {
+				t.Fatalf("status=%s note=%q", status, note)
+			}
+		})
+	}
+	t.Run("undecided alone", func(t *testing.T) {
+		srv, hits := replayTarget(t, "")
+		x := newReplayFixture(t, "ssti", srv.URL+"/static", nil, 200)
+		x.allow(t)
+		status, note, method := x.verify(t)
+		if status != db.VerificationNotAssessed || !strings.HasPrefix(note, replayInconclusivePrefix) || method != db.ConfirmationQuote || hits.Load() == 0 {
+			t.Fatalf("status=%s note=%q method=%s hits=%d", status, note, method, hits.Load())
+		}
+	})
+}
+
+// Reporting an unchanged finding again sends nothing, and new evidence versions
+// share one request budget.
+func TestReplayOncePerEvidenceVersion(t *testing.T) {
+	srv, hits := replayTarget(t, "")
+	x := newReplayFixture(t, "ssti", srv.URL+"/echo", nil, 200)
+	x.allow(t)
+	for range 3 {
+		if status, note, _ := x.verify(t); status != db.VerificationUnverified || !strings.HasPrefix(note, replayRefutedPrefix) {
+			t.Fatalf("status=%s note=%q", status, note)
+		}
+	}
+	if hits.Load() != 8 {
+		t.Fatalf("three reports of one finding sent %d requests", hits.Load())
+	}
+	var status, note string
+	for i := range 6 {
+		x.bind(t, capture{id: fmt.Sprintf("more%d", i), method: "GET", url: templated(srv.URL + "/echo")})
+		status, note, _ = x.verify(t)
+	}
+	if hits.Load() != replayMaxRequests || status != db.VerificationNotAssessed || !strings.Contains(note, "used up") {
+		t.Fatalf("status=%s note=%q hits=%d", status, note, hits.Load())
+	}
+}
+
+// A replay that sent nothing is not remembered: it runs once the scope allows.
+func TestReplayRetriesAfterRefusal(t *testing.T) {
+	srv, hits := replayTarget(t, "")
+	x := newReplayFixture(t, "ssti", srv.URL+"/ssti", nil, 200)
+	if status, _, _ := x.verify(t); status != db.VerificationNotAssessed {
+		t.Fatalf("status=%s", status)
+	}
+	x.allow(t)
+	if status, note, method := x.verify(t); status != db.VerificationVerified || method != db.ConfirmationReplay || hits.Load() != 2 {
+		t.Fatalf("status=%s note=%q method=%s hits=%d", status, note, method, hits.Load())
+	}
+}
+
+// methodTarget evaluates a posted {{a*b}} and counts the method a framework
+// would act on.
+func methodTarget(t *testing.T) (*httptest.Server, func() map[string]int) {
+	t.Helper()
+	expr := regexp.MustCompile(`\{\{(\d+)\*(\d+)\}\}`)
+	var mu sync.Mutex
+	seen := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method := r.Method
+		if o := r.Header.Get("X-HTTP-Method-Override"); o != "" {
+			method = o
+		}
+		if o := r.FormValue("_method"); o != "" {
+			method = o
+		}
+		mu.Lock()
+		seen[method]++
+		mu.Unlock()
+		name := expr.ReplaceAllStringFunc(r.FormValue("name"), func(m string) string {
+			g := expr.FindStringSubmatch(m)
+			a, _ := strconv.Atoi(g[1])
+			b, _ := strconv.Atoi(g[2])
+			return strconv.Itoa(a * b)
+		})
+		fmt.Fprintf(w, "Hello rendered %s", name)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() map[string]int {
+		mu.Lock()
+		defer mu.Unlock()
+		return maps.Clone(seen)
+	}
+}
+
+const formHead = "Content-Type: application/x-www-form-urlencoded\n"
+
+// A POST is replayed only when the operator opted in and the caller is an intent
+// that passes the stateful guard.
+func TestReplayPostNeedsOptInAndLease(t *testing.T) {
+	cases := map[string]struct {
+		optIn    string
+		reporter bool
+		prepare  func(guard *intercept.StatefulTargetGuard, taskID string)
+		want     string // "" means the POST is replayed
+	}{
+		"off by default":           {want: "POST replay is off"},
+		"caller without an intent": {optIn: "1", reporter: true, want: "needs an intent"},
+		"no baseline":              {optIn: "1", want: "baseline required"},
+		"lease held": {optIn: "1", want: "mutation lease", prepare: func(g *intercept.StatefulTargetGuard, taskID string) {
+			g.RecordBaseline(taskID, "127.0.0.1")
+			g.AcquireMutationLease(taskID, "127.0.0.1", 99)
+		}},
+		"opted in": {optIn: "1", prepare: func(g *intercept.StatefulTargetGuard, taskID string) {
+			g.RecordBaseline(taskID, "127.0.0.1")
+		}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(replayPostEnv, tc.optIn)
+			srv, seen := methodTarget(t)
+			x := newUnboundReplayFixture(t, "ssti")
+			x.allow(t)
+			x.bind(t, capture{id: "post", method: "POST", url: srv.URL + "/render", head: formHead, body: "name=%7B%7B7*7%7D%7D"})
+			guard := intercept.NewStatefulTargetGuard()
+			if tc.prepare != nil {
+				tc.prepare(guard, strconv.FormatInt(x.taskID, 10))
+			}
+			ctx := x.intent(t, guard, 7)
+			if tc.reporter {
+				ctx = findingTaskContext(t, x.s, x.f.NodeID)
+			}
+			status, note, method := x.verifyAs(t, ctx)
+			if tc.want == "" {
+				if status != db.VerificationVerified || method != db.ConfirmationReplay || seen()["POST"] != 2 {
+					t.Fatalf("status=%s note=%q method=%s seen=%v", status, note, method, seen())
+				}
+				return
+			}
+			if status != db.VerificationNotAssessed || !strings.HasPrefix(note, replayNotRunPrefix) || !strings.Contains(note, tc.want) || len(seen()) != 0 {
+				t.Fatalf("status=%s note=%q seen=%v", status, note, seen())
+			}
+		})
+	}
+}
+
+// Opted in and holding the lease, a POST that would act as a DELETE is still
+// never sent.
+func TestReplayRefusesMethodOverride(t *testing.T) {
+	t.Setenv(replayPostEnv, "1")
+	const probe = "name=%7B%7B7*7%7D%7D"
+	for name, c := range map[string]capture{
+		"header":     {method: "POST", head: formHead + "X-HTTP-Method-Override: DELETE\n", body: probe},
+		"form field": {method: "POST", head: formHead, body: "_method=DELETE&" + probe},
+		"json field": {method: "POST", head: "Content-Type: application/json\n", body: `{"_method":"DELETE","name":"{{7*7}}"}`},
+		"query":      {method: "GET", url: "?_method=DELETE&" + probe},
+		"compressed": {method: "POST", head: formHead + "Content-Encoding: gzip\n", body: probe},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, seen := methodTarget(t)
+			x := newUnboundReplayFixture(t, "ssti")
+			x.allow(t)
+			c.id, c.url = "override", srv.URL+"/items/1"+c.url
+			x.bind(t, c)
+			guard := intercept.NewStatefulTargetGuard()
+			guard.RecordBaseline(strconv.FormatInt(x.taskID, 10), "127.0.0.1")
+			status, note, _ := x.verifyAs(t, x.intent(t, guard, 7))
+			if status != db.VerificationNotAssessed || !strings.HasPrefix(note, replayNotRunPrefix) || len(seen()) != 0 {
+				t.Fatalf("status=%s note=%q seen=%v", status, note, seen())
+			}
+		})
+	}
+}
+
+func TestReplayOverrideRefusal(t *testing.T) {
+	multipartBody := "--b\r\nContent-Disposition: form-data; name=\"_method\"\r\n\r\nDELETE\r\n--b--\r\n"
+	for name, tc := range map[string]struct {
+		url, contentType, header, body string
+		refused                        bool
+	}{
+		"plain":              {url: "http://a/?payment_method=card", contentType: "application/x-www-form-urlencoded", body: "shipping_method=air"},
+		"plain json":         {contentType: "application/json", body: `{"method":"card","note":"_method"}`},
+		"x-http-method":      {header: "X-Http-Method", refused: true},
+		"x-method-override":  {header: "X-Method-Override", refused: true},
+		"underscored header": {header: "X_HTTP_Method_Override", refused: true},
+		"encoded query key":  {url: "http://a/?%5Fmethod=DELETE", refused: true},
+		"php dotted key":     {url: "http://a/?.method=DELETE", refused: true},
+		"multipart":          {contentType: "multipart/form-data; boundary=b", body: multipartBody, refused: true},
+		"nested json":        {contentType: "application/json", body: `[{"_METHOD":"DELETE"}]`, refused: true},
+		"broken json":        {contentType: "application/json", body: `{"_method":"DELETE"`, refused: true},
+		"no content type":    {body: `{"_method":"DELETE"}`, refused: true},
+	} {
+		header := http.Header{}
+		if tc.contentType != "" {
+			header.Set("Content-Type", tc.contentType)
+		}
+		if tc.header != "" {
+			header[tc.header] = []string{"DELETE"}
+		}
+		target := tc.url
+		if target == "" {
+			target = "http://a/"
+		}
+		if err := replayOverrideRefusal(target, header, []byte(tc.body)); (err != nil) != tc.refused {
+			t.Errorf("%s: refused=%v, want %v", name, err != nil, tc.refused)
+		}
+	}
+}
+
+// Rules written for commands or methods apply to a replay, not only URL rules.
+func TestReplayAppliesInterceptRules(t *testing.T) {
+	for name, rule := range map[string]struct{ matchType, pattern, action string }{
+		"command regex": {"regex", `\bcurl\b.*session=abc`, "deny"},
+		"command argv":  {"argv", `curl`, "ask"},
+		"method":        {"regex", `"method":"GET"`, "ask"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, hits := replayTarget(t, "")
+			x := newReplayFixture(t, "ssti", srv.URL+"/ssti", nil, 200)
+			x.allow(t)
+			r, err := x.s.m.pg.CreateInterceptRule("replay test "+name, "tool_input", rule.matchType, rule.pattern, rule.action, "test", 500, true, false, 60, "deny")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = x.s.m.pg.DeleteInterceptRule(r.ID) })
+			x.s.m.interceptor.Invalidate()
+			status, note, _ := x.verify(t)
+			if status != db.VerificationNotAssessed || !strings.Contains(note, "intercept rule") || hits.Load() != 0 {
+				t.Fatalf("status=%s note=%q hits=%d", status, note, hits.Load())
+			}
+		})
+	}
+}
+
+func TestReplayIsPacedByEgressGovernor(t *testing.T) {
+	srv, _ := replayTarget(t, "")
+	x := newReplayFixture(t, "ssti", srv.URL+"/ssti", nil, 200)
+	x.allow(t)
+	// After the fixture: a new server publishes the profile of its settings.
+	egress.SetProfile(egress.Profiles["aggressive"])
+	t.Cleanup(func() { egress.SetProfile(egress.ProfileFromEnv()) })
+	if status, note, method := x.verify(t); status != db.VerificationVerified || method != db.ConfirmationReplay {
+		t.Fatalf("status=%s note=%q method=%s", status, note, method)
+	}
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent int
+	for _, h := range egress.Current().Snapshot() {
+		if h.Host == egress.HostKey(u) {
+			sent = h.RPM
+		}
+	}
+	if sent != 2 {
+		t.Fatalf("the governor counted %d replay requests", sent)
 	}
 }

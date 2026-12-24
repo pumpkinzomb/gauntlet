@@ -801,13 +801,21 @@ flag rate/delay persis untuk scanner yang terpasang. Ia meminta mereka menguji s
 off pada 429/503 dan tidak pernah menaikkan rate demi mengejar deadline.
 
 **Konfirmasi replay (SSTI)**: temuan server-side template injection yang lolos pemeriksaan kutipan
-diulang oleh server sebelum ditandai verified. Ekspresi template di request yang tertangkap diganti
-dengan perkalian acak, dan perkalian yang sama tanpa delimiter harus kembali apa adanya. Replay hanya
-berjalan ke host dalam scope tugas yang disetujui operator, melewati target gate dan kebijakan egress
-tugas, dan tidak mengikuti redirect. Paling banyak 32 request per laporan, dengan method yang sama
-(GET atau POST), sehingga endpoint POST dijalankan lagi. Temuan yang semua probe-nya kembali tanpa
-dievaluasi tetap unverified; jika replay tidak bisa memutuskan, hasil pemeriksaan kutipan berlaku.
-`findings.confirmation_method` mencatat caranya (`quote`, `replay`, `cors-header`).
+baru verified jika replay oleh server sendiri mengonfirmasinya. Ekspresi template di request yang
+tertangkap diganti dengan perkalian acak, dan perkalian yang sama tanpa delimiter harus kembali apa
+adanya. Temuan yang semua probe-nya kembali tanpa dievaluasi tetap `unverified`; jika replay tidak
+bisa dijalankan atau tidak bisa memutuskan, temuan menjadi `not_assessed`. Satu exchange yang
+membantah mengalahkan berapa pun exchange yang tidak bisa diputuskan. Kelas kerentanan lain tetap
+hanya memakai pemeriksaan kutipan. `confirmation_method` (`quote`, `replay`, `cors-header`) mencatat
+dasar verifikasinya.
+
+Replay hanya berjalan ke host dalam scope tugas yang disetujui operator, melewati aturan intercept,
+target gate, kebijakan egress tugas dan profil noise, dan tidak mengikuti redirect. Hanya request GET
+yang dikirim. `ARTEX_VERIFY_REPLAY_POST=1` juga mengizinkan replay POST, yang menjalankan endpoint
+itu lagi, untuk intent worker yang lolos stateful target guard (baseline dan mutation lease). Request
+yang membawa method override (`X-HTTP-Method-Override`, `_method`) atau body terkompresi tidak pernah
+di-replay. Laporan ulang atas temuan yang tidak berubah memakai verdict sebelumnya, dan satu temuan
+mendapat paling banyak 32 request replay sampai server di-restart.
 
 **Anggaran run (aktif secara default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` membatasi
 total belanja satu tugas (putaran planner dan worker); `ARTEX_INTENT_BUDGET_TOKENS` /

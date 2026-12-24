@@ -1,21 +1,29 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"mime"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/egress"
 	"github.com/Autumn-27/artex/evidence"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/internal/managementnet"
@@ -25,94 +33,263 @@ import (
 // Stage 2 of finding verification (agent/verification_engine.go): the server
 // side that loads the captured request and owns every byte the oracle sends.
 // The model picks neither the target nor the payload, but it did pick the
-// captured exchange, so each request passes the finding task's own gates:
+// captured exchange, so each request passes these gates:
 //
 //  1. the task is loaded and not paused;
-//  2. the host is in the task's operator-approved scope (the same domains and
+//  2. it is a GET, or a POST an operator opted in to (replayPostRefusal), and
+//     carries no method override;
+//  3. the host is in the task's operator-approved scope (the same domains and
 //     CIDRs the egress proxy gets as ARTEX_SCOPE_CIDRS) with no block rule on it;
-//  3. no deny or ask intercept rule matches the URL;
-//  4. the target gate (GateRenderedURL, then the pinned dialer) and, in
-//     ARTEX_SANDBOX=required, the task's egress policy.
+//  4. no deny or ask intercept rule matches it (replayRuleSubjects);
+//  5. the target gate (GateRenderedURL, then the pinned dialer) and, in
+//     ARTEX_SANDBOX=required, the task's egress policy;
+//  6. the stateful target guard, then the egress governor, as for any tool.
 //
 // Redirects are not followed. Any refusal leaves the replay inconclusive; it
 // never widens scope and never asks the model-facing judge to allow it.
 
 const (
-	replayToolName       = "verification_replay"
-	replayRefutedPrefix  = "replay refuted the finding: "
-	replayMaxExchanges   = 2
-	replayTotalTimeout   = 30 * time.Second
-	replayRequestTimeout = 8 * time.Second
-	replayRequestBodyCap = 256 << 10
+	replayToolName           = "verification_replay"
+	replayPostEnv            = "ARTEX_VERIFY_REPLAY_POST"
+	replayRefutedPrefix      = "replay refuted the finding: "
+	replayNotRunPrefix       = "replay confirmation not run: "
+	replayInconclusivePrefix = "replay confirmation inconclusive: "
+	replayMaxExchanges       = 2
+	replayMaxRequests        = 32 // per finding, for the life of the process
+	replayTotalTimeout       = 30 * time.Second
+	replayRequestTimeout     = 8 * time.Second
+	replayRequestBodyCap     = 256 << 10
 )
 
+// replayMemo is what the server remembers about one finding's replays, so that
+// reporting an unchanged finding again sends nothing.
+type replayMemo struct {
+	mu      sync.Mutex // one replay of a finding at a time
+	sent    int
+	version int64
+	verdict *agent.ConfirmVerdict // of evidence version `version`
+	// postWithheld: a POST was left out because of who asked. A caller that may
+	// send it replays again unless the verdict is already decided.
+	postWithheld bool
+}
+
 // replayConfirmation runs the oracle for finding's class over its quoted proof
-// exchanges. nil means the class has no oracle.
-func (s *Server) replayConfirmation(ctx context.Context, finding *db.DBFinding, store *evidence.Store, proofs []db.FindingTrafficBinding) *agent.ConfirmVerdict {
+// exchanges, once per evidence version. A nil verdict means the class has no
+// oracle. ran reports whether any request was sent for the verdict.
+func (s *Server) replayConfirmation(ctx context.Context, finding *db.DBFinding, version int64, store *evidence.Store, proofs []db.FindingTrafficBinding) (verdict *agent.ConfirmVerdict, ran bool) {
 	client := &gatedReplayClient{s: s}
 	engine := agent.VerificationEngineFor(finding.VulnClass, client)
 	if engine == nil {
-		return nil
+		return nil, false
 	}
+	var taskID string
+	if finding.TaskID != nil {
+		taskID = strconv.FormatInt(*finding.TaskID, 10)
+	}
+	value, _ := s.replayMemos.LoadOrStore(finding.ID, &replayMemo{})
+	memo := value.(*replayMemo)
+	memo.mu.Lock()
+	defer memo.mu.Unlock()
+	if memo.verdict != nil && memo.version == version &&
+		!(memo.verdict.Inconclusive && memo.postWithheld && replayPostRefusal(ctx, taskID) == nil) {
+		return memo.verdict, true
+	}
+	client.memo = memo
+	verdict, postWithheld := s.runReplay(ctx, finding, taskID, engine, client, store, proofs)
+	// A replay that sent nothing is tried again: what stopped it can change.
+	if client.sent > 0 && ctx.Err() == nil {
+		memo.version, memo.verdict, memo.postWithheld = version, verdict, postWithheld
+	}
+	return verdict, client.sent > 0
+}
+
+// runReplay replays the proofs. A confirmed exchange wins, then a refuted one:
+// an exchange that cannot decide never hides one that refutes.
+func (s *Server) runReplay(ctx context.Context, finding *db.DBFinding, taskID string, engine agent.VerificationEngine, client *gatedReplayClient, store *evidence.Store, proofs []db.FindingTrafficBinding) (_ *agent.ConfirmVerdict, postWithheld bool) {
 	inconclusive := func(rationale string) *agent.ConfirmVerdict {
 		return &agent.ConfirmVerdict{Inconclusive: true, Rationale: rationale}
 	}
 	var candidates []agent.BoundRequest
+	var undecided string
 	for _, proof := range proofs {
 		bound, err := boundReplayRequest(store, proof.Snapshot)
 		if err != nil {
-			return inconclusive("captured request unreadable: " + err.Error())
+			undecided = "captured request unreadable: " + err.Error()
+			continue
 		}
-		if engine.Applicable(bound) {
-			candidates = append(candidates, bound)
+		if !engine.Applicable(bound) {
+			continue
 		}
+		if err := replayOverrideRefusal(bound.URL, bound.Header, bound.Body); err != nil {
+			undecided = err.Error()
+			continue
+		}
+		if bound.Method == http.MethodPost {
+			if err := replayPostRefusal(ctx, taskID); err != nil {
+				undecided, postWithheld = err.Error(), true
+				continue
+			}
+		}
+		candidates = append(candidates, bound)
 	}
 	if len(candidates) == 0 {
-		return inconclusive("no quoted exchange has a replayable template expression in its request")
+		if undecided == "" {
+			undecided = "no quoted exchange has a replayable template expression in its request"
+		}
+		return inconclusive(undecided), postWithheld
 	}
-	if finding.TaskID == nil || s.engine == nil {
-		return inconclusive("the finding's task is not loaded")
+	if taskID == "" || s.engine == nil {
+		return inconclusive("the finding's task is not loaded"), postWithheld
 	}
-	id := strconv.FormatInt(*finding.TaskID, 10)
-	task, ok := s.m.Task(id)
+	task, ok := s.m.Task(taskID)
 	if !ok {
-		return inconclusive("the finding's task is not loaded")
+		return inconclusive("the finding's task is not loaded"), postWithheld
 	}
-	if task.lifecycleSnapshot().Paused || s.engine.IsPaused(id) {
-		return inconclusive("the finding's task is paused")
+	if task.lifecycleSnapshot().Paused || s.engine.IsPaused(taskID) {
+		return inconclusive("the finding's task is paused"), postWithheld
 	}
 	if err := client.open(task); err != nil {
-		return inconclusive(err.Error())
+		return inconclusive(err.Error()), postWithheld
 	}
 	defer client.close()
 
 	ctx, cancel := context.WithTimeout(ctx, replayTotalTimeout)
 	defer cancel()
-	truncated := len(candidates) > replayMaxExchanges
-	if truncated {
-		candidates = candidates[:replayMaxExchanges]
-	}
-	var refuted, undecided *agent.ConfirmVerdict
-	for _, bound := range candidates {
+	var refuted *agent.ConfirmVerdict
+	for _, bound := range candidates[:min(len(candidates), replayMaxExchanges)] {
 		verdict, err := engine.Confirm(ctx, finding, bound)
 		switch {
 		case err != nil:
-			undecided = inconclusive(err.Error())
+			undecided = err.Error()
 		case verdict.Confirmed:
-			return &verdict
+			return &verdict, postWithheld
 		case verdict.Inconclusive:
-			undecided = &verdict
+			undecided = verdict.Rationale
 		default:
 			refuted = &verdict
 		}
 	}
-	switch {
-	case undecided != nil:
-		return undecided
-	case truncated:
-		return inconclusive("more replayable exchanges than the replay tests")
+	if refuted != nil {
+		return refuted, postWithheld
 	}
-	return refuted
+	return inconclusive(undecided), postWithheld
+}
+
+// replayPostRefusal says why ctx's caller may not have a POST replayed. The
+// operator opts in with ARTEX_VERIFY_REPLAY_POST. CheckStatefulTool does nothing
+// without an intent, so unless the operator turned the guard off, the caller
+// also has to be an intent of the task that can hold the mutation lease.
+func replayPostRefusal(ctx context.Context, taskID string) error {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(replayPostEnv))) {
+	case "1", "true", "on", "yes":
+	default:
+		return errors.New("POST replay is off; an operator enables it with " + replayPostEnv + "=1")
+	}
+	if !intercept.StatefulGuardEnabled() {
+		return nil
+	}
+	actor, ok := intercept.StatefulActorFromContext(ctx)
+	if !ok || actor.TaskID != taskID || actor.IntentID <= 0 || intercept.StatefulGuardFromContext(ctx) == nil {
+		return errors.New("POST replay needs an intent of the task to hold the mutation lease")
+	}
+	return nil
+}
+
+// replayOverrideRefusal refuses a request that asks the server to treat it as
+// another method, in a header, the query or the body: a GET or POST could run as
+// a DELETE.
+func replayOverrideRefusal(rawURL string, header http.Header, body []byte) error {
+	refused := errors.New("the request carries a method override")
+	for name := range header {
+		if methodOverrideName(name) {
+			return refused
+		}
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return errors.New("the request URL does not parse")
+	}
+	if pairsOverrideMethod(u.RawQuery) || bodyOverridesMethod(header.Get("Content-Type"), body) {
+		return refused
+	}
+	return nil
+}
+
+// methodOverrideName matches the header and parameter names frameworks read a
+// method from. PHP reads "." and " " in a name as "_", CGI reads "-" so.
+func methodOverrideName(name string) bool {
+	name = strings.NewReplacer("-", "_", ".", "_", " ", "_").Replace(strings.ToLower(strings.TrimSpace(name)))
+	switch name {
+	case "_method", "_httpmethod", "x_method", "x_http_method":
+		return true
+	}
+	return strings.Contains(name, "method_override")
+}
+
+func pairsOverrideMethod(raw string) bool {
+	for _, pair := range strings.FieldsFunc(raw, func(r rune) bool { return r == '&' || r == ';' }) {
+		key, _, _ := strings.Cut(pair, "=")
+		if decoded, err := url.QueryUnescape(key); err == nil {
+			key = decoded
+		}
+		key, _, _ = strings.Cut(key, "[")
+		if methodOverrideName(key) {
+			return true
+		}
+	}
+	return false
+}
+
+func bodyOverridesMethod(contentType string, body []byte) bool {
+	if len(body) == 0 {
+		return false
+	}
+	// For a body that cannot be read by its type, any mention refuses.
+	mentioned := func() bool {
+		lower := strings.ToLower(string(body))
+		return slices.ContainsFunc([]string{"_method", "_httpmethod", "method-override", "method_override"},
+			func(name string) bool { return strings.Contains(lower, name) })
+	}
+	mediaType, params, _ := mime.ParseMediaType(contentType)
+	switch {
+	case mediaType == "application/x-www-form-urlencoded":
+		return pairsOverrideMethod(string(body))
+	case strings.HasPrefix(mediaType, "multipart/"):
+		parts := multipart.NewReader(bytes.NewReader(body), params["boundary"])
+		for {
+			part, err := parts.NextPart()
+			if err == io.EOF {
+				return false
+			}
+			if err != nil {
+				return mentioned()
+			}
+			if methodOverrideName(part.FormName()) {
+				return true
+			}
+		}
+	case mediaType == "application/json" || strings.HasSuffix(mediaType, "+json"):
+		var doc any
+		if json.Unmarshal(body, &doc) != nil {
+			return mentioned()
+		}
+		return jsonOverridesMethod(doc)
+	}
+	return mentioned()
+}
+
+func jsonOverridesMethod(node any) bool {
+	switch node := node.(type) {
+	case map[string]any:
+		for key, value := range node {
+			if methodOverrideName(key) || jsonOverridesMethod(value) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(node, jsonOverridesMethod)
+	}
+	return false
 }
 
 // boundReplayRequest reads the request side of a bound snapshot.
@@ -146,10 +323,12 @@ func boundReplayRequest(store *evidence.Store, snap db.TrafficEvidenceSnapshot) 
 	if err != nil {
 		return bound, err
 	}
-	// A compressed request body cannot be probed, and is left as no body.
-	if bound.Header.Get("Content-Encoding") == "" {
-		bound.Body = body
+	// A compressed body cannot be read for a method override or probed, and
+	// sending the request without it would be a different request.
+	if bound.Header.Get("Content-Encoding") != "" {
+		return bound, errors.New("request body is compressed")
 	}
+	bound.Body = body
 	return bound, nil
 }
 
@@ -161,6 +340,8 @@ type gatedReplayClient struct {
 	client *http.Client
 	policy *sandbox.EgressPolicy // ARTEX_SANDBOX=required only
 	close  func()
+	memo   *replayMemo // of the finding; its lock is held
+	sent   int         // requests of this replay
 }
 
 func (c *gatedReplayClient) open(task *Task) error {
@@ -190,15 +371,101 @@ func (c *gatedReplayClient) Do(req *http.Request) (*http.Response, error) {
 	ctx := intercept.WithTaskContext(req.Context(), c.task.ID, "verifier", nil)
 	// Wait bound 0: an uncovered target fails at once instead of waiting.
 	ctx = intercept.WithTargetScope(ctx, c.task.targetScope(0))
-	if err := c.authorize(ctx, req.URL); err != nil {
+	if err := c.allow(ctx, req); err != nil {
 		return nil, fmt.Errorf("refused: %w", err)
 	}
-	return c.client.Do(req.WithContext(ctx))
+	c.memo.sent++
+	c.sent++
+	// The governor is resolved per request, so a changed noise profile applies.
+	client := *c.client
+	client.Transport = egress.Current().Transport(replayToolName, c.client.Transport)
+	return client.Do(req.WithContext(ctx))
 }
 
-// authorize applies gates 2 to 4 to one URL. With the target gate on or in
-// required mode the dialer decides again on the address it connects to; with
-// both off it resolves the name again, as the agent's own HTTP tools do.
+// allow applies gates 2 to 6 to one request as it is about to be sent.
+func (c *gatedReplayClient) allow(ctx context.Context, req *http.Request) error {
+	var body []byte
+	if req.GetBody != nil {
+		r, err := req.GetBody()
+		if err != nil {
+			return err
+		}
+		defer r.Close()
+		if body, err = io.ReadAll(r); err != nil {
+			return err
+		}
+	} else if req.Body != nil && req.Body != http.NoBody {
+		return errors.New("the request body cannot be inspected")
+	}
+	switch req.Method {
+	case http.MethodGet:
+	case http.MethodPost:
+		if err := replayPostRefusal(ctx, c.task.ID); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("method %s is not replayed", req.Method)
+	}
+	if c.memo.sent >= replayMaxRequests {
+		return errors.New("the replay requests of this finding are used up")
+	}
+	rawURL := req.URL.String()
+	if err := replayOverrideRefusal(rawURL, req.Header, body); err != nil {
+		return err
+	}
+	if err := c.authorize(ctx, req.URL); err != nil {
+		return err
+	}
+	if ic := c.s.m.interceptor; ic != nil {
+		for _, subject := range replayRuleSubjects(req.Method, rawURL, req.Header, body) {
+			if dec, matched := ic.Match(subject.tool, subject.input); matched && dec.Action != "allow" {
+				return errors.New("an intercept rule covers this request")
+			}
+		}
+	}
+	// Last, so a request refused above takes no mutation lease.
+	return intercept.CheckStatefulTool(ctx, replayToolName, nil, rawURL, req.Method)
+}
+
+type replayRuleSubject struct {
+	tool  string
+	input []byte
+}
+
+// replayRuleSubjects writes one request the ways intercept rules are written:
+// as a WebFetch call, as the curl command an agent would run (command and method
+// patterns), and as the replay itself with everything it sends.
+func replayRuleSubjects(method, rawURL string, header http.Header, body []byte) []replayRuleSubject {
+	quote := func(v string) string { return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'" }
+	command := "curl -X " + method + " " + quote(rawURL)
+	headers := map[string]string{}
+	for _, name := range slices.Sorted(maps.Keys(header)) {
+		for _, value := range header[name] {
+			command += " -H " + quote(name+": "+value)
+		}
+		headers[name] = strings.Join(header[name], ", ")
+	}
+	if len(body) > 0 {
+		command += " --data-raw " + quote(string(body))
+	}
+	encode := func(tool string, v any) replayRuleSubject {
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false) // rules see "&" and "<" as a model writes them
+		_ = enc.Encode(v)        // strings only
+		return replayRuleSubject{tool, bytes.TrimSpace(buf.Bytes())}
+	}
+	return []replayRuleSubject{
+		encode("WebFetch", map[string]string{"url": rawURL, "method": method}),
+		encode("Bash", map[string]string{"command": command}),
+		encode(replayToolName, map[string]any{"url": rawURL, "method": method, "headers": headers, "body": string(body)}),
+	}
+}
+
+// authorize applies the scope, block rules, target gate and sandbox policy to
+// one URL. With the target gate on or in required mode the dialer decides again
+// on the address it connects to; with both off it resolves the name again, as
+// the agent's own HTTP tools do.
 func (c *gatedReplayClient) authorize(ctx context.Context, u *url.URL) error {
 	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
 	if (u.Scheme != "http" && u.Scheme != "https") || host == "" || u.User != nil {
@@ -242,12 +509,6 @@ func (c *gatedReplayClient) authorize(ctx context.Context, u *url.URL) error {
 	}
 	if _, _, hit := db.MatchAssetInterceptRules(rules, domains, ips, []string{u.String()}); hit {
 		return fmt.Errorf("%s is blocked by an asset rule", host)
-	}
-	if ic := c.s.m.interceptor; ic != nil {
-		input, _ := json.Marshal(map[string]string{"url": u.String()})
-		if dec, matched := ic.Match("WebFetch", input); matched && dec.Action != "allow" {
-			return errors.New("an intercept rule covers this URL")
-		}
 	}
 	if res := intercept.GateRenderedURL(ctx, replayToolName, u.String()); res.Code != "" {
 		return fmt.Errorf("target gate: %s", res.Code)

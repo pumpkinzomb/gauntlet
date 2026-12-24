@@ -226,14 +226,18 @@ func (s *Server) assessFindingVerification(ctx context.Context, findingID int64,
 			}
 		}
 	}
-	verdict := s.replayConfirmation(ctx, finding, store, quoted)
+	verdict, ran := s.replayConfirmation(ctx, finding, tr.Version, store, quoted)
 	switch {
 	case verdict == nil: // no oracle for this class
 		return status, note, method
 	case verdict.Confirmed:
 		return status, note, db.ConfirmationReplay
 	case verdict.Inconclusive:
-		return status, "replay confirmation not run: " + verdict.Rationale, method
+		// A class with an oracle is not verified on its quote alone.
+		if ran {
+			return db.VerificationNotAssessed, replayInconclusivePrefix + verdict.Rationale, method
+		}
+		return db.VerificationNotAssessed, replayNotRunPrefix + verdict.Rationale, method
 	default:
 		return db.VerificationUnverified, replayRefutedPrefix + verdict.Rationale, method
 	}
