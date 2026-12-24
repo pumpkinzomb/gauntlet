@@ -103,8 +103,8 @@ docker run -d --name "$GO" --network "$NET" \
   -v "$GOCACHE_VOLUME":/gocache/build \
   -w /work "$GO_IMAGE" sleep infinity >/dev/null
 
-echo "==> installing container prerequisites (gcc for -race, bash, python3, postgres client)"
-docker exec "$GO" sh -c 'apk add --no-cache git gcc musl-dev bash postgresql-client python3 >/dev/null'
+echo "==> installing container prerequisites (gcc for -race, bash, curl, python3, postgres client)"
+docker exec "$GO" sh -c 'apk add --no-cache git gcc musl-dev bash curl postgresql-client python3 >/dev/null'
 
 # CI's ordinary `go test ./...` job runs as a non-root user, so the
 # AsRoot-tagged tests self-skip there; only the dedicated root-permission job
@@ -117,7 +117,9 @@ docker exec "$GO" sh -c 'apk add --no-cache git gcc musl-dev bash postgresql-cli
 # nothing to do with the code under test. Create a non-root user for "normal"
 # parts and keep "root" mode (the explicit --as-root ask) running as the
 # container's real root, matching CI's split.
-docker exec "$GO" sh -c 'adduser -D -u 10001 artextest >/dev/null 2>&1 || true'
+# Not uid 10001: that is the executor's (server.DefaultExecUID), and tests that
+# tell the server from the executor by uid fail when the two are the same.
+docker exec "$GO" sh -c 'adduser -D -u 1001 artextest >/dev/null 2>&1 || true'
 # Module/build caches are volumes owned by root; open them up so the
 # non-root test user can read (and populate) them too.
 docker exec "$GO" sh -c 'mkdir -p /gocache/mod /gocache/build && chmod -R a+rwX /gocache'
@@ -220,6 +222,9 @@ for i in "${!PART_NAMES[@]}"; do
   else
     cmd="cd /work/$dir && ARTEX_PG_DSN='$dsn' go test -p 1 ./..."
   fi
+  # docker exec can return 0 when the daemon drops its stream halfway, so a
+  # part passes only when its own exit status reached the log.
+  mark='rc=$?; echo "part exit: $rc"; exit $rc'
   echo "==> starting part: $name ($mode, ref=$ref)"
   # GOMODCACHE (read-only once downloaded) is shared across parts, but each
   # part gets its OWN GOCACHE subdirectory. Go's build cache uses lock files
@@ -235,11 +240,11 @@ for i in "${!PART_NAMES[@]}"; do
   if [ "$mode" = "root" ]; then
     # Deliberately root: this is the one part that's supposed to exercise
     # the privileged path, matching CI's own root-permission job.
-    docker exec -e ARTEX_PG_DSN="$dsn" $GO_CACHE_ENV -e GOCACHE="$part_gocache_dir" "$GO" sh -c "$cmd" >"$log" 2>&1 &
+    docker exec -e ARTEX_PG_DSN="$dsn" $GO_CACHE_ENV -e GOCACHE="$part_gocache_dir" "$GO" sh -c "$cmd; $mark" >"$log" 2>&1 &
   else
     # Non-root, like CI's ordinary go-test job: the AsRoot-tagged tests
     # self-skip here instead of colliding with the dedicated root part.
-    docker exec -u artextest -e ARTEX_PG_DSN="$dsn" $GO_CACHE_ENV -e GOCACHE="$part_gocache_dir" -e HOME=/home/artextest "$GO" sh -c "$cmd" >"$log" 2>&1 &
+    docker exec -u artextest -e ARTEX_PG_DSN="$dsn" $GO_CACHE_ENV -e GOCACHE="$part_gocache_dir" -e HOME=/home/artextest "$GO" sh -c "$cmd; $mark" >"$log" 2>&1 &
   fi
   PIDS+=($!)
 done
@@ -248,7 +253,7 @@ echo "==> waiting for ${#PIDS[@]} part(s) to finish"
 OVERALL=0
 for i in "${!PIDS[@]}"; do
   name=${PART_NAMES[$i]}
-  if wait "${PIDS[$i]}"; then
+  if wait "${PIDS[$i]}" && [ "$(tail -n 1 "$LOG_DIR/$name.log")" = "part exit: 0" ]; then
     status="PASS"
   else
     status="FAIL"
