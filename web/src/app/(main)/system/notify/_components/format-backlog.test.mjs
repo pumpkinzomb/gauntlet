@@ -1,4 +1,4 @@
-import { formatBacklog } from "./stat-tile.tsx";
+import { formatBacklog } from "./format-backlog.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 

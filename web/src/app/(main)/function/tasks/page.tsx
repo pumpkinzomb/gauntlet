@@ -48,6 +48,7 @@ import { toast } from "sonner";
 
 import { AssetInterceptRulesEditor } from "@/components/asset-intercept-rules-editor";
 import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { TablePagination } from "@/components/table-pagination";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
@@ -789,7 +790,7 @@ export default function TasksPage() {
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold tracking-tight">{t("Tasks")}</h1>
+        <PageHeader title={t("Tasks")} />
         <TabsList>
           <TabsTrigger value="current">{t("Current tasks")}</TabsTrigger>
           <TabsTrigger value="archived">{t("Archived")}</TabsTrigger>
@@ -962,12 +963,10 @@ export default function TasksPage() {
                       label="ID"
                       activeField={sortField}
                       direction={sortDirection}
-                      className="font-mono"
+                      className="hidden font-mono sm:table-cell"
                       onSort={sortTasksBy}
                     />
                     <TableHead>{t("Name")}</TableHead>
-                    <TableHead>{t("Description")}</TableHead>
-                    <TableHead>{t("Goal")}</TableHead>
                     <SortableTaskHead
                       field="status"
                       label={t("Status")}
@@ -975,6 +974,8 @@ export default function TasksPage() {
                       direction={sortDirection}
                       onSort={sortTasksBy}
                     />
+                    <TableHead className="hidden lg:table-cell">{t("Description")}</TableHead>
+                    <TableHead className="hidden 2xl:table-cell">{t("Goal")}</TableHead>
                     <TableHead className="text-center">{t("Goal progress")}</TableHead>
                     <TableHead className="text-center" title={t("Critical / High / Medium / Low")}>
                       {t("Findings")} <span className="font-normal text-muted-foreground">{t("C/H/M/L")}</span>
@@ -997,7 +998,7 @@ export default function TasksPage() {
                       onSort={sortTasksBy}
                     />
                     <TableHead className="text-end">{t("Token")}</TableHead>
-                    <TableHead className="sticky end-0 z-10 bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))] text-end shadow-[-1px_0_0_0_var(--border)] rtl:shadow-[1px_0_0_0_var(--border)]">
+                    <TableHead className="end-0 z-10 bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))] text-end md:sticky md:shadow-[-1px_0_0_0_var(--border)] md:rtl:shadow-[1px_0_0_0_var(--border)]">
                       {t("Actions")}
                     </TableHead>
                   </TableRow>
@@ -1152,7 +1153,7 @@ function ConcurrencySettingsDialog() {
             )}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-5 py-2">
+        <div className="grid gap-4 py-2">
           <div className="flex items-center justify-between gap-4">
             <div className="grid gap-1">
               <Label htmlFor="task-concurrency-enabled">{t("Enable task concurrency limit")}</Label>
@@ -1227,17 +1228,20 @@ const TaskRow = React.memo(function TaskRow({
           aria-label={t("Select task {id}", { id: task.id })}
         />
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden sm:table-cell">
         <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{task.id}</code>
       </TableCell>
       <TableCell className="font-medium">
-        <div className="flex max-w-xs items-center gap-2">
+        <div className="flex max-w-44 items-center gap-2 sm:max-w-xs">
           <TaskNameEditor task={task} onRename={onRename} />
-          {task.active && <StarIcon className="size-4 shrink-0 fill-amber-400 text-amber-400" />}
+          {task.active && <StarIcon className="size-4 shrink-0 fill-warning text-warning" />}
           {taskIsPinned(task) && <PinIcon className="size-4 shrink-0 text-primary" aria-label={t("Pinned")} />}
         </div>
       </TableCell>
-      <TableCell className="max-w-40 text-muted-foreground">
+      <TableCell>
+        <StatusBadge domain="task" value={task.status} dot />
+      </TableCell>
+      <TableCell className="hidden max-w-40 text-muted-foreground lg:table-cell">
         <Link
           href={`/function/tasks/detail?id=${encodeURIComponent(task.id)}`}
           className="block truncate rounded-sm hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -1246,11 +1250,8 @@ const TaskRow = React.memo(function TaskRow({
           {task.description}
         </Link>
       </TableCell>
-      <TableCell className="max-w-40 truncate text-muted-foreground" title={task.goal}>
+      <TableCell className="hidden max-w-40 truncate text-muted-foreground 2xl:table-cell" title={task.goal}>
         {task.goal}
-      </TableCell>
-      <TableCell>
-        <StatusBadge domain="task" value={task.status} dot />
       </TableCell>
       <TableCell className="text-center text-muted-foreground text-xs tabular-nums">
         {typeof task.goals_total === "number" && task.goals_total > 0 ? (
@@ -1267,13 +1268,13 @@ const TaskRow = React.memo(function TaskRow({
           const seg = (n: number, cls: string) => <span className={n > 0 ? cls : "text-muted-foreground"}>{n}</span>;
           return (
             <span className="whitespace-nowrap font-medium" title={t("Critical / High / Medium / Low")}>
-              {seg(f.critical, "text-rose-600 dark:text-rose-400")}
+              {seg(f.critical, "text-danger")}
               <span className="text-muted-foreground">/</span>
-              {seg(f.high, "text-red-600 dark:text-red-400")}
+              {seg(f.high, "text-danger")}
               <span className="text-muted-foreground">/</span>
-              {seg(f.medium, "text-amber-600 dark:text-amber-400")}
+              {seg(f.medium, "text-warning")}
               <span className="text-muted-foreground">/</span>
-              {seg(f.low, "text-slate-600 dark:text-slate-400")}
+              {seg(f.low, "text-muted-foreground")}
             </span>
           );
         })()}
@@ -1323,7 +1324,7 @@ const TaskRow = React.memo(function TaskRow({
           "—"
         )}
       </TableCell>
-      <TableCell className="sticky end-0 z-10 bg-card text-end shadow-[-1px_0_0_0_var(--border)] rtl:shadow-[1px_0_0_0_var(--border)] transition-colors group-hover:bg-[color-mix(in_srgb,var(--muted)_50%,var(--card))] group-has-aria-expanded:bg-[color-mix(in_srgb,var(--muted)_50%,var(--card))] group-data-[state=selected]:bg-muted">
+      <TableCell className="end-0 z-10 bg-card text-end md:sticky md:shadow-[-1px_0_0_0_var(--border)] md:rtl:shadow-[1px_0_0_0_var(--border)] transition-colors group-hover:bg-[color-mix(in_srgb,var(--muted)_50%,var(--card))] group-has-aria-expanded:bg-[color-mix(in_srgb,var(--muted)_50%,var(--card))] group-data-[state=selected]:bg-muted">
         <div className="flex items-center justify-end gap-0.5">
           <Button
             size="icon"
@@ -2001,10 +2002,7 @@ function TaskArchivesPanel({ onChanged }: { onChanged: () => void }) {
                           <p className="text-destructive text-xs [overflow-wrap:anywhere]">{archive.error}</p>
                         )}
                         {[...new Set(archive.warnings ?? [])].map((warning) => (
-                          <p
-                            key={warning}
-                            className="text-amber-700 text-xs [overflow-wrap:anywhere] dark:text-amber-400"
-                          >
+                          <p key={warning} className="text-warning text-xs [overflow-wrap:anywhere] ">
                             {warning}
                           </p>
                         ))}
@@ -2993,7 +2991,7 @@ function CategoryManagementSheet({
           </Button>
         </SheetTrigger>
         <SheetContent className="grid h-full w-full! max-w-none! grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:w-[48rem]! sm:max-w-[48rem]!">
-          <SheetHeader className="border-b px-6 py-5">
+          <SheetHeader className="border-b px-6 py-4">
             <SheetTitle>{t("Task category management")}</SheetTitle>
             <SheetDescription>
               {t(
@@ -3336,7 +3334,7 @@ function CreateTaskSheet({
         </SheetHeader>
 
         <div className="flex-1 overflow-y-auto p-6">
-          <div className="grid gap-5">
+          <div className="grid gap-4">
             <TaskTemplateControls
               drafts={templateDrafts}
               description={description}
@@ -3571,7 +3569,7 @@ function CreateTaskSheet({
                   {t("Timeout · Heartbeat · First intent · Coverage · Target gate")}
                 </span>
               </CollapsibleTrigger>
-              <CollapsibleContent className="grid gap-5 pt-5">
+              <CollapsibleContent className="grid gap-4 pt-5">
                 <div className="grid gap-2">
                   <Label htmlFor="timeout-min">{t("Task timeout (minutes, optional)")}</Label>
                   <Input
@@ -3707,7 +3705,7 @@ function CreateTaskSheet({
                   </p>
                   {targetGateMode === "off" &&
                     interceptRules.some((r) => r.enabled && r.action !== "allow" && r.pattern.trim() !== "") && (
-                      <p className="text-xs text-amber-600 dark:text-amber-400">
+                      <p className="text-xs text-warning">
                         {t(
                           "The gate is off and this task has block rules: they will be stored but never evaluated for network targets.",
                         )}

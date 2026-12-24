@@ -7,6 +7,7 @@ import { BotIcon, ListFilterIcon, PencilIcon, PlusIcon, ShieldAlertIcon, Trash2I
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { ReadErrorNotice } from "@/components/read-error-notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -70,7 +71,7 @@ function JudgeSparkbars({ daily }: { daily: JudgeDayUsage[] }) {
               calls: d.calls,
               tokens: formatTokens(total),
             })}
-            className="min-w-[2px] flex-1 rounded-sm bg-violet-500/60 hover:bg-violet-500"
+            className="min-w-[2px] flex-1 rounded-sm bg-agent/60 hover:bg-agent"
             style={{ height: `${h}%` }}
           />
         );
@@ -140,7 +141,7 @@ function ActionBadge({ action }: { action: InterceptAction }) {
   if (action === "allow") return <Badge variant="secondary">{t("Allow")}</Badge>;
   if (action === "deny") return <Badge variant="destructive">{t("Block")}</Badge>;
   return (
-    <Badge variant="outline" className="border-amber-400 text-amber-600">
+    <Badge variant="outline" className="border-warning/40 text-warning">
       {t("Ask")}
     </Badge>
   );
@@ -224,11 +225,11 @@ function JudgeCard() {
       {/* Enable switch — standalone highlighted bar */}
       <div
         className={`flex items-center justify-between gap-3 rounded-lg border px-4 py-3 ${
-          cfg.enabled ? "border-violet-400/50 bg-violet-50/40 dark:bg-violet-950/20" : "bg-muted/40"
+          cfg.enabled ? "border-agent/50 bg-agent/12" : "bg-muted/40"
         }`}
       >
-        <div className="flex items-center gap-2.5">
-          <BotIcon className={`h-5 w-5 shrink-0 ${cfg.enabled ? "text-violet-600" : "text-muted-foreground"}`} />
+        <div className="flex items-center gap-2">
+          <BotIcon className={`h-5 w-5 shrink-0 ${cfg.enabled ? "text-agent" : "text-muted-foreground"}`} />
           <div>
             <p className="text-sm font-semibold leading-tight">{t("Model fallback approval")}</p>
             <p className="text-xs text-muted-foreground mt-0.5">
@@ -325,7 +326,7 @@ function JudgeCard() {
 
           {/* Right: decision parameters (settings column) */}
           <Card className="lg:col-span-2">
-            <CardContent className="space-y-5 p-4">
+            <CardContent className="space-y-4 p-4">
               <div className="space-y-4">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   {t("Judge model and policy")}
@@ -597,26 +598,19 @@ export default function InterceptPage() {
   // ---- render ----
 
   return (
-    <div className="flex flex-1 flex-col gap-5 p-6">
+    <div className="flex flex-1 flex-col gap-4">
       {/* ---- header ---- */}
-      <div className="flex items-center gap-2.5">
-        <ShieldAlertIcon className="h-5 w-5 shrink-0" />
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t("Command interception")}</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            {t(
-              "Tools are matched against interception rules before execution; unmatched commands can be judged by the model fallback",
-            )}
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title={t("Command interception")}
+        description={t(
+          "Tools are matched against interception rules before execution; unmatched commands can be judged by the model fallback",
+        )}
+      />
 
       {/* ---- interception scope info bar (shared by rule matching and the model fallback: tools outside the scope are handled by neither) ---- */}
       <div
         className={`flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 ${
-          scopeKnown && scopeTools.length === 0
-            ? "border-amber-400/60 bg-amber-50/50 dark:bg-amber-950/20"
-            : "bg-muted/40"
+          scopeKnown && scopeTools.length === 0 ? "border-warning/60 bg-warning/12" : "bg-muted/40"
         }`}
       >
         <div className="flex min-w-0 items-center gap-2 text-sm">
@@ -629,7 +623,7 @@ export default function InterceptPage() {
               <span className="text-muted-foreground">{t("Loading…")}</span>
             )
           ) : scopeTools.length === 0 ? (
-            <span className="text-amber-700 dark:text-amber-500">
+            <span className="text-warning">
               {t("No tools enabled — neither interception rules nor the model fallback take effect")}
             </span>
           ) : (
@@ -789,7 +783,7 @@ export default function InterceptPage() {
             </SheetDescription>
           </SheetHeader>
 
-          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5">
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
             <Field label={t("Name")}>
               <Input
                 placeholder={t("Give the rule a name")}
@@ -852,7 +846,7 @@ export default function InterceptPage() {
                 onChange={(e) => set({ pattern: e.target.value })}
               />
               {regexWarn && (
-                <p className="text-xs text-amber-600 mt-1">
+                <p className="text-xs text-warning mt-1">
                   {tRich(
                     "Contains Go RE2 extended syntax (e.g. {example}); the browser cannot preview it, and the server validates on submission",
                     {
@@ -862,7 +856,7 @@ export default function InterceptPage() {
                 </p>
               )}
               {form.match_type === "argv" && (
-                <p className="text-xs text-amber-600 mt-1">
+                <p className="text-xs text-warning mt-1">
                   {t("JSON array of 1 to 8 tokens: the program and its subcommands, no flags.")}{" "}
                   {tRich("Matches a single simple Bash command whose prefix is exactly {prefix}.", {
                     prefix: <code className="font-mono">{argvLabel(form.pattern)}</code>,
@@ -1000,7 +994,7 @@ export default function InterceptPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-5">
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
             {scopeLoading ? (
               <p className="text-sm text-muted-foreground py-4">{t("Loading…")}</p>
             ) : (

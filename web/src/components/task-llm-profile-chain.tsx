@@ -124,19 +124,19 @@ export function TaskLLMProfileChain({
                 )}
           </p>
           {rotate && value.length < 2 && (
-            <p className="text-amber-600 text-xs">
+            <p className="text-warning text-xs">
               {t("Select at least two profiles to distribute work across providers.")}
             </p>
           )}
           {rotate && workerBinding != null && (
-            <p role="alert" className="text-amber-600 text-xs">
+            <p role="alert" className="text-warning text-xs">
               {t(
                 "Worker has a fixed model binding, which overrides rotation. Set Worker’s model to follow the task in Agent settings to use these profiles.",
               )}
             </p>
           )}
           {rotate && bindingCheckFailed && (
-            <p className="text-amber-600 text-xs">
+            <p className="text-warning text-xs">
               {t(
                 "Worker binding could not be checked. A fixed Worker model overrides rotation; verify Agent settings.",
               )}

@@ -125,8 +125,8 @@ function groupByAgent(conversations: Conversation[], agentByKey: Map<string, Age
 // console — shown while a turn is streaming.
 function LiveBadge() {
   return (
-    <span className="inline-flex items-center gap-1 rounded bg-blue-500/15 px-1.5 py-0.5 text-xs font-medium text-blue-600 dark:text-blue-400">
-      <span className="size-1 animate-pulse rounded-full bg-blue-500" />
+    <span className="inline-flex items-center gap-1 rounded bg-info/12 px-1.5 py-0.5 text-xs font-medium text-info">
+      <span className="size-1 animate-pulse rounded-full bg-info" />
       {t("Live")}
     </span>
   );
@@ -830,9 +830,7 @@ function ChatView({
           title={t("Turbo mode (accept approvals automatically)")}
           className={cn(
             "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs transition-colors",
-            turboOn
-              ? "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-              : "text-muted-foreground",
+            turboOn ? "border-warning/40 bg-warning/12 text-warning" : "text-muted-foreground",
           )}
         >
           <ZapIcon className="size-3 shrink-0" />

@@ -12,6 +12,14 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- **The web UI is laid out for triage.** The dashboard, the findings list and detail, and the task overview now answer in the same order: what needs you, what is running, what was found, what it cost. The dashboard opens with a "Needs attention" list of pending approvals, stalled tasks, findings to triage and missing setup. Tables use one compact row height, pages share one header, and panels are no longer nested.
+
+- **Status colors come from the theme.** Success, warning, danger and the other states are named tokens that keep a 4.5:1 contrast in every preset, light and dark, and replace about 600 fixed colors. The coverage graph follows the theme, and the exploration graph opens on the newest running intent.
+
+- **A task tab that cannot load its data says so.** The overview and the exploration graph showed a zero or an empty state when a request failed.
+
 ## [0.7.2-gauntlet.1] - 2026-12-25
 
 ### Security

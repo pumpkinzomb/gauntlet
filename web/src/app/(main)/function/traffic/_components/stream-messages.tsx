@@ -57,8 +57,8 @@ function StreamMessageRow({ message }: { message: TrafficStreamMessage }) {
 
   if (message.type === "meta") {
     return (
-      <div className="mx-5 my-3 space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-3">
-        <div className="font-medium text-amber-700 text-xs dark:text-amber-400">
+      <div className="mx-4 my-3 space-y-1 rounded-md border border-warning/40 bg-warning/12 p-3">
+        <div className="font-medium text-warning text-xs ">
           {t("#{seq} Recording limit reached: later messages were not stored", { seq: message.seq })}
         </div>
         <pre className={payloadClass}>{message.payload}</pre>
@@ -67,7 +67,7 @@ function StreamMessageRow({ message }: { message: TrafficStreamMessage }) {
   }
 
   return (
-    <div className="space-y-1.5 border-b px-5 py-3 last:border-b-0">
+    <div className="space-y-1.5 border-b px-4 py-3 last:border-b-0">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="font-mono text-muted-foreground tabular-nums">#{message.seq}</span>
         <Badge variant="outline">{fmtDirection(message.direction)}</Badge>
@@ -121,7 +121,7 @@ function StreamMessages({ exchangeId, kind }: StreamMessagesProps) {
 
   return (
     <div className="flex flex-col">
-      <div className="flex flex-wrap items-center gap-2 px-5 py-3 text-muted-foreground text-xs">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3 text-muted-foreground text-xs">
         <span>
           {t("{kind} · {count} of {total} messages", {
             kind: kind === "websocket" ? "WebSocket" : "Server-Sent Events",
@@ -161,19 +161,19 @@ function StreamMessages({ exchangeId, kind }: StreamMessagesProps) {
   function renderBody() {
     if (loading) {
       return (
-        <div className="flex items-center gap-2 p-5 text-muted-foreground text-xs">
+        <div className="flex items-center gap-2 p-4 text-muted-foreground text-xs">
           <Loader2Icon className="size-3.5 animate-spin" />
           {t("Loading messages…")}
         </div>
       );
     }
     if (error) {
-      return <div className="p-5 text-destructive text-xs">{t("Failed to load messages: {error}", { error })}</div>;
+      return <div className="p-4 text-destructive text-xs">{t("Failed to load messages: {error}", { error })}</div>;
     }
     return (
       <>
         {messageTotal === 0 && (
-          <div className="p-5 text-muted-foreground text-xs">
+          <div className="p-4 text-muted-foreground text-xs">
             {direction ? t("No messages recorded in this direction.") : t("No messages recorded for this stream.")}
           </div>
         )}

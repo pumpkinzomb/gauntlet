@@ -56,50 +56,50 @@ const KIND_META: Record<string, KindMeta> = {
   begin: {
     label: t("Start"),
     icon: FlagIcon,
-    dot: "bg-slate-500",
-    chip: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
+    dot: "bg-muted-foreground",
+    chip: "bg-muted text-muted-foreground",
   },
   task: {
     label: t("Root task"),
     icon: FlagIcon,
-    dot: "bg-slate-500",
-    chip: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
+    dot: "bg-muted-foreground",
+    chip: "bg-muted text-muted-foreground",
   },
   goal: {
     label: t("Goal"),
     icon: TargetIcon,
-    dot: "bg-emerald-500",
-    chip: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+    dot: "bg-success",
+    chip: "bg-success/12 text-success",
   },
   intent: {
     label: t("Intent"),
     icon: CompassIcon,
-    dot: "bg-blue-500",
-    chip: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
+    dot: "bg-info",
+    chip: "bg-info/12 text-info",
   },
   fact: {
     label: t("Fact"),
     icon: FlaskConicalIcon,
-    dot: "bg-amber-500",
-    chip: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+    dot: "bg-warning",
+    chip: "bg-warning/12 text-warning",
   },
   finding: {
     label: t("Vulnerability"),
     icon: BugIcon,
-    dot: "bg-rose-500",
-    chip: "bg-rose-500/15 text-rose-600 dark:text-rose-400",
+    dot: "bg-danger",
+    chip: "bg-danger/12 text-danger",
   },
   hint: {
     label: t("Hint"),
     icon: LightbulbIcon,
-    dot: "bg-violet-500",
-    chip: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+    dot: "bg-agent",
+    chip: "bg-agent/12 text-agent",
   },
   digest: {
     label: t("Digest"),
     icon: LayersIcon,
-    dot: "bg-teal-500",
-    chip: "bg-teal-500/15 text-teal-600 dark:text-teal-400",
+    dot: "bg-data",
+    chip: "bg-data/12 text-data",
   },
 };
 
@@ -374,7 +374,7 @@ function BroadcastRow({
         <span className="absolute inset-y-0 w-px bg-border" />
         <span
           className={cn(
-            "relative mt-3.5 flex size-6 items-center justify-center rounded-full text-white ring-4 ring-background",
+            "relative mt-3.5 flex size-6 items-center justify-center rounded-full text-background ring-4 ring-background",
             meta.dot,
           )}
         >
@@ -421,7 +421,7 @@ function BroadcastRow({
                 {factScope.warning && (
                   <span
                     title={factScope.warning}
-                    className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300"
+                    className="rounded border border-warning/40 bg-warning/12 px-1.5 py-0.5 text-xs font-medium text-warning"
                   >
                     {t("Unscoped negative")}
                   </span>

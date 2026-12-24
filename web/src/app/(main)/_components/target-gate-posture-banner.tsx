@@ -45,7 +45,7 @@ export function TargetGatePostureBanner() {
   return (
     <div
       role="alert"
-      className="flex shrink-0 flex-wrap items-center justify-center gap-x-2 border-amber-500/40 border-b bg-amber-500/10 px-4 py-1 text-amber-900 text-xs dark:text-amber-200"
+      className="flex shrink-0 flex-wrap items-center justify-center gap-x-2 border-warning/40 border-b bg-warning/12 px-4 py-1 text-warning text-xs "
     >
       {posture.kind === "unavailable" ? (
         <span>{t("Target-gate status is unavailable. Check task settings before proceeding.")}</span>

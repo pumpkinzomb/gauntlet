@@ -260,3 +260,18 @@ test("status colors read at 4.5:1 on a card, on a page and over their own tint i
   }
   assert.deepEqual(low, []);
 });
+
+test("components take their colors from theme tokens and stay at 12px or larger", () => {
+  const hues =
+    "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
+  const palette = new RegExp(`(?<![\\w])[a-z]+-(?:${hues})-(?:50|[1-9]00|950)(?!\\w)`, "g");
+  const tiny = /(?<![\w-])text-\[(?:\d|1[01])(?:\.\d+)?px\]/g;
+  const src = new URL("../src/", import.meta.url);
+  const found = [];
+  for (const file of readdirSync(src, { recursive: true })) {
+    if (!/\.tsx?$/.test(file)) continue;
+    const code = readFileSync(new URL(file.split("/").map(encodeURIComponent).join("/"), src), "utf8");
+    for (const [match] of [...code.matchAll(palette), ...code.matchAll(tiny)]) found.push(`${file}: ${match}`);
+  }
+  assert.deepEqual(found, []);
+});

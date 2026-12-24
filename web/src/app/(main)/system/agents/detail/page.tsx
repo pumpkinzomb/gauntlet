@@ -19,7 +19,7 @@ function AgentDetailInner() {
   const key = searchParams.get("key") ?? "";
 
   return (
-    <div className="flex flex-1 flex-col gap-4">
+    <div className="flex min-w-0 flex-1 flex-col gap-4">
       <div className="flex items-center gap-2">
         <Button asChild variant="ghost" size="icon-sm">
           <Link href="/system/agents" aria-label={t("Back")}>
@@ -31,7 +31,7 @@ function AgentDetailInner() {
           <p className="text-muted-foreground font-mono text-xs">{key}</p>
         </div>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col rounded-lg border">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border">
         <AgentEditor agentKey={key} />
       </div>
     </div>

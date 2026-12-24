@@ -242,7 +242,7 @@ function InterceptPendingBadge() {
   }, []);
   if (!count && !failed) return null;
   return (
-    <SidebarMenuBadge className="flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-amber-500 px-1 text-xs font-semibold leading-none text-amber-950 shadow-sm ring-1 ring-amber-400/40">
+    <SidebarMenuBadge className="flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-warning px-1 text-xs font-semibold leading-none text-background">
       {count ? (count > 99 ? "99+" : count) : "?"}
       {failed && (
         <span className="sr-only">
@@ -386,7 +386,7 @@ function NavItemBadge({ badge }: { badge?: NavBadge }) {
       className={cn(
         "rounded-sm border capitalize",
         badge === "new" &&
-          "border-green-600 text-green-600 peer-hover/menu-button:text-green-600 peer-data-active/menu-button:text-green-600",
+          "border-success/40 text-success peer-hover/menu-button:text-success peer-data-active/menu-button:text-success",
         badge === "soon" && "border-muted-foreground text-muted-foreground",
       )}
     >

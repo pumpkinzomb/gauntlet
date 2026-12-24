@@ -7,6 +7,7 @@ import { BanIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { ReadErrorNotice } from "@/components/read-error-notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,11 +59,7 @@ function KindBadge({ kind }: { kind: AssetInterceptKind }) {
     <Badge
       variant="outline"
       className={
-        cidr
-          ? "border-sky-400 text-sky-600"
-          : fuzzy
-            ? "border-amber-400 text-amber-600"
-            : "border-emerald-400 text-emerald-600"
+        cidr ? "border-info/40 text-info" : fuzzy ? "border-warning/40 text-warning" : "border-success/40 text-success"
       }
     >
       {KIND_LABEL[kind]}
@@ -171,19 +168,14 @@ export default function AssetInterceptPage() {
   const placeholder = KIND_OPTIONS.find((o) => o.value === form.kind)?.placeholder ?? "";
 
   return (
-    <div className="flex flex-1 flex-col gap-5 p-6">
+    <div className="flex flex-1 flex-col gap-4">
       {/* header */}
-      <div className="flex items-center gap-2.5">
-        <BanIcon className="h-5 w-5 shrink-0" />
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t("Asset interception")}</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            {t(
-              "Global asset blocklist: matching domains / IPs / URLs / networks are intercepted; no operations run against them",
-            )}
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title={t("Asset interception")}
+        description={t(
+          "Global asset blocklist: matching domains / IPs / URLs / networks are intercepted; no operations run against them",
+        )}
+      />
 
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">
@@ -296,7 +288,7 @@ export default function AssetInterceptPage() {
             </SheetDescription>
           </SheetHeader>
 
-          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5">
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
             <Field label={t("Match type")}>
               <Select
                 value={form.kind}

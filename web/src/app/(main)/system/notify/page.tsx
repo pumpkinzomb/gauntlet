@@ -6,6 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellIcon, PlusIcon, SendIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
+import { MetricStrip } from "@/components/metric-strip";
+import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,7 +38,7 @@ import {
 } from "./_components/channel-fields";
 import { ChannelSelect, ConfigField, FilterSummary } from "./_components/channel-form";
 import { DeliveryList } from "./_components/delivery-list";
-import { formatBacklog, StatTile } from "./_components/stat-tile";
+import { formatBacklog } from "./_components/format-backlog";
 import { initNotifyPageState, notifyPageReducer } from "./_state/notify-page.reducer";
 
 // Upper bounds of the two message render limits. They mirror the backend, which answers 400 outside [0, max].
@@ -325,16 +327,14 @@ export default function NotifyPage() {
   const defaultRate = meta?.kinds.find((k) => k.kind === form.kind)?.default_rate_per_min ?? 0;
 
   return (
-    <div className="flex flex-1 flex-col gap-4 md:gap-6">
+    <div className="flex flex-1 flex-col gap-4">
       <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t("Notifications")}</h1>
-          <p className="text-muted-foreground text-sm">
-            {t(
-              "Push findings to DingTalk / Feishu / WeCom and other channels · each channel has its own delivery timing and filter rules",
-            )}
-          </p>
-        </div>
+        <PageHeader
+          title={t("Notifications")}
+          description={t(
+            "Push findings to DingTalk / Feishu / WeCom and other channels · each channel has its own delivery timing and filter rules",
+          )}
+        />
         {meta && (
           // A div, not a label: the Switch carries its own aria-label, and wrapping it in a label
           // would associate it with no native control while making the text look like it should toggle.
@@ -351,27 +351,32 @@ export default function NotifyPage() {
       </div>
 
       {meta && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <StatTile
-            label={t("Channels")}
-            value={`${meta.stats.channels_on} / ${meta.stats.channels}`}
-            hint={t("On / total")}
-          />
-          <StatTile label={t("Sent today")} value={String(meta.stats.sent_today)} />
-          <StatTile label={t("Pending")} value={String(meta.stats.pending)} />
-          <StatTile
-            label={t("Failed")}
-            value={String(meta.stats.failed)}
-            tone={meta.stats.failed > 0 ? "red" : undefined}
-          />
-          <StatTile
-            label={t("Oldest backlog")}
-            value={formatBacklog(meta.stats.backlog_age_ms)}
-            // Backlog age is far more useful than backlog count: 3 backlogged items could mean 3 seconds or 3 hours.
-            hint={meta.stats.backlog_age_ms > 5 * 60_000 ? t("Push may be stuck") : undefined}
-            tone={meta.stats.backlog_age_ms > 5 * 60_000 ? "red" : undefined}
-          />
-        </div>
+        <MetricStrip
+          items={[
+            {
+              key: "channels",
+              label: t("Channels"),
+              value: `${meta.stats.channels_on} / ${meta.stats.channels}`,
+              hint: t("On / total"),
+            },
+            { key: "sent", label: t("Sent today"), value: meta.stats.sent_today },
+            { key: "pending", label: t("Pending"), value: meta.stats.pending },
+            {
+              key: "failed",
+              label: t("Failed"),
+              value: meta.stats.failed,
+              tone: meta.stats.failed > 0 ? "red" : undefined,
+            },
+            {
+              key: "backlog",
+              label: t("Oldest backlog"),
+              value: formatBacklog(meta.stats.backlog_age_ms),
+              // Backlog age is far more useful than backlog count: 3 backlogged items could mean 3 seconds or 3 hours.
+              hint: meta.stats.backlog_age_ms > 5 * 60_000 ? t("Push may be stuck") : undefined,
+              tone: meta.stats.backlog_age_ms > 5 * 60_000 ? "red" : undefined,
+            },
+          ]}
+        />
       )}
 
       <Card className="gap-3">
@@ -469,7 +474,7 @@ export default function NotifyPage() {
             <button
               type="button"
               onClick={openAdd}
-              className="text-foreground/70 border-foreground/70 hover:bg-muted/60 hover:shadow-sm flex min-h-[130px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed transition"
+              className="text-foreground/70 border-foreground/70 hover:bg-muted/60 hover:shadow-sm flex min-h-[130px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed transition"
             >
               <PlusIcon className="size-6" />
               <span className="text-sm">{t("Add channel")}</span>

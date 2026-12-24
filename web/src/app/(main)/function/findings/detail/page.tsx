@@ -120,7 +120,7 @@ function DetailedReport({ report }: { report: string }) {
             {raw ? (
               <pre className="whitespace-pre-wrap rounded-lg bg-muted/50 p-3 font-mono text-xs leading-5">{report}</pre>
             ) : (
-              <div className="[&_table]:wrap-break-word mx-auto max-w-[88ch] [&_:is(h1,h2,h3,h4,h5,h6)]:mt-5 [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_blockquote]:bg-muted/40 [&_blockquote]:py-2 [&_h1]:text-lg [&_h2]:text-base [&_td]:p-2 [&_th]:p-2">
+              <div className="[&_table]:wrap-break-word mx-auto max-w-[88ch] [&_:is(h1,h2,h3,h4,h5,h6)]:mt-4 [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_blockquote]:bg-muted/40 [&_blockquote]:py-2 [&_h1]:text-lg [&_h2]:text-base [&_td]:p-2 [&_th]:p-2">
                 <Markdown text={report} semanticHeadings />
               </div>
             )}

@@ -141,7 +141,7 @@ function SidePanel({
                 </EmptyHeader>
               </Empty>
             )}
-            <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-4">
               {side.items.map((item) => (
                 <article key={item.id} className="flex min-w-0 flex-col gap-2">
                   <div className="whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-sm">{item.question}</div>

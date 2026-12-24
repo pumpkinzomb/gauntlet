@@ -7,6 +7,7 @@ import { Bot, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
 import { AgentEditor } from "@/components/agent-editor";
+import { PageHeader } from "@/components/page-header";
 import { ReadErrorNotice } from "@/components/read-error-notice";
 import {
   AlertDialog,
@@ -21,7 +22,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -226,14 +226,14 @@ export default function AgentsPage() {
   const editing = agents.find((a) => a.key === editKey) ?? null;
 
   return (
-    <div className="flex flex-1 flex-col gap-4 md:gap-6">
+    <div className="flex flex-1 flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t("Agent")}</h1>
-          <p className="text-muted-foreground text-sm">
-            {t("Prompts/configs for built-in agents, plus creating and managing custom conversational agents")}
-          </p>
-        </div>
+        <PageHeader
+          title={t("Agent")}
+          description={t(
+            "Prompts/configs for built-in agents, plus creating and managing custom conversational agents",
+          )}
+        />
         <CreateAgentDialog
           onCreated={(key) => {
             reload();
@@ -242,38 +242,36 @@ export default function AgentsPage() {
         />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("Agent list")}</CardTitle>
-          <CardDescription>
+      <section className="flex flex-col gap-3">
+        <div className="flex items-baseline gap-2">
+          <h2 className="font-medium text-base">{t("Agent list")}</h2>
+          <span className="text-muted-foreground text-xs">
             {agentsQuery.data !== undefined && t("{count} total", { count: agents.length })}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {agentsQuery.isError && (
-            <div className="pb-3">
-              <ReadErrorNotice error={agentsQuery.error} onRetry={() => void agentsQuery.refetch()} />
-            </div>
-          )}
-          {agentsQuery.data === undefined ? (
-            !agentsQuery.isError && <p className="text-muted-foreground py-6 text-center text-sm">{t("Loading…")}</p>
-          ) : agents.length === 0 ? (
-            <p className="text-muted-foreground py-6 text-center text-sm">{t("(no agents)")}</p>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {agents.map((a) => (
-                <AgentGridCard
-                  key={a.key}
-                  agent={a}
-                  canDelete={agentsSeen}
-                  onOpen={() => setEditKey(a.key)}
-                  onDeleted={reload}
-                />
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+          </span>
+        </div>
+        {agentsQuery.isError && (
+          <div className="pb-3">
+            <ReadErrorNotice error={agentsQuery.error} onRetry={() => void agentsQuery.refetch()} />
+          </div>
+        )}
+        {agentsQuery.data === undefined ? (
+          !agentsQuery.isError && <p className="text-muted-foreground py-6 text-center text-sm">{t("Loading…")}</p>
+        ) : agents.length === 0 ? (
+          <p className="text-muted-foreground py-6 text-center text-sm">{t("(no agents)")}</p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {agents.map((a) => (
+              <AgentGridCard
+                key={a.key}
+                agent={a}
+                canDelete={agentsSeen}
+                onOpen={() => setEditKey(a.key)}
+                onDeleted={reload}
+              />
+            ))}
+          </div>
+        )}
+      </section>
 
       <Sheet open={!!editing} onOpenChange={(o) => !o && setEditKey(null)}>
         <SheetContent

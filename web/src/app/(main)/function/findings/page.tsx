@@ -1232,7 +1232,7 @@ export default function FindingsPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex flex-col gap-5 py-1">
+          <div className="flex flex-col gap-4 py-1">
             <div className="flex flex-col gap-2">
               <span className="text-xs text-muted-foreground">{t("Export scope")}</span>
               <RadioGroup

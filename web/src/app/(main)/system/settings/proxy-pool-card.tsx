@@ -277,7 +277,7 @@ export function ProxyPoolCard() {
   const formValid = !!form?.label.trim() && (!!editing?.entry || (!!form?.address.trim() && !isMasked(form.address)));
 
   return (
-    <Card className="mb-4 break-inside-avoid md:mb-6">
+    <Card className="mb-4 break-inside-avoid">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <NetworkIcon className="size-4" />

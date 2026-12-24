@@ -154,7 +154,7 @@ export function LayoutControls({
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-description`}
       >
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
           <div className="space-y-1.5">
             <h4 id={`${id}-title`} className="font-medium text-sm leading-none">
               {t("Preferences")}

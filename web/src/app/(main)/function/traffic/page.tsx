@@ -22,6 +22,7 @@ import { toast } from "sonner";
 
 import { HttpCodeBlock } from "@/components/http-code-block";
 import { LinkTrafficDialog } from "@/components/link-traffic-dialog";
+import { PageHeader } from "@/components/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -62,7 +63,7 @@ import { TamperHooksPanel } from "./_components/tamper-hooks-panel";
 import { createTrafficPageState, trafficPageReducer } from "./_state/traffic-page.reducer";
 
 function MethodBadge({ method }: { method: string }) {
-  return <Badge className="shrink-0 font-mono">{method}</Badge>;
+  return <span className="shrink-0 font-medium font-mono text-xs">{method}</span>;
 }
 
 // Older captures may predate Host persistence because net/http keeps Host
@@ -405,16 +406,13 @@ export default function TrafficPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t("Traffic")}</h1>
-          <p className="text-muted-foreground text-sm">{t("Global recording proxy · all HTTP traffic")}</p>
-        </div>
+        <PageHeader title={t("Traffic")} description={t("Global recording proxy · all HTTP traffic")} />
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-4 text-sm">
           <span
             className={cn(
               "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium",
               traffic?.enabled
-                ? "border-emerald-500/20 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                ? "border-success/20 bg-success/12 text-success"
                 : "border-transparent bg-muted text-muted-foreground",
             )}
           >
@@ -499,9 +497,7 @@ export default function TrafficPage() {
                   })}
                 </p>
                 {harSummary.truncated ? (
-                  <p className="text-amber-600 dark:text-amber-400">
-                    {t("HAR import stopped early at the 32 MiB decoded body cap.")}
-                  </p>
+                  <p className="text-warning">{t("HAR import stopped early at the 32 MiB decoded body cap.")}</p>
                 ) : null}
                 {harSummary.errors && harSummary.errors.length > 0 ? (
                   <ul className="list-disc ps-4 text-muted-foreground">
@@ -937,7 +933,7 @@ export default function TrafficPage() {
                             {e.rewritten ? (
                               <Badge
                                 variant="outline"
-                                className="shrink-0 border-amber-500/30 bg-amber-500/10 px-1.5 py-0 text-xs font-medium text-amber-600 dark:text-amber-400"
+                                className="shrink-0 border-warning/30 bg-warning/12 px-1.5 py-0 text-xs font-medium text-warning"
                               >
                                 {t("Rewritten")}
                               </Badge>
@@ -979,7 +975,7 @@ export default function TrafficPage() {
             <SheetContent className="w-full! max-w-none! gap-0 p-0 sm:w-[48rem]! sm:max-w-[48rem]!">
               {selected && (
                 <>
-                  <SheetHeader className="border-b px-5 py-4">
+                  <SheetHeader className="border-b px-4 py-4">
                     <div className="flex items-center gap-2 pe-8">
                       <MethodBadge method={selected.method} />
                       <Badge
@@ -989,10 +985,7 @@ export default function TrafficPage() {
                         {selected.status}
                       </Badge>
                       {selected.rewritten ? (
-                        <Badge
-                          variant="outline"
-                          className="border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                        >
+                        <Badge variant="outline" className="border-warning/30 bg-warning/12 text-warning">
                           {t("Rewritten")}
                         </Badge>
                       ) : null}
@@ -1008,7 +1001,7 @@ export default function TrafficPage() {
                     onValueChange={(tab) => dispatch({ type: "inspectorChanged", patch: { tab } })}
                     className="min-h-0 flex-1 gap-0"
                   >
-                    <TabsList className={cn("mx-5 mt-4 grid w-auto", hasStream ? "grid-cols-4" : "grid-cols-3")}>
+                    <TabsList className={cn("mx-4 mt-4 grid w-auto", hasStream ? "grid-cols-4" : "grid-cols-3")}>
                       <TabsTrigger value="request">{t("Request")}</TabsTrigger>
                       <TabsTrigger value="response">{t("Response")}</TabsTrigger>
                       {hasStream && (
@@ -1031,7 +1024,7 @@ export default function TrafficPage() {
                     </TabsList>
                     <TabsContent value="request" className="min-h-0 overflow-auto">
                       {inspector.loading ? (
-                        <div className="flex items-center gap-2 p-5 text-xs text-muted-foreground">
+                        <div className="flex items-center gap-2 p-4 text-xs text-muted-foreground">
                           <Loader2Icon className="size-3.5 animate-spin" />
                           {t("Loading messages…")}
                         </div>
@@ -1041,7 +1034,7 @@ export default function TrafficPage() {
                     </TabsContent>
                     <TabsContent value="response" className="min-h-0 overflow-auto">
                       {inspector.loading ? (
-                        <div className="flex items-center gap-2 p-5 text-xs text-muted-foreground">
+                        <div className="flex items-center gap-2 p-4 text-xs text-muted-foreground">
                           <Loader2Icon className="size-3.5 animate-spin" />
                           {t("Loading messages…")}
                         </div>
@@ -1062,7 +1055,7 @@ export default function TrafficPage() {
                         className="min-h-0 overflow-auto data-[state=inactive]:hidden"
                       >
                         {inspector.loading || !detail ? (
-                          <div className="flex items-center gap-2 p-5 text-muted-foreground text-xs">
+                          <div className="flex items-center gap-2 p-4 text-muted-foreground text-xs">
                             <Loader2Icon className="size-3.5 animate-spin" />
                             {t("Loading…")}
                           </div>
