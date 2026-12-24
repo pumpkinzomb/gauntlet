@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
 ### Changed
 
 - **LLM providers are separate from model profiles.** The connection (format, base URL, proxy, API key, gateway headers, User-Agent) now lives in `llm_providers`, and each profile points at one, so adding a second model of the same account no longer means entering the key again. New endpoints: `GET`/`POST /api/llm/providers`, `GET`/`POST`/`DELETE /api/llm/providers/{id}`. A provider with profiles cannot be deleted, and deleting a profile keeps its provider and key. `POST /api/llm/profiles` takes `provider_id`; a request with the old inline fields still works and reuses or creates a provider. A blank key is kept only while the format, base URL and proxy stay the same, including on the older `POST /api/llm`. Migration 0050 copies the sealed values unchanged. Encryption is randomized, so profiles that each stored the same key get separate providers: point them at one in the profile form and delete the others. Older releases cannot start on a migrated database, so back it up before upgrading.
