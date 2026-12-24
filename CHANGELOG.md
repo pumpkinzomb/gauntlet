@@ -20,6 +20,8 @@ All notable changes to this project are documented in this file. The format is b
 
 - **A task tab that cannot load its data says so.** The overview and the exploration graph showed a zero or an empty state when a request failed.
 
+- **The logo is drawn lighter.** The same G and lettering, with thinner strokes and even letter spacing.
+
 ## [0.7.2-gauntlet.1] - 2026-12-25
 
 ### Security
