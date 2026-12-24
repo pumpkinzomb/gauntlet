@@ -29,7 +29,7 @@ export type PreferencesState = {
 export const createPreferencesStore = (init?: Partial<PreferencesState>) =>
   createStore<PreferencesState>()((set) => ({
     themeMode: init?.themeMode ?? PREFERENCE_DEFAULTS.theme_mode,
-    resolvedThemeMode: init?.resolvedThemeMode ?? "light",
+    resolvedThemeMode: init?.resolvedThemeMode ?? (PREFERENCE_DEFAULTS.theme_mode === "light" ? "light" : "dark"),
     themePreset: init?.themePreset ?? PREFERENCE_DEFAULTS.theme_preset,
     font: init?.font ?? PREFERENCE_DEFAULTS.font,
     contentLayout: init?.contentLayout ?? PREFERENCE_DEFAULTS.content_layout,
