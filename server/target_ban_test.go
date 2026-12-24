@@ -134,6 +134,11 @@ func (c *banConn) QueryContext(_ context.Context, q string, args []driver.NamedV
 		out = [][]driver.Value{{true}}
 	case strings.Contains(q, "count(*) FILTER(WHERE kind='goal'"): // PlanningSnapshot
 		out = [][]driver.Value{{int64(1), int64(1), int64(0), int64(0), "f"}}
+	case strings.Contains(q, "FROM llm_usage u"): // the run budget, on by default here: nothing spent yet
+		out = [][]driver.Value{{int64(0), int64(0)}}
+		if strings.Contains(q, "llm_profiles") { // with a cost cap
+			out[0] = append(out[0], int64(0))
+		}
 	}
 	return &banRows{out}, nil
 }
@@ -605,6 +610,40 @@ func TestPlannerLoopRunsNoRoundInABan(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("no round after the end of the ban")
+	}
+}
+
+// A run budget that is used up ends the task during a ban as well: the ban does
+// not hold back the final round.
+func TestBanDoesNotHoldTheBudgetWrapUp(t *testing.T) {
+	f := newBanFixture(t, "Test "+banApp)
+	f.intent(1, 5, "Check "+banApp)
+	f.ban(banApp, 2400)
+	f.task.drainTriggers()
+	if !f.e.banHoldsPlanning(f.task) {
+		t.Fatal("the ban does not hold a normal round")
+	}
+	ledger := agent.NewBudgetLedger(agent.NewBudget(250_000, 0), agent.NewBudget(0, 0))
+	ledger.RestoreSpend(agent.Spend{Tokens: 250_000})
+	f.e.budgets.Store(f.task.ID, ledger)
+	f.e.debounce = time.Millisecond
+	planned := make(chan struct{}, 100)
+	planner := agent.NewPlanner(&planningLoopProvider{response: func(int, llm.CompletionRequest) (llm.Message, string, error) {
+		planned <- struct{}{}
+		return llm.Message{}, "", errors.New("fixture: no model")
+	}}, "fixture", t.TempDir(), nil, 100000, 2)
+	planner.SetNonStreaming(func() bool { return true })
+	worker, _ := fixtureWorker(t)
+	f.e.resolve = func(*Task) (*agent.Planner, *agent.Worker) { return planner, worker }
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); f.e.plannerLoop(ctx, f.task) }()
+	t.Cleanup(func() { cancel(); <-done })
+	f.task.Notify()
+	select {
+	case <-planned:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no final round for a used up budget during a ban")
 	}
 }
 
