@@ -20,15 +20,12 @@ behind its own egress-proxy pod. No container runtime socket is mounted.
   the runner run as root with a few capabilities; task pods meet `restricted`. Task pods run in
   this namespace, and the admission policies are what keep the runner away from the other pods.
 - **Images with the Kubernetes backend.** Runner images up to 0.7.1 do not have it, so there is no
-  default tag: set `images.tag`, or a tag or digest per image. 0.7.2 is the first release with the
-  backend; upstream's four images of it are on GHCR (`ghcr.io/baarai/artex*`). The chart's default
-  repositories are this fork's `ghcr.io/pumpkinzomb/gauntlet*`, which are **not published yet**:
-  until they are, build the images yourself as described below, or set each
-  `images.<image>.repository` to an upstream image (for upstream 0.7.2 images, use upstream's 0.7.2
-  chart). Take the chart from the same release or checkout as the
-  images: its admission policies admit only the objects that version of the runner builds. The
-  worker filesystem policy (`sandbox.landlock`) and the world model sidecar came after 0.7.2: until
-  a release has them, build the images from this checkout (`Dockerfile`, `Dockerfile.runner`,
+  default tag: set `images.tag`, or a tag or digest per image. The chart's
+  repositories are this fork's `ghcr.io/pumpkinzomb/gauntlet*`, and every release of this fork has
+  the backend, the worker filesystem policy (`sandbox.landlock`) and the world model sidecar. Take
+  the chart from the same release or checkout as the images: its admission policies admit only the
+  objects that version of the runner builds. For a checkout, build the images from it
+  (`Dockerfile`, `Dockerfile.runner`,
   `Dockerfile.worker`, `Dockerfile.egress-proxy`, and `Dockerfile.jepa` for the sidecar), push them
   to a registry the nodes can pull from, and set `images.<image>.repository` and the tag.
 - **Landlock on the nodes that run task pods**, for the worker filesystem policy: Linux 5.13 or
@@ -153,9 +150,8 @@ helm install artex deploy/helm/gauntlet -n artex -f my-values.yaml --rollback-on
 helm install artex deploy/helm/gauntlet -n artex -f my-values.yaml --atomic --timeout 10m
 ```
 
-The default image repositories changed from `ghcr.io/baarai/artex*` to `ghcr.io/pumpkinzomb/gauntlet*`,
-which are not published yet: before upgrading an existing release, set each
-`images.<image>.repository` explicitly.
+The default image repositories changed from `ghcr.io/baarai/artex*` to `ghcr.io/pumpkinzomb/gauntlet*`.
+Upstream's tags do not exist there: set `images.tag` to a release of this fork when you upgrade.
 
 Use the same flags for `helm upgrade`, and upgrade the chart and the images together: the
 admission policies of an older chart can refuse the pods of a newer runner. The runner adopts the

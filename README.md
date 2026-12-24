@@ -77,8 +77,7 @@ docker compose logs artex | grep "Setup token"
 > [Docker Desktop on Windows and macOS](#docker-desktop-on-windows-and-macos).
 
 > Multi-arch release images (`linux/amd64`, `linux/arm64`) are published to GitHub Container
-> Registry at `ghcr.io/baarai/artex`; these are the upstream images, and `0.7.1` and later pull anonymously. This fork has not
-> published images yet. For pulling the
+> Registry at `ghcr.io/pumpkinzomb/gauntlet` and pull anonymously. For pulling the
 > prebuilt image and all other installation paths (script, binaries, source, release archives),
 > see [Installation](#installation).
 
@@ -435,7 +434,7 @@ get.docker.com include it; distro packages and Homebrew's docker CLI (Colima) ma
 
 The release workflow publishes a multi-arch image (`linux/amd64`, `linux/arm64`) to GitHub
 Container Registry on each `v*` tag, with tags `:latest`, `:v<version>`, and `:<version>`.
-`0.7.1` is published and the `docker pull` below works without GHCR credentials; the release
+The `docker pull` below works without GHCR credentials; the release
 workflow verifies that every published image pulls anonymously and fails the job otherwise.
 
 The standalone container requires an existing PostgreSQL database reachable from the container.
@@ -445,7 +444,7 @@ Set the `ARTEX_PG_*` variables below. The example uses Docker Desktop's
 the reachable hostname of your database server.
 
 ```bash
-docker pull ghcr.io/baarai/artex:latest
+docker pull ghcr.io/pumpkinzomb/gauntlet:latest
 
 mkdir -p data keys
 docker run -d --name artex \
@@ -461,7 +460,7 @@ docker run -d --name artex \
   -e ARTEX_JWT_KEY_DIR=/app/keys \
   -v "$PWD/data:/app/data" \
   -v "$PWD/keys:/app/keys" \
-  ghcr.io/baarai/artex:latest
+  ghcr.io/pumpkinzomb/gauntlet:latest
 # → http://localhost:8787  (docker logs artex | grep "Setup token")
 ```
 
@@ -482,7 +481,7 @@ built-in skills are used.
 #### Compose stack from the prebuilt image
 
 `docker-compose.ghcr.yml` runs the same GAUNTLET + PostgreSQL stack from the released image, with no
-checkout build. It pins `0.7.1` unless `ARTEX_IMAGE_TAG` overrides it. Download the file and
+checkout build. It pins `0.7.2-gauntlet.1` unless `ARTEX_IMAGE_TAG` overrides it. Download the file and
 `.env.example` for the initial installation:
 
 ```bash
@@ -517,8 +516,8 @@ docker compose -f docker-compose.ghcr.yml --profile build-only pull
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-`ARTEX_IMAGE_TAG` defaults to `0.7.1` in `docker-compose.ghcr.yml`; set it to a newer tag (for
-example `ARTEX_IMAGE_TAG=v0.7.2`) to pin explicitly, or to `latest` to float. To use
+`ARTEX_IMAGE_TAG` defaults to `0.7.2-gauntlet.1` in `docker-compose.ghcr.yml`; set it to a newer
+[release tag](https://github.com/pumpkinzomb/gauntlet/releases) to pin explicitly, or to `latest` to float. To use
 custom skills, copy them into a host directory and add `- ./skills:/app/skills` to the `artex`
 volumes, which overrides the built-in `/app/skills`, and `- ./skills:/app/skills:ro` to the
 `artex-runner` volumes, so sandboxed commands read the same skills.
@@ -603,8 +602,7 @@ trust boundary, tool list, resource use and troubleshooting.
 
 ### Option 3: prebuilt binaries (Releases)
 
-This fork has not published a release yet; until it does, build from source (option 4). Once it
-has, download the zip for your platform from [Releases](https://github.com/pumpkinzomb/gauntlet/releases). It
+Download the zip for your platform from [Releases](https://github.com/pumpkinzomb/gauntlet/releases). It
 contains `artex`, `start.sh` (`start.bat` on Windows), `skills/` and `config.example.json`:
 
 ```bash
@@ -919,7 +917,7 @@ service, the `depends_on` block, and the `pgdata` volume from `docker-compose.ym
 ```yaml
 services:
   artex:
-    image: ghcr.io/baarai/artex:latest
+    image: ghcr.io/pumpkinzomb/gauntlet:latest
     security_opt:
       - "no-new-privileges:true"
     environment:
@@ -1178,8 +1176,8 @@ The `--profile build-only` build keeps the per-task sandbox images current with 
 same as `./update.sh` does; without it a pull that changed `Dockerfile.worker` or
 `Dockerfile.egress-proxy` would leave the running stack on the old images (#900).
 
-If running the prebuilt `ghcr.io/baarai/artex` container directly, pull the new tag (`docker pull
-ghcr.io/baarai/artex:latest` or a pinned `:v<version>`) and recreate the container with the same
+If running the prebuilt `ghcr.io/pumpkinzomb/gauntlet` container directly, pull the new tag (`docker pull
+ghcr.io/pumpkinzomb/gauntlet:latest` or a pinned `:v<version>`) and recreate the container with the same
 `/app/data` and `/app/keys` mounts. If you run the prebuilt Compose stack, the update is:
 
 ```bash
@@ -1318,7 +1316,7 @@ Operational security properties:
 
 ## About this project
 
-GAUNTLET is a fork of [ARTEX](https://github.com/BaaRai/ARTEX) and keeps its license and credits. Commands, binaries, Compose service names and volume keys, local image tags, the Helm chart name and its Kubernetes object names, environment variables, HTTP headers and API identifiers still use the `artex` / `ARTEX_` names. So do the prebuilt images that `docker-compose.ghcr.yml` and the `docker pull` commands use (`ghcr.io/baarai/artex*`): they are upstream builds. This fork's release workflow and Helm chart name `ghcr.io/pumpkinzomb/gauntlet*`, which is not published yet.
+GAUNTLET is a fork of [ARTEX](https://github.com/BaaRai/ARTEX) and keeps its license and credits. Commands, binaries, Compose service names and volume keys, local image tags, the Helm chart name and its Kubernetes object names, environment variables, HTTP headers and API identifiers still use the `artex` / `ARTEX_` names. The prebuilt images are this fork's own, `ghcr.io/pumpkinzomb/gauntlet*`.
 
 The upstream repository is the actively maintained community continuation of ARTEX, originally by [Autumn-27](https://github.com/Autumn-27). It diverges from the original with its own features and fixes, tracked in [CHANGELOG.md](CHANGELOG.md), under the same AGPL-3.0 license. The original repository is no longer public, so the link points to the author profile.
 

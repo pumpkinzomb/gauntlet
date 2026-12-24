@@ -136,7 +136,7 @@ konsol setelahnya.
 
 - Binary siap pakai dan arsip rilis: lihat [Installation](README.md#installation) opsi 3 dan 5.
 - Build binary dari sumber: lihat opsi 4 di bagian yang sama.
-- Image GHCR siap pakai: `0.7.1` dan setelahnya sudah terbit dan bisa di-pull tanpa autentikasi;
+- Image GHCR siap pakai: image rilis fork ini bisa di-pull tanpa autentikasi;
   lihat [Compose stack from the prebuilt image](README.md#compose-stack-from-the-prebuilt-image).
 
 ## Pemecahan masalah
@@ -252,9 +252,9 @@ yang sudah ada.
 
 ### Image GHCR tidak bisa di-pull
 
-`ghcr.io/baarai/artex:0.7.1` bisa di-pull tanpa kredensial GHCR. Error `denied` berarti tag salah
-ketik atau mendahului publikasi pertama: set `ARTEX_IMAGE_TAG` ke tag yang sudah terbit (`0.7.1`
-atau `latest`), atau gunakan build dari checkout di [Opsi 2](#opsi-2-docker-compose-manual).
+`ghcr.io/pumpkinzomb/gauntlet:latest` bisa di-pull tanpa kredensial GHCR. Error `denied` berarti tag salah
+ketik atau tidak pernah diterbitkan fork ini (tag upstream seperti `0.7.1` tidak ada): set
+`ARTEX_IMAGE_TAG` ke [tag rilis](https://github.com/pumpkinzomb/gauntlet/releases) atau `latest`, atau gunakan build dari checkout di [Opsi 2](#opsi-2-docker-compose-manual).
 
 ## Update dan backup
 

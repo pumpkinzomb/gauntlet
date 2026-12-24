@@ -9,7 +9,7 @@
 #
 # The image is built from Dockerfile.jepa as artex-jepa:local. To pull a
 # released one instead, set ARTEX_JEPA_IMAGE in .env to
-# ghcr.io/baarai/artex-jepa:<tag>, with the tag of the panel image, and start
+# ghcr.io/pumpkinzomb/gauntlet-jepa:<tag>, with the tag of the panel image, and start
 # without --build (with it, Compose builds Dockerfile.jepa under that name):
 #   docker compose -f docker-compose.ghcr.yml -f docker-compose.jepa.yml up -d
 #

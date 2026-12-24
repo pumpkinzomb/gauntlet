@@ -78,8 +78,7 @@ docker compose logs artex | grep "Setup token"
 > [Docker Desktop di Windows dan macOS](#docker-desktop-di-windows-dan-macos).
 
 > Image rilis multi-arch (`linux/amd64`, `linux/arm64`) dipublikasikan ke GitHub Container
-> Registry di `ghcr.io/baarai/artex`; itu image upstream, dan `0.7.1` dan setelahnya bisa di-pull tanpa autentikasi. Fork ini belum
-> menerbitkan image. Untuk menarik
+> Registry di `ghcr.io/pumpkinzomb/gauntlet` dan bisa di-pull tanpa autentikasi. Untuk menarik
 > image siap pakai dan semua jalur instalasi lainnya (skrip, binary, sumber, arsip rilis),
 > lihat [Instalasi](#instalasi).
 
@@ -436,7 +435,7 @@ get.docker.com menyertakannya; paket distro dan docker CLI Homebrew (Colima) mun
 
 Workflow rilis memublikasikan image multi-arch (`linux/amd64`, `linux/arm64`) ke GitHub
 Container Registry pada setiap tag `v*`, dengan tag `:latest`, `:v<version>`, dan `:<version>`.
-`0.7.1` sudah terbit dan `docker pull` di bawah berfungsi tanpa kredensial GHCR; workflow rilis
+`docker pull` di bawah berfungsi tanpa kredensial GHCR; workflow rilis
 memverifikasi bahwa setiap image yang diterbitkan bisa di-pull secara anonim dan menggagalkan job
 jika tidak.
 
@@ -447,7 +446,7 @@ Docker Desktop untuk menjangkau PostgreSQL di host. Pada Docker Engine Linux nat
 hostname database server yang dapat dijangkau.
 
 ```bash
-docker pull ghcr.io/baarai/artex:latest
+docker pull ghcr.io/pumpkinzomb/gauntlet:latest
 
 mkdir -p data keys
 docker run -d --name artex \
@@ -463,7 +462,7 @@ docker run -d --name artex \
   -e ARTEX_JWT_KEY_DIR=/app/keys \
   -v "$PWD/data:/app/data" \
   -v "$PWD/keys:/app/keys" \
-  ghcr.io/baarai/artex:latest
+  ghcr.io/pumpkinzomb/gauntlet:latest
 # → http://localhost:8787  (docker logs artex | grep "Setup token")
 ```
 
@@ -484,7 +483,7 @@ bawaan image yang digunakan.
 #### Stack Compose dari image siap pakai
 
 `docker-compose.ghcr.yml` menjalankan stack GAUNTLET + PostgreSQL yang sama dari image rilis, tanpa
-build dari checkout. Ia mem-pin `0.7.1` kecuali ditimpa `ARTEX_IMAGE_TAG`. Unduh file dan
+build dari checkout. Ia mem-pin `0.7.2-gauntlet.1` kecuali ditimpa `ARTEX_IMAGE_TAG`. Unduh file dan
 `.env.example` untuk instalasi awal:
 
 ```bash
@@ -513,8 +512,8 @@ docker compose -f docker-compose.ghcr.yml --profile build-only pull
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-`ARTEX_IMAGE_TAG` default-nya `0.7.1` di `docker-compose.ghcr.yml`; set ke tag yang lebih baru
-(misalnya `ARTEX_IMAGE_TAG=v0.7.2`) untuk pin eksplisit, atau `latest` untuk mengikuti yang terbaru.
+`ARTEX_IMAGE_TAG` default-nya `0.7.2-gauntlet.1` di `docker-compose.ghcr.yml`; set ke
+[tag rilis](https://github.com/pumpkinzomb/gauntlet/releases) yang lebih baru untuk pin eksplisit, atau `latest` untuk mengikuti yang terbaru.
 Untuk skill kustom, salin ke direktori host dan tambahkan `- ./skills:/app/skills` ke volume
 `artex`, yang menimpa `/app/skills` bawaan.
 
@@ -601,7 +600,7 @@ trust boundary, daftar tool, penggunaan resource dan troubleshooting.
 
 ### Opsi 3: binary siap pakai (Releases)
 
-Fork ini belum menerbitkan release; sampai ada, build dari source (opsi 4). Setelah ada, unduh zip untuk platformmu dari [Releases](https://github.com/pumpkinzomb/gauntlet/releases). Isinya
+Unduh zip untuk platformmu dari [Releases](https://github.com/pumpkinzomb/gauntlet/releases). Isinya
 `artex`, `start.sh` (`start.bat` di Windows), `skills/` dan `config.example.json`:
 
 ```bash
@@ -896,7 +895,7 @@ Untuk menjalankan GAUNTLET terhadap server PostgreSQL eksternal dengan Docker Co
 ```yaml
 services:
   artex:
-    image: ghcr.io/baarai/artex:latest
+    image: ghcr.io/pumpkinzomb/gauntlet:latest
     security_opt:
       - "no-new-privileges:true"
     environment:
@@ -1147,8 +1146,8 @@ Build `--profile build-only` menjaga image sandbox per tugas tetap sesuai dengan
 sama seperti yang dilakukan `./update.sh`; tanpanya, pull yang mengubah `Dockerfile.worker` atau
 `Dockerfile.egress-proxy` akan meninggalkan stack yang berjalan pada image lama (#900).
 
-Jika menjalankan container `ghcr.io/baarai/artex` siap pakai secara langsung, tarik tag baru (`docker pull
-ghcr.io/baarai/artex:latest` atau `:v<version>` yang dipin) dan buat ulang container dengan mount
+Jika menjalankan container `ghcr.io/pumpkinzomb/gauntlet` siap pakai secara langsung, tarik tag baru (`docker pull
+ghcr.io/pumpkinzomb/gauntlet:latest` atau `:v<version>` yang dipin) dan buat ulang container dengan mount
 `/app/data` dan `/app/keys` yang sama. Jika memakai stack Compose siap pakai, update-nya:
 
 ```bash
@@ -1286,7 +1285,7 @@ Properti keamanan operasional:
 
 ## Tentang proyek ini
 
-GAUNTLET adalah fork dari [ARTEX](https://github.com/BaaRai/ARTEX) dan mempertahankan lisensi serta kreditnya. Perintah, binary, nama service dan key volume Compose, tag image lokal, nama chart Helm beserta nama objek Kubernetes-nya, variabel environment, header HTTP, dan identifier API tetap memakai nama `artex` / `ARTEX_`. Begitu juga image siap pakai yang digunakan `docker-compose.ghcr.yml` dan perintah `docker pull` (`ghcr.io/baarai/artex*`): itu build upstream. Release workflow dan chart Helm fork ini menunjuk ke `ghcr.io/pumpkinzomb/gauntlet*`, yang belum diterbitkan.
+GAUNTLET adalah fork dari [ARTEX](https://github.com/BaaRai/ARTEX) dan mempertahankan lisensi serta kreditnya. Perintah, binary, nama service dan key volume Compose, tag image lokal, nama chart Helm beserta nama objek Kubernetes-nya, variabel environment, header HTTP, dan identifier API tetap memakai nama `artex` / `ARTEX_`. Image siap pakai adalah milik fork ini sendiri, `ghcr.io/pumpkinzomb/gauntlet*`.
 
 Repository upstream adalah kelanjutan komunitas ARTEX yang aktif dipelihara, awalnya oleh [Autumn-27](https://github.com/Autumn-27). Ia menyimpang dari yang asli dengan fitur dan perbaikannya sendiri, yang dilacak di [CHANGELOG.md](CHANGELOG.md), di bawah lisensi AGPL-3.0 yang sama. Repository aslinya tidak lagi publik, sehingga tautannya mengarah ke profil penulis.
 

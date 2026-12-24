@@ -135,13 +135,12 @@ not the console afterwards.
 
 - Prebuilt binaries and release archives: see [Installation](README.md#installation) options 3 and 5.
 - Build the binary from source: see option 4 in the same section.
-- Prebuilt GHCR images: `0.7.1` and later are published and pull anonymously; see
+- Prebuilt GHCR images: the images of this fork's releases pull anonymously; see
   [Compose stack from the prebuilt image](README.md#compose-stack-from-the-prebuilt-image).
 - Kubernetes: the Helm chart in [`deploy/helm/gauntlet`](deploy/helm/gauntlet/README.md) runs the panel,
   PostgreSQL and the sandbox runner with its Kubernetes backend: each task runs in its own pods, and
   no container runtime socket is mounted. It needs Kubernetes 1.31 or later, a CNI that enforces
-  NetworkPolicy and images with the Kubernetes backend. The chart's default images are not published
-  yet; see its README.
+  NetworkPolicy and images with the Kubernetes backend. See the README of the chart.
 
 ## Troubleshooting
 
@@ -266,9 +265,10 @@ does not reset an existing password.
 
 ### The GHCR image cannot be pulled
 
-`ghcr.io/baarai/artex:0.7.1` pulls without GHCR credentials. A `denied` error means the tag is
-misspelled or predates the first publish: set `ARTEX_IMAGE_TAG` to a published tag (`0.7.1` or
-`latest`), or use the checkout build in [Option 2](#option-2-docker-compose-manual).
+`ghcr.io/pumpkinzomb/gauntlet:latest` pulls without GHCR credentials. A `denied` error means the tag is
+misspelled or was never published by this fork (upstream tags such as `0.7.1` are not): set
+`ARTEX_IMAGE_TAG` to a [release tag](https://github.com/pumpkinzomb/gauntlet/releases) or `latest`, or
+use the checkout build in [Option 2](#option-2-docker-compose-manual).
 
 ## Update and back up
 
