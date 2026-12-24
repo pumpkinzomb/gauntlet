@@ -65,7 +65,7 @@ func TestChartNeverListMatchesTheProxy(t *testing.T) {
 // check one by one to a wider range that it does check. Without one, a scope
 // block could open the address.
 func TestChartSkipsOnlyCoveredRanges(t *testing.T) {
-	raw, err := os.ReadFile("../deploy/helm/artex/templates/admission.yaml")
+	raw, err := os.ReadFile("../deploy/helm/gauntlet/templates/admission.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
