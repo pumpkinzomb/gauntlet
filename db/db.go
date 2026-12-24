@@ -9,7 +9,8 @@
 //     each in schema_migrations with the SHA-256 of its file.
 //   - A published migration is never edited: Open refuses to start when an
 //     applied migration's checksum no longer matches its file. Fix forward
-//     with a new migration instead.
+//     with a new migration instead. A migration that a later one made
+//     inapplicable is listed in supersededMigrations so a replay skips it.
 package db
 
 import (

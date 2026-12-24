@@ -2478,15 +2478,12 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 		validate.CustomHeaders = p.CustomHeaders
 		if provider != nil {
 			validate.APIKey, validate.CustomHeaders = provider.APIKey, provider.CustomHeaders
-		} else if p.ID != 0 {
-			stored, _ := pg.ProfileByID(p.ID)
-			if stored != nil && sameLLMRoute(p.Format, p.BaseURL, p.Proxy, stored.Format, stored.BaseURL, stored.Proxy) {
-				if validate.APIKey == "" {
-					validate.APIKey = stored.APIKey
-				}
-				if validate.CustomHeaders == "" && !p.ClearCustomHeaders {
-					validate.CustomHeaders = stored.CustomHeaders
-				}
+		} else if stored != nil && sameLLMRoute(p.Format, p.BaseURL, p.Proxy, stored.Format, stored.BaseURL, stored.Proxy) {
+			if validate.APIKey == "" {
+				validate.APIKey = stored.APIKey
+			}
+			if validate.CustomHeaders == "" && !p.ClearCustomHeaders {
+				validate.CustomHeaders = stored.CustomHeaders
 			}
 		}
 		if _, err := validate.NewProvider(); err != nil {
@@ -2496,12 +2493,7 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := pg.SaveProfile(&p)
 	if err != nil {
-		switch {
-		case errors.Is(err, db.ErrLLMProviderNotFound), errors.Is(err, db.ErrLLMProviderRequired):
-			writeErr(w, 400, err.Error())
-		default:
-			writeErr(w, 500, err.Error())
-		}
+		writeErr(w, profileSaveStatus(err), err.Error())
 		return
 	}
 	// Even a standby edit can change the active failover chain.
@@ -2510,6 +2502,19 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 		"request_timeout_seconds": p.RequestTimeoutSeconds,
 		"active_profile_reload":   s.reapplyActiveProfile(),
 	})
+}
+
+func profileSaveStatus(err error) int {
+	switch {
+	case errors.Is(err, db.ErrLLMProviderChanged):
+		return 409
+	case errors.Is(err, db.ErrLLMProfileNotFound):
+		return 404
+	case errors.Is(err, db.ErrLLMProviderNotFound), errors.Is(err, db.ErrLLMProviderRequired):
+		return 400
+	default:
+		return 500
+	}
 }
 
 // A retry must not resubmit an old draft or change which profile is active.

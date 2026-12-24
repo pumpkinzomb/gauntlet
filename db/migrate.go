@@ -175,15 +175,34 @@ func applyMigrations(ctx context.Context, conn *sql.Conn, fsys fs.FS) error {
 	return nil
 }
 
+// supersededMigrations names published migrations that a later one made
+// inapplicable, each with a query that is true on a database already past that
+// later one. There the file is recorded without running, so a database whose
+// ledger was lost can replay. The files themselves cannot change: installed
+// databases hold their checksums.
+var supersededMigrations = map[string]string{
+	// 0050 moved the format column this one constrains to llm_providers.
+	"0014_bedrock_gateway_profiles.sql": `SELECT EXISTS(SELECT 1 FROM information_schema.columns
+		WHERE table_schema=current_schema() AND table_name='llm_profiles' AND column_name='provider_id')`,
+}
+
 func applyMigration(ctx context.Context, conn *sql.Conn, m migration) error {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-	// No args: pgx sends it over the simple protocol, which allows several statements.
-	if _, err := tx.ExecContext(ctx, m.sql); err != nil {
-		return err
+	superseded := false
+	if query, ok := supersededMigrations[m.name]; ok {
+		if err := tx.QueryRowContext(ctx, query).Scan(&superseded); err != nil {
+			return fmt.Errorf("check whether superseded: %w", err)
+		}
+	}
+	if !superseded {
+		// No args: pgx sends it over the simple protocol, which allows several statements.
+		if _, err := tx.ExecContext(ctx, m.sql); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version, name, checksum) VALUES ($1, $2, $3)`, m.version, m.name, m.checksum); err != nil {
 		return fmt.Errorf("record: %w", err)

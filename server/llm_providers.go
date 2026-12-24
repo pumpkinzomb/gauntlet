@@ -274,15 +274,22 @@ func (s *Server) connectionSource(stored *db.LLMProfile, providerID *int64) (*db
 // fills p's connection fields from it. It returns the provider when the profile
 // names one (provider_id, or a model-only update), and nil for the older inline
 // shape, which db.SaveProfile turns into a provider. status is 0 on success.
+//
+// Either way p.Expected records the connection the handler goes on to validate
+// against, so the save fails if it has changed by the time of the write.
 func linkProfileProvider(pg *db.DB, p *db.LLMProfile, stored *db.LLMProfile, inlineSecrets bool) (provider *db.LLMProvider, status int, err error) {
 	inline := inlineSecrets || p.Format != "" || p.BaseURL != "" || p.Proxy != "" || p.UserAgent != ""
 	id := p.ProviderID
 	if id == 0 && !inline && stored != nil {
 		id = stored.ProviderID
+		p.KeepProvider = true
 	}
 	if id == 0 {
 		if p.Format == "" {
 			return nil, 400, db.ErrLLMProviderRequired
+		}
+		if stored != nil {
+			p.Expected = stored.Connection()
 		}
 		return nil, 0, nil
 	}
@@ -300,7 +307,7 @@ func linkProfileProvider(pg *db.DB, p *db.LLMProfile, stored *db.LLMProfile, inl
 		differs(p.UserAgent, provider.UserAgent) || (!isMaskedSecret(p.Proxy) && differs(p.Proxy, provider.Proxy)) {
 		return nil, 400, errors.New("connection settings belong to the provider: edit the provider, or omit provider_id to choose one by inline settings")
 	}
-	p.ProviderID = provider.ID
+	p.ProviderID, p.Expected = provider.ID, provider
 	p.Format, p.BaseURL, p.Proxy, p.UserAgent = provider.Format, provider.BaseURL, provider.Proxy, provider.UserAgent
 	return provider, 0, nil
 }

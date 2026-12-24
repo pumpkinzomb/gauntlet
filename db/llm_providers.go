@@ -189,16 +189,45 @@ func findProvider(tx *sql.Tx, want *LLMProvider) (int64, error) {
 	return 0, rows.Err()
 }
 
+// checkExpectedProvider refuses a profile save whose connection changed after
+// the caller validated it (LLMProfile.Expected). The caller holds the provider
+// write lock.
+func checkExpectedProvider(tx *sql.Tx, p *LLMProfile) error {
+	want := p.Expected
+	if p.ID != 0 && (p.ProviderID == 0 || p.KeepProvider) {
+		var on int64
+		err := tx.QueryRow(`SELECT provider_id FROM llm_profiles WHERE id=$1 FOR NO KEY UPDATE`, p.ID).Scan(&on)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrLLMProfileNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if on != want.ID {
+			return ErrLLMProviderChanged
+		}
+	}
+	row, err := scanProviderRow(tx.QueryRow(`SELECT `+providerCols+` FROM llm_providers pr WHERE pr.id=$1`, want.ID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrLLMProviderNotFound
+	}
+	if err != nil {
+		return err
+	}
+	// The name does not affect what a profile runs with.
+	if !sameConnection(&row.LLMProvider, want) {
+		return ErrLLMProviderChanged
+	}
+	return nil
+}
+
 // providerForInline resolves the provider of a profile saved with inline
 // connection fields, the shape used before providers existed. A blank key or
 // header keeps the profile's current one only on the same route. The profile's
 // current provider is kept when nothing changed; otherwise an identical provider
 // is reused, the current one is edited when no other profile uses it, and a new
-// one is created when it is shared.
+// one is created when it is shared. The caller holds the provider write lock.
 func providerForInline(tx *sql.Tx, p *LLMProfile) (int64, error) {
-	if err := lockProviderWrites(tx); err != nil {
-		return 0, err
-	}
 	var current *providerRow
 	if p.ID != 0 {
 		// Two statements, for the reason given at lockedProfile.

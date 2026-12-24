@@ -190,6 +190,26 @@ test("a catalog pick never changes the format of a saved provider", () => {
   assert.equal(state.form.model, preset.id);
 });
 
+test("a refreshed provider list updates a form that still names the provider it was fetched for", () => {
+  const picked = reduce([{ type: "providerPicked", provider }]);
+  const refreshed = (providers, state = picked) =>
+    profileSheetReducer(state, { type: "providersRefreshed", providerId: "7", providers });
+  assert.equal(refreshed([provider]), picked);
+  const edited = refreshed([{ ...provider, format: "anthropic", base_url: "https://new.example/v1" }]);
+  assert.equal(edited.form.providerId, "7");
+  assert.equal(edited.form.format, "anthropic");
+  assert.equal(edited.form.baseUrl, "https://new.example/v1");
+  assert.equal(refreshed([]).form.providerId, "");
+  // A list fetched before the form moved on says nothing about the newer provider.
+  const moved = profileSheetReducer(picked, { type: "providerPicked", provider: { ...provider, id: "9" } });
+  assert.equal(refreshed([], moved), moved);
+});
+
+test("a provider stored by an earlier save never replaces the one the form names", () => {
+  const picked = reduce([{ type: "providerPicked", provider }]);
+  assert.equal(profileSheetReducer(picked, { type: "providerCreated", providerId: "9" }), picked);
+});
+
 test("a stored new provider is reused when the save is retried", () => {
   const typed = reduce([{ type: "formFieldChanged", patch: { apiKey: "typed" } }]);
   const state = reduce([{ type: "providerCreated", providerId: "9" }], typed);

@@ -172,8 +172,20 @@ AND column_name IN ('format','base_url','proxy','api_key','api_key_hint','custom
 	if err != nil {
 		t.Fatalf("replay: %v", err)
 	}
+	check(d)
+	// With the whole ledger lost, the migrations written for the old columns
+	// replay against a schema that no longer has them.
+	if _, err := d.Exec(`DROP TABLE schema_migrations`); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	d, err = Open(dsn)
+	if err != nil {
+		t.Fatalf("replay from scratch: %v", err)
+	}
 	defer d.Close()
 	check(d)
+	assertEmbeddedApplied(t, d)
 }
 
 func TestLLMProviderSharingAndInlineSaves(t *testing.T) {
@@ -463,5 +475,57 @@ func TestLLMProfileLocks(t *testing.T) {
 	}
 	if err := <-activated; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A save that validated against a provider must wait for an edit in flight and
+// then compare with what it committed, not with the row as it was before.
+func TestProfileSaveWaitsForProviderEdit(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		SkipPGUnavailable(t, err)
+	}
+	t.Cleanup(func() { d.Close() })
+	name := fmt.Sprintf("save-wait-%d", time.Now().UnixNano())
+	id, err := d.SaveProfile(&LLMProfile{Name: name, Format: "openai", BaseURL: "https://wait.example/v1", APIKey: "sk-wait", Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := d.ProfileByID(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, id)
+		d.Exec(`DELETE FROM llm_providers WHERE id=$1`, p.ProviderID)
+	})
+
+	edit, err := d.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer edit.Rollback() //nolint:errcheck
+	if err := lockProviderWrites(edit); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := edit.Exec(`UPDATE llm_providers SET user_agent='edited' WHERE id=$1`, p.ProviderID); err != nil {
+		t.Fatal(err)
+	}
+
+	saved := make(chan error, 1)
+	go func() {
+		_, err := d.SaveProfile(&LLMProfile{ID: id, Name: name, ProviderID: p.ProviderID, Model: "m2", Expected: p.Connection()})
+		saved <- err
+	}()
+	select {
+	case err := <-saved:
+		t.Fatalf("save did not wait for the provider edit: %v", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := edit.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-saved; !errors.Is(err, ErrLLMProviderChanged) {
+		t.Fatalf("want ErrLLMProviderChanged, got %v", err)
 	}
 }

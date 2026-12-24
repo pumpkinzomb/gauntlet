@@ -96,6 +96,20 @@ type LLMProfile struct {
 	RequestTimeoutSeconds int `json:"request_timeout_seconds"`
 	// KeepRequestTimeout preserves the current database value on partial updates.
 	KeepRequestTimeout bool `json:"-"`
+	// Expected is the connection the caller validated this save against: of the
+	// provider named by ProviderID, or with ProviderID zero of the one the
+	// profile was on. The save is refused with ErrLLMProviderChanged if that no
+	// longer holds when it writes.
+	Expected *LLMProvider `json:"-"`
+	// KeepProvider marks a ProviderID that was taken from the stored profile, not
+	// asked for: a profile moved to another provider since then stays there.
+	KeepProvider bool `json:"-"`
+}
+
+// Connection returns the connection fields read into p from its provider.
+func (p *LLMProfile) Connection() *LLMProvider {
+	return &LLMProvider{ID: p.ProviderID, Format: p.Format, BaseURL: p.BaseURL, Proxy: p.Proxy,
+		APIKey: p.APIKey, CustomHeaders: p.CustomHeaders, UserAgent: p.UserAgent}
 }
 
 // MaxLLMRequestTimeoutSeconds bounds the per-profile LLM HTTP request timeout
@@ -282,6 +296,16 @@ func (d *DB) SaveProfile(p *LLMProfile) (int64, error) {
 		return 0, err
 	}
 	defer tx.Rollback()
+	// Every provider edit holds this lock too, so what is checked here is what
+	// the profile is saved next to.
+	if err := lockProviderWrites(tx); err != nil {
+		return 0, err
+	}
+	if p.Expected != nil {
+		if err := checkExpectedProvider(tx, p); err != nil {
+			return 0, err
+		}
+	}
 	// p.ProviderID is left alone: like p.ID, the caller's struct keeps describing
 	// what it asked for.
 	providerID := p.ProviderID

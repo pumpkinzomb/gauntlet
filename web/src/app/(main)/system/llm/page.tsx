@@ -419,6 +419,9 @@ function warnProfileReload() {
   });
 }
 
+// The ProfileSheet form that is not a stored profile.
+const NEW_PROFILE = "";
+
 function ProfileSheet({
   profile,
   ready,
@@ -439,6 +442,14 @@ function ProfileSheet({
   const { form } = state;
   // Memory-only: credentials are never persisted to browser storage.
   const draft = React.useRef<ProfileForm | null>(null);
+  // Which form the sheet holds: a profile's id, or NEW_PROFILE. A save can outlive its form.
+  const target = profile?.id ?? NEW_PROFILE;
+  const shown = React.useRef(target);
+  // Which opening of the sheet this is. An unfinished new profile stays the same one when reopened.
+  const opening = React.useRef(Symbol());
+  const draftOpening = React.useRef<symbol | null>(null);
+  // Forms with a save in flight.
+  const [savingForms, setSavingForms] = React.useState<readonly string[]>([]);
   const {
     name,
     providerId,
@@ -499,22 +510,29 @@ function ProfileSheet({
   // Editing reloads the saved profile; creating resumes the unfinished draft.
   React.useEffect(() => {
     if (!open) return;
-    dispatch({
-      type: "opened",
-      form: profile ? profileFormOf(profile) : (draft.current ?? profileFormOf(null)),
-    });
-    // The provider a draft picked may have been edited or deleted since.
-    const saved = profile ? null : draft.current;
-    const list = queryClient.getQueryData<LLMProvider[]>(queryKeys.llmProviders());
-    if (!saved?.providerId || !list) return;
-    const current = list.find((p) => p.id === saved.providerId) ?? null;
-    if (
-      current?.format !== saved.format ||
-      current.base_url !== saved.baseUrl ||
-      current.proxy !== saved.proxy ||
-      current.user_agent !== saved.userAgent
-    )
-      dispatch({ type: "providerPicked", provider: current });
+    shown.current = profile?.id ?? NEW_PROFILE;
+    if (profile) opening.current = Symbol();
+    else {
+      draftOpening.current ??= Symbol();
+      opening.current = draftOpening.current;
+    }
+    const opened = profile ? profileFormOf(profile) : (draft.current ?? profileFormOf(null));
+    dispatch({ type: "opened", form: opened });
+    const { providerId } = opened;
+    if (!providerId) return;
+    // The provider may have been edited or deleted since the form was filled, and the cached list may not show it.
+    let superseded = false;
+    queryClient
+      .fetchQuery({ queryKey: queryKeys.llmProviders(), queryFn: api.llmProviders, staleTime: 0 })
+      .then((providers) => {
+        if (!superseded) dispatch({ type: "providersRefreshed", providerId, providers });
+      })
+      .catch(() => {
+        // The picker's own query reports a failed read.
+      });
+    return () => {
+      superseded = true;
+    };
   }, [open, profile, queryClient]);
 
   const profileId = profile ? Number(profile.id) : undefined;
@@ -675,25 +693,40 @@ function ProfileSheet({
     onError: (e) => toast.error(t("Test error: {error}", { error: e.message })),
   });
 
+  // A retry must reuse the provider just stored, both in the form the save came from and in the draft kept of it.
+  // Another profile's form, or a later opening of the same one, must not receive it.
+  function providerCreated(form: string, from: symbol, providerId: string) {
+    const action = { type: "providerCreated", providerId } as const;
+    if (opening.current === from) dispatch(action);
+    if (form === NEW_PROFILE && draftOpening.current === from && draft.current)
+      draft.current = profileSheetReducer(createProfileSheetState(draft.current), action).form;
+  }
+
   const saveRequest = useMutation({
     mutationFn: async ({
       draftTimeout: _,
+      form: from,
+      opening: fromOpening,
       newConnection,
       ...body
     }: Parameters<typeof api.saveLLMProfile>[0] & {
       draftTimeout: number;
+      form: string;
+      opening: symbol;
       newConnection?: Parameters<typeof api.saveLLMProvider>[1];
     }) => {
       if (newConnection) {
         const created = await api.saveLLMProvider(undefined, newConnection);
         body.provider_id = created.id;
-        dispatch({ type: "providerCreated", providerId: String(created.id) });
+        providerCreated(from, fromOpening, String(created.id));
         void refreshQueries(queryClient, { queryKey: queryKeys.llmProviders() });
       }
       return api.saveLLMProfile(body);
     },
     gcTime: 0,
-    onSettled: () => {
+    onMutate: ({ form: from }) => setSavingForms((forms) => [...forms, from]),
+    onSettled: (_data, _error, { form: from }) => {
+      setSavingForms((forms) => forms.filter((f) => f !== from));
       saveRequest.reset();
     },
     onSuccess: ({ id, request_timeout_seconds: confirmedTimeout, active_profile_reload: reload }, saved) => {
@@ -717,13 +750,18 @@ function ProfileSheet({
             : t("Saved"),
         );
       }
-      if (saved.id === undefined) draft.current = null;
+      if (saved.id === undefined) {
+        draft.current = null;
+        draftOpening.current = null;
+      }
       onSaved(String(id));
-      onOpenChange(false);
+      // The sheet may have moved on to another profile. Reopened on this one it shows what was there before the save,
+      // which saving again would write back, so it closes too.
+      if (shown.current === saved.form) onOpenChange(false);
     },
     onError: (e) => toast.error(t("Save failed: {error}", { error: e.message })),
   });
-  const saving = saveRequest.isPending;
+  const saving = savingForms.includes(target);
   const resolvingWindow = form.contextMode !== "manual" && (testing || loadingModels);
   const saveDisabled = saving || resolvingWindow || (!!profile && !ready);
 
@@ -741,6 +779,8 @@ function ProfileSheet({
     if (requestExtraBody === null) return;
     saveRequest.mutate({
       draftTimeout: timeoutSeconds,
+      form: target,
+      opening: opening.current,
       ...(profile ? { id: Number(profile.id) } : {}),
       name: name.trim(),
       ...(newProvider

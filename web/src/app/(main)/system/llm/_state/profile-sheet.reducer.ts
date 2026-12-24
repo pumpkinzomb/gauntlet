@@ -104,6 +104,8 @@ export type ProfileSheetAction =
   | { type: "providerPicked"; provider: LLMProvider | null }
   /** The new provider was stored, so a retried save must reuse it. */
   | { type: "providerCreated"; providerId: string }
+  /** A list fetched after the form was filled; providerId is the one the form had when the fetch started. */
+  | { type: "providersRefreshed"; providerId: string; providers: LLMProvider[] }
   | { type: "formFieldChanged"; patch: Partial<ProfileForm> }
   | { type: "modelsLoadStarted" }
   | { type: "modelsLoaded"; models: string[]; limits?: Record<string, LLMModelLimits>; silent?: boolean }
@@ -140,7 +142,21 @@ export function profileSheetReducer(state: ProfileSheetState, action: ProfileShe
       if (form.contextMode === "catalog" && form.format !== state.form.format) form.contextMode = "detect";
       return { ...state, form, models: CLOSED_PICKER };
     }
+    case "providersRefreshed": {
+      const { form } = state;
+      // A provider picked or created since the fetch started is newer than the list.
+      if (form.providerId !== action.providerId) return state;
+      const provider = action.providers.find((p) => p.id === action.providerId) ?? null;
+      const unchanged =
+        provider?.format === form.format &&
+        provider.base_url === form.baseUrl &&
+        provider.proxy === form.proxy &&
+        provider.user_agent === form.userAgent;
+      return unchanged ? state : profileSheetReducer(state, { type: "providerPicked", provider });
+    }
     case "providerCreated":
+      // A provider picked while the save was in flight stands.
+      if (state.form.providerId) return state;
       return {
         ...state,
         form: { ...state.form, providerId: action.providerId, apiKey: "", customHeaders: "" },
