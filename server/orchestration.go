@@ -565,15 +565,22 @@ func (s *Server) toolUpdateFindingReport() actool.CoreTool {
 			}
 			// The report is saved above; verification only decides the status. A
 			// downgrade is recorded and reported, never used to drop the report.
-			status, note := s.assessFindingVerification(ctx, findingID, poe, a.EvidenceQuotes)
-			if err := s.m.pg.SetFindingVerification(findingID, status, poe, note); err != nil {
+			status, note, method := s.assessFindingVerification(ctx, findingID, poe, a.EvidenceQuotes)
+			if err := s.m.pg.SetFindingVerification(findingID, status, poe, note, method); err != nil {
 				return actool.Errorf("report saved, but verification not recorded: " + err.Error()), nil
 			}
 			msg := fmt.Sprintf("finding %d report updated (%d chars)\nverification: %s", nodeID, len(a.Report), status)
 			if status == db.VerificationVerified {
-				msg += fmt.Sprintf(" (POE L%d)", poe)
+				msg += fmt.Sprintf(" (POE L%d), confirmation: %s", poe, method)
+				if note != "" {
+					msg += " - " + note
+				}
 			} else {
-				msg += " - " + note + "\nwarning: the report is saved but the finding is not verified. To reach verified, declare poe_level 3 or 4 and pass exact quotes copied from a bound proof/verification response body."
+				advice := "To reach verified, declare poe_level 3 or 4 and pass exact quotes copied from a bound proof/verification response body."
+				if strings.HasPrefix(note, replayRefutedPrefix) {
+					advice = "The server replayed the captured request with its own probes and the effect did not reproduce; better quotes will not change that. Re-check the claim."
+				}
+				msg += " - " + note + "\nwarning: the report is saved but the finding is not verified. " + advice
 			}
 			return actool.Text(msg), nil
 		})

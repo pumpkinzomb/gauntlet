@@ -164,7 +164,8 @@ AND column_name IN ('format','base_url','proxy','api_key','api_key_hint','custom
 	}
 	defer d.Close()
 	check(d)
-	if _, err := d.Exec(`DELETE FROM schema_migrations WHERE version=50`); err != nil {
+	// The ledger is append-only, so later rows go with it.
+	if _, err := d.Exec(`DELETE FROM schema_migrations WHERE version>=50`); err != nil {
 		t.Fatal(err)
 	}
 	d.Close()

@@ -800,6 +800,15 @@ agent utama dan agent chat menerima blok prompt milik kode berisi batas per host
 flag rate/delay persis untuk scanner yang terpasang. Ia meminta mereka menguji satu host pada satu waktu, back
 off pada 429/503 dan tidak pernah menaikkan rate demi mengejar deadline.
 
+**Konfirmasi replay (SSTI)**: temuan server-side template injection yang lolos pemeriksaan kutipan
+diulang oleh server sebelum ditandai verified. Ekspresi template di request yang tertangkap diganti
+dengan perkalian acak, dan perkalian yang sama tanpa delimiter harus kembali apa adanya. Replay hanya
+berjalan ke host dalam scope tugas yang disetujui operator, melewati target gate dan kebijakan egress
+tugas, dan tidak mengikuti redirect. Paling banyak 32 request per laporan, dengan method yang sama
+(GET atau POST), sehingga endpoint POST dijalankan lagi. Temuan yang semua probe-nya kembali tanpa
+dievaluasi tetap unverified; jika replay tidak bisa memutuskan, hasil pemeriksaan kutipan berlaku.
+`findings.confirmation_method` mencatat caranya (`quote`, `replay`, `cors-header`).
+
 **Anggaran run (aktif secara default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` membatasi
 total belanja satu tugas (putaran planner dan worker); `ARTEX_INTENT_BUDGET_TOKENS` /
 `ARTEX_INTENT_BUDGET_TURNS` membatasi satu run worker; varian `_COST` membatasi biaya. Variabel yang tidak

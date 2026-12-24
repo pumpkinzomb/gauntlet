@@ -24,6 +24,7 @@ import (
 // traffic body is bound, the agent declared POE L3 or higher, and every quote
 // appears verbatim (after whitespace normalization) in one of those response
 // bodies. Anything else is unverified, blocked or not_assessed, with a note.
+// A class with a replay oracle then goes through stage 2 (finding_replay.go).
 
 const (
 	verificationMinPOE        = 3
@@ -147,17 +148,19 @@ func readBoundResponse(store *evidence.Store, snap db.TrafficEvidenceSnapshot) (
 // assessFindingVerification computes the verification state of a finding from
 // its bound traffic and the quotes the agent supplied. poe is the declared POE
 // level (0 when absent). It never returns "verified" unless every rule passes.
-func (s *Server) assessFindingVerification(ctx context.Context, findingID int64, poe int, quotes []string) (status, note string) {
+// method is how that state was reached (db.Confirmation*).
+func (s *Server) assessFindingVerification(ctx context.Context, findingID int64, poe int, quotes []string) (status, note, method string) {
+	method = db.ConfirmationQuote
 	finding, err := s.m.pg.GetFinding(findingID)
 	if err != nil {
-		return db.VerificationNotAssessed, "finding read error: " + err.Error()
+		return db.VerificationNotAssessed, "finding read error: " + err.Error(), method
 	}
 	if finding == nil {
-		return db.VerificationNotAssessed, "finding not found"
+		return db.VerificationNotAssessed, "finding not found", method
 	}
 	tr, err := s.m.pg.GetFindingTraffic(ctx, findingID)
 	if err != nil {
-		return db.VerificationNotAssessed, "binding read error: " + err.Error()
+		return db.VerificationNotAssessed, "binding read error: " + err.Error(), method
 	}
 	var proofs []db.FindingTrafficBinding
 	for _, b := range tr.Bindings {
@@ -166,20 +169,20 @@ func (s *Server) assessFindingVerification(ctx context.Context, findingID int64,
 		}
 	}
 	if len(proofs) == 0 {
-		return db.VerificationUnverified, "no proof traffic bound"
+		return db.VerificationUnverified, "no proof traffic bound", method
 	}
 	if db.IsCORSFinding(finding.VulnClass) {
 		for _, proof := range proofs {
 			if err := db.ValidateCORSProofHeads(proof.Snapshot.ReqHead, proof.Snapshot.RespHead); err != nil {
-				return db.VerificationUnverified, "CORS proof validation failed: " + err.Error()
+				return db.VerificationUnverified, "CORS proof validation failed: " + err.Error(), method
 			}
 		}
 	}
 	if poe < verificationMinPOE {
-		return db.VerificationUnverified, fmt.Sprintf("POE L%d below L3", poe)
+		return db.VerificationUnverified, fmt.Sprintf("POE L%d below L3", poe), method
 	}
 	if len(quotes) == 0 {
-		return db.VerificationUnverified, "no evidence quotes provided"
+		return db.VerificationUnverified, "no evidence quotes provided", method
 	}
 	var checked []string
 	for _, q := range quotes {
@@ -188,24 +191,52 @@ func (s *Server) assessFindingVerification(ctx context.Context, findingID int64,
 		}
 	}
 	if len(checked) == 0 {
-		return db.VerificationUnverified, "evidence quote too short"
+		return db.VerificationUnverified, "evidence quote too short", method
 	}
 	store := s.evidenceStore()
 	bodies := make([]boundBody, 0, len(proofs))
 	for _, b := range proofs {
 		if err := validateVerificationBinding(b); err != nil {
-			return db.VerificationNotAssessed, "evidence provenance invalid: " + err.Error()
+			return db.VerificationNotAssessed, "evidence provenance invalid: " + err.Error(), method
 		}
 		bb, err := readBoundResponse(store, b.Snapshot)
 		if err != nil {
 			// Fail closed: an unreadable body is never an "unverified" verdict.
-			return db.VerificationNotAssessed, "evidence body unreadable: " + err.Error()
+			return db.VerificationNotAssessed, "evidence body unreadable: " + err.Error(), method
 		}
 		cl := classifyBoundBody(b.Snapshot, bb)
 		bb.claimOnly, bb.outputs, bb.restrictOutput = cl.note, cl.outputs, cl.restrictOutput
 		bodies = append(bodies, bb)
 	}
-	return assessBoundQuotes(checked, bodies)
+	status, note = assessBoundQuotes(checked, bodies)
+	if status != db.VerificationVerified {
+		return status, note, method
+	}
+	if db.IsCORSFinding(finding.VulnClass) {
+		method = db.ConfirmationCORSHeader
+	}
+	// Stage 2 only ever sees a finding stage 1 verified, and only its proofs
+	// whose own response holds a quote.
+	var quoted []db.FindingTrafficBinding
+	for i, b := range proofs {
+		for _, q := range checked {
+			if quoteInBodies(normalizeEvidenceText(q), bodies[i:i+1]) {
+				quoted = append(quoted, b)
+				break
+			}
+		}
+	}
+	verdict := s.replayConfirmation(ctx, finding, store, quoted)
+	switch {
+	case verdict == nil: // no oracle for this class
+		return status, note, method
+	case verdict.Confirmed:
+		return status, note, db.ConfirmationReplay
+	case verdict.Inconclusive:
+		return status, "replay confirmation not run: " + verdict.Rationale, method
+	default:
+		return db.VerificationUnverified, replayRefutedPrefix + verdict.Rationale, method
+	}
 }
 
 // validateVerificationBinding accepts only an immutable traffic snapshot whose

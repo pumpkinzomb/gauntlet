@@ -233,7 +233,7 @@ func TestUpdateFindingReportScopedToOwningTask(t *testing.T) {
 		t.Fatalf("owner report not stored: %q", report)
 	}
 	// Seed a distinctive verification state; no foreign write may disturb it.
-	if err := pg.SetFindingVerification(f.FindingID, db.VerificationVerified, 3, "existing proof"); err != nil {
+	if err := pg.SetFindingVerification(f.FindingID, db.VerificationVerified, 3, "existing proof", db.ConfirmationQuote); err != nil {
 		t.Fatal(err)
 	}
 	assertUntouched := func(when string) {

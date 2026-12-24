@@ -299,3 +299,7 @@ func parseStoredHeaders(raw string) (http.Header, error) {
 	}
 	return http.Header(mime), nil
 }
+
+// ParseStoredHeaders reads the headers of a captured request or response head
+// block, start line included.
+func ParseStoredHeaders(head string) (http.Header, error) { return parseStoredHeaders(head) }

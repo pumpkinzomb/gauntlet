@@ -824,6 +824,16 @@ main agent and chat agents receive a code-owned prompt block with the profile's 
 exact rate/delay flags for the installed scanners. It tells them to test one host at a time, back
 off on 429/503 and never raise the rate to meet a deadline.
 
+**Replay confirmation (SSTI)**: a server-side template injection finding that passes the quote
+check is replayed by the server before it is marked verified. The template expression in the
+captured request is replaced with a random multiplication, and the same multiplication without
+delimiters must come back as written. The replay runs only against a host in the task's
+operator-approved scope, through the target gate and the task's egress policy, and follows no
+redirect. It sends at most 32 requests per report, repeating the captured method (GET or POST), so
+a POST endpoint runs again. A finding whose probes all come back unevaluated stays unverified;
+when the replay cannot decide, the quote check's result stands. `findings.confirmation_method`
+records which one it was (`quote`, `replay`, `cors-header`).
+
 **Run budgets (on by default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` cap a
 task's total spend (planner rounds and workers); `ARTEX_INTENT_BUDGET_TOKENS` /
 `ARTEX_INTENT_BUDGET_TURNS` cap one worker run; the `_COST` variants cap cost. Each unset variable

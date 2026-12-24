@@ -8,6 +8,10 @@ All notable changes to this project are documented in this file. The format is b
 
 - **Run budgets are on by default.** A task is capped at 5,000,000 tokens, 300 turns and a cost of 50.00, one worker run at 1,500,000 tokens, 60 turns and 15.00. The `ARTEX_{TASK,INTENT}_BUDGET_{TOKENS,TURNS,COST}` variables override each cap and `0` lifts it. Spend is counted over a task's whole life, so a task that already used more than the default cannot be resumed until the cap is raised. The planner and workers see the remaining budget in their context.
 
+### Added
+
+- **SSTI findings are confirmed by replay.** A server-side template injection finding that passes the quote check is replayed with a random multiplication and a negative control, inside the task's approved scope. Probes that all come back unevaluated leave the finding unverified; a replay that cannot decide keeps the quote check's result. Migration 0051 adds `findings.confirmation_method` (`quote`, `replay`, `cors-header`).
+
 ## [0.8.0] - 2026-12-24
 
 ### Changed

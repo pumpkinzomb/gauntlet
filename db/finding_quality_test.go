@@ -29,7 +29,7 @@ func TestFindingQualityByNodeID(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.DeleteFinding(rec.FindingID)
-	if err := d.SetFindingVerification(rec.FindingID, VerificationVerified, 3, "reproduced twice on staging"); err != nil {
+	if err := d.SetFindingVerification(rec.FindingID, VerificationVerified, 3, "reproduced twice on staging", ConfirmationQuote); err != nil {
 		t.Fatal(err)
 	}
 	const body = "## Overview\n\nThe 200 carries the victim's order body.\n\n## Fix\n\nbind the owner server-side."
