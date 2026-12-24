@@ -550,6 +550,13 @@ func (s *Server) FingerprintTarget(ctx context.Context, t *Task, goalURL string)
 // global proxy, so the external proxy never resolves the target name. Without
 // either proxy, the same pinned direct transport is retained.
 func (s *Server) fingerprintTransport(taskID string, policy *sandbox.EgressPolicy) *fingerprintProxyTransport {
+	return s.targetTransport("target_fingerprint", taskID, policy, true)
+}
+
+// targetTransport is fingerprintTransport for any server-owned target request:
+// toolName names the caller to the target gate, and fingerprintRoute selects the
+// recorder's fingerprint-only upstream handling.
+func (s *Server) targetTransport(toolName, taskID string, policy *sandbox.EgressPolicy, fingerprintRoute bool) *fingerprintProxyTransport {
 	if s != nil && s.m != nil {
 		configuredProxy := strings.TrimSpace(s.m.GlobalProxy())
 		if recorder := s.m.Traffic(); recorder != nil && s.m.TrafficEnabled() && recorder.UsesUpstreamProxy(configuredProxy) {
@@ -568,23 +575,26 @@ func (s *Server) fingerprintTransport(taskID string, policy *sandbox.EgressPolic
 					}
 					errorState, _ := dialCtx.Value(fingerprintUpstreamErrorKey{}).(*fingerprintUpstreamError)
 					values := context.WithoutCancel(dialCtx)
-					pinCtx := traffic.WithFingerprintPin(dialCtx, func(err error) {
-						if errorState != nil {
-							errorState.recordTLSVerification(err)
-						}
-					}, func(err error) {
-						if errorState != nil {
-							errorState.record(err)
-						}
-					})
+					pinCtx := dialCtx
+					if fingerprintRoute {
+						pinCtx = traffic.WithFingerprintPin(dialCtx, func(err error) {
+							if errorState != nil {
+								errorState.recordTLSVerification(err)
+							}
+						}, func(err error) {
+							if errorState != nil {
+								errorState.record(err)
+							}
+						})
+					}
 					release, err := recorder.PinUpstream(pinCtx, conn.LocalAddr(), captureTaskID,
 						func(legCtx context.Context, network, target string, open func(context.Context, string, string) (net.Conn, error)) (net.Conn, error) {
 							pinCtx, cancel := context.WithCancel(values)
 							defer cancel()
 							defer context.AfterFunc(legCtx, cancel)()
-							dial := intercept.PinnedDialerVia("target_fingerprint", true, open)
+							dial := intercept.PinnedDialerVia(toolName, true, open)
 							if policy != nil {
-								dial = agent.SandboxScopeDialContext("target_fingerprint", policy, dial)
+								dial = agent.SandboxScopeDialContext(toolName, policy, dial)
 							}
 							conn, err := dial(pinCtx, network, target)
 							if errorState != nil {
@@ -609,10 +619,10 @@ func (s *Server) fingerprintTransport(taskID string, policy *sandbox.EgressPolic
 					return nil, errors.New("target fingerprint: configured global proxy is invalid")
 				}
 			}
-			return &fingerprintProxyTransport{Transport: fingerprintTransportVia(policy, open)}
+			return &fingerprintProxyTransport{Transport: targetTransportVia(toolName, policy, open)}
 		}
 	}
-	return &fingerprintProxyTransport{Transport: directFingerprintTransport(policy)}
+	return &fingerprintProxyTransport{Transport: targetTransportVia(toolName, policy, nil)}
 }
 
 // fingerprintProxyTransport restores an error that the recording proxy had to
@@ -693,15 +703,15 @@ func (c *fingerprintPinnedConn) Close() error {
 	return c.Conn.Close()
 }
 
-func directFingerprintTransport(policy *sandbox.EgressPolicy) *http.Transport {
-	return fingerprintTransportVia(policy, nil)
+func fingerprintTransportVia(policy *sandbox.EgressPolicy, open func(context.Context, string, string) (net.Conn, error)) *http.Transport {
+	return targetTransportVia("target_fingerprint", policy, open)
 }
 
-// fingerprintTransportVia leaves HTTP proxying disabled deliberately: net/http
+// targetTransportVia leaves HTTP proxying disabled deliberately: net/http
 // dials the target, the sandbox and gate replace its name with an approved IP,
 // and open then tunnels that IP through global_proxy. The request still keeps
 // the original URL host for the HTTP Host header and TLS ServerName.
-func fingerprintTransportVia(policy *sandbox.EgressPolicy, open func(context.Context, string, string) (net.Conn, error)) *http.Transport {
+func targetTransportVia(toolName string, policy *sandbox.EgressPolicy, open func(context.Context, string, string) (net.Conn, error)) *http.Transport {
 	base, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		base = &http.Transport{}
@@ -710,12 +720,12 @@ func fingerprintTransportVia(policy *sandbox.EgressPolicy, open func(context.Con
 	tr.Proxy = nil
 	var dial func(context.Context, string, string) (net.Conn, error)
 	if open == nil {
-		dial = intercept.PinnedDialer("target_fingerprint", true)
+		dial = intercept.PinnedDialer(toolName, true)
 	} else {
-		dial = intercept.PinnedDialerVia("target_fingerprint", true, open)
+		dial = intercept.PinnedDialerVia(toolName, true, open)
 	}
 	if policy != nil {
-		dial = agent.SandboxScopeDialContext("target_fingerprint", policy, dial)
+		dial = agent.SandboxScopeDialContext(toolName, policy, dial)
 	}
 	tr.DialContext = dial
 	return tr

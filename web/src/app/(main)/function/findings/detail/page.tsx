@@ -320,7 +320,14 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
               <dt className="text-muted-foreground text-xs">{t("Automated verification")}</dt>
               <dd className="flex items-center py-1 text-sm [&>span]:whitespace-normal">
                 {finding.verification_status ? (
-                  <VerificationBadge finding={finding} />
+                  <>
+                    <VerificationBadge finding={finding} />
+                    {finding.verification_status === "verified" && (
+                      <span className="ml-1.5 font-mono text-muted-foreground text-xs">
+                        {finding.confirmation_method}
+                      </span>
+                    )}
+                  </>
                 ) : (
                   <span className="text-muted-foreground">{t("Not recorded")}</span>
                 )}

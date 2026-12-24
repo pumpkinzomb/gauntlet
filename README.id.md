@@ -800,9 +800,41 @@ agent utama dan agent chat menerima blok prompt milik kode berisi batas per host
 flag rate/delay persis untuk scanner yang terpasang. Ia meminta mereka menguji satu host pada satu waktu, back
 off pada 429/503 dan tidak pernah menaikkan rate demi mengejar deadline.
 
-**Anggaran run (nonaktif secara default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` membatasi
+**Konfirmasi replay (SSTI)**: temuan server-side template injection yang lolos pemeriksaan kutipan
+baru verified jika replay oleh server sendiri mengonfirmasinya. Ekspresi template di request yang
+tertangkap diganti dengan perkalian acak, dan perkalian yang sama tanpa delimiter harus kembali apa
+adanya. Satu probe yang dievaluasi sudah mengonfirmasi. Temuan dibantah dan tetap `unverified` hanya
+jika setiap exchange yang dikutip dan setiap ekspresi template di dalamnya sudah diuji dan tidak ada
+yang dievaluasi; jika ada yang belum diuji atau tidak bisa diputuskan, temuan menjadi `not_assessed`.
+Kelas kerentanan lain tetap hanya memakai pemeriksaan kutipan. `confirmation_method` (`quote`, `replay`, `cors-header`) mencatat
+dasar verifikasinya.
+
+Replay hanya berjalan ke host dalam scope tugas yang disetujui operator, melewati aturan intercept,
+target gate, kebijakan egress tugas dan profil noise, dan tidak mengikuti redirect. Hanya request GET
+yang dikirim. `ARTEX_VERIFY_REPLAY_POST=1` juga mengizinkan replay POST, yang menjalankan endpoint
+itu lagi. Siapa yang bisa memicunya bergantung pada stateful target guard. Jika guard aktif (default),
+hanya laporan dari intent worker milik tugas itu yang lolos guard (baseline dan mutation lease) yang
+me-replay POST; agen reporter tidak punya intent, jadi laporannya tidak pernah. Dengan
+`ARTEX_STATEFUL_GUARD=off`, laporan apa pun me-replay POST, termasuk dari agen reporter. Request yang
+membawa method override (`X-HTTP-Method-Override`, `_method`) atau body terkompresi tidak pernah
+di-replay. Pause menghentikan replay sebelum request berikutnya. Verdict confirmed atau refuted
+dipakai ulang untuk evidence dan exchange kutipan yang sama, replay yang tidak bisa memutuskan dicoba
+lagi pada laporan berikutnya, dan satu temuan mendapat paling banyak 32 request replay, termasuk
+retry, sampai server di-restart.
+
+**Anggaran run (aktif secara default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` membatasi
 total belanja satu tugas (putaran planner dan worker); `ARTEX_INTENT_BUDGET_TOKENS` /
-`ARTEX_INTENT_BUDGET_TURNS` membatasi satu run worker. Tidak diset atau `0` berarti tanpa batas. Worker tidak
+`ARTEX_INTENT_BUDGET_TURNS` membatasi satu run worker; varian `_COST` membatasi biaya. Variabel yang tidak
+diset (atau tidak valid) memakai default bawaan, dan `0` menghapus batas itu:
+
+| Batas | Token | Turn | Biaya |
+| --- | --- | --- | --- |
+| Tugas | 5.000.000 | 300 | 50,00 |
+| Intent | 1.500.000 | 60 | 15,00 |
+
+Biaya memakai satuan harga profil LLM dan tidak menghitung apa pun untuk profil tanpa harga. Belanja
+tugas dihitung sepanjang umurnya, jadi melanjutkan tugas yang sudah menghabiskan anggarannya perlu
+nilai yang lebih besar. Planner dan worker melihat sisa anggaran di konteksnya. Worker tidak
 dimulai ketika sisa anggaran tugas tidak menutup estimasi biayanya (rata-rata worker yang selesai, jika tidak
 50.000 token dan 10 turn). Mendekati reserve wrap-up (yang lebih besar dari 5% dan 20.000
 token, dan 2 turn) tugas masuk wrap-up paksa: planner menulis ringkasan dan penilaian tujuan

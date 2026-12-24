@@ -1331,6 +1331,9 @@ ALTER TABLE findings ADD COLUMN IF NOT EXISTS report_evidence_version BIGINT NOT
 ALTER TABLE findings ADD COLUMN IF NOT EXISTS poe_level SMALLINT NOT NULL DEFAULT 0;
 ALTER TABLE findings ADD COLUMN IF NOT EXISTS verification_status TEXT NOT NULL DEFAULT 'unverified';
 ALTER TABLE findings ADD COLUMN IF NOT EXISTS verification_note TEXT NOT NULL DEFAULT '';
+-- How verification_status was reached: quote / replay / cors-header. Only replay
+-- means the server reproduced the effect. Values validated server-side, no CHECK.
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS confirmation_method TEXT NOT NULL DEFAULT 'quote';
 -- Reporter-supplied reasoning, both optional (empty = not given): counterevidence is what was
 -- tested and did not work; confidence_rationale is why the conclusion holds.
 ALTER TABLE findings ADD COLUMN IF NOT EXISTS counterevidence TEXT NOT NULL DEFAULT '';

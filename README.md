@@ -824,9 +824,40 @@ main agent and chat agents receive a code-owned prompt block with the profile's 
 exact rate/delay flags for the installed scanners. It tells them to test one host at a time, back
 off on 429/503 and never raise the rate to meet a deadline.
 
-**Run budgets (off by default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` cap a
+**Replay confirmation (SSTI)**: a server-side template injection finding that passes the quote
+check is verified only when the server's own replay confirms it. The template expression in the
+captured request is replaced with a random multiplication, and the same multiplication without
+delimiters must come back as written. One evaluated probe confirms. The finding is refuted and stays
+`unverified` only when every quoted exchange and every template expression in them was tested and
+none was evaluated; when anything was left untested or undecided, it is `not_assessed`. Other
+vulnerability classes keep the quote check as their only step. `confirmation_method` (`quote`, `replay`, `cors-header`) records what a
+verification rests on.
+
+The replay runs only against a host in the task's operator-approved scope, passes the intercept
+rules, the target gate, the task's egress policy and the noise profile, and follows no redirect. It
+sends GET requests only. `ARTEX_VERIFY_REPLAY_POST=1` also lets it replay a POST, which runs that
+endpoint again. Who can then trigger one depends on the stateful target guard. With the guard on
+(the default), only a report by a worker intent of the task that passes it (baseline and mutation
+lease) replays a POST; the reporter agent has no intent, so its reports never do. With
+`ARTEX_STATEFUL_GUARD=off`, any report replays it, the reporter agent's included. A request that
+carries a method override (`X-HTTP-Method-Override`, `_method`) or a compressed body is never
+replayed. A pause stops the replay before its next request. A confirmed or refuted verdict is reused
+for the same evidence and quoted exchanges, an undecided replay is tried again on the next report,
+and one finding gets at most 32 replay requests, retries included, until the server restarts.
+
+**Run budgets (on by default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` cap a
 task's total spend (planner rounds and workers); `ARTEX_INTENT_BUDGET_TOKENS` /
-`ARTEX_INTENT_BUDGET_TURNS` cap one worker run. Unset or `0` means unlimited. A worker is not
+`ARTEX_INTENT_BUDGET_TURNS` cap one worker run; the `_COST` variants cap cost. Each unset variable
+keeps its built-in default (an invalid value does too), and `0` lifts that cap:
+
+| Cap | Tokens | Turns | Cost |
+| --- | --- | --- | --- |
+| Task | 5,000,000 | 300 | 50.00 |
+| Intent | 1,500,000 | 60 | 15.00 |
+
+Cost is in the unit of the LLM profile prices and counts nothing for a profile without prices. A
+task's spend is counted over its whole life, so resuming a task that already used its budget needs
+a higher value. The planner and workers see the remaining budget in their context. A worker is not
 started when the remaining task budget cannot cover its estimated cost (the average of finished
 workers, else 50,000 tokens and 10 turns). Near the wrap-up reserve (the larger of 5% and 20,000
 tokens, and 2 turns) the task enters a forced wrap-up: the planner writes a summary and final goal

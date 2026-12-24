@@ -64,7 +64,7 @@ func TestRetestFixedDoesNotVerifyButKeepsFixedStatus(t *testing.T) {
 
 func TestRetestInconclusiveDoesNotDowngradeVerified(t *testing.T) {
 	d, fid := retestDB(t)
-	if err := d.SetFindingVerification(fid, VerificationVerified, 3, ""); err != nil {
+	if err := d.SetFindingVerification(fid, VerificationVerified, 3, "", ConfirmationQuote); err != nil {
 		t.Fatal(err)
 	}
 	runRetest(t, d, fid, "inconclusive", "target unreachable from the retest session", "completed")
@@ -76,7 +76,7 @@ func TestRetestInconclusiveDoesNotDowngradeVerified(t *testing.T) {
 
 func TestRetestReproducedDoesNotTouchVerified(t *testing.T) {
 	d, fid := retestDB(t)
-	if err := d.SetFindingVerification(fid, VerificationVerified, 3, "bound proof, POE L3"); err != nil {
+	if err := d.SetFindingVerification(fid, VerificationVerified, 3, "bound proof, POE L3", ConfirmationQuote); err != nil {
 		t.Fatal(err)
 	}
 	runRetest(t, d, fid, "reproduced", "still exploitable with the original PoC", "completed")
@@ -90,7 +90,7 @@ func TestRetestFailedOrStoppedLeavesVerificationUnchanged(t *testing.T) {
 	for _, finish := range []string{"failed", "stopped"} {
 		t.Run(finish, func(t *testing.T) {
 			d, fid := retestDB(t)
-			if err := d.SetFindingVerification(fid, VerificationNotAssessed, 3, "earlier note"); err != nil {
+			if err := d.SetFindingVerification(fid, VerificationNotAssessed, 3, "earlier note", ConfirmationQuote); err != nil {
 				t.Fatal(err)
 			}
 			// A verdict staged before the session was cut off must not count.
@@ -107,7 +107,7 @@ func TestRetestLeavesNotAssessedAndBlockedUnchanged(t *testing.T) {
 	for _, from := range []string{VerificationNotAssessed, VerificationBlocked} {
 		t.Run(from, func(t *testing.T) {
 			d, fid := retestDB(t)
-			if err := d.SetFindingVerification(fid, from, 0, ""); err != nil {
+			if err := d.SetFindingVerification(fid, from, 0, "", ConfirmationQuote); err != nil {
 				t.Fatal(err)
 			}
 			runRetest(t, d, fid, "reproduced", "reproduced on retest", "completed")

@@ -565,15 +565,39 @@ func (s *Server) toolUpdateFindingReport() actool.CoreTool {
 			}
 			// The report is saved above; verification only decides the status. A
 			// downgrade is recorded and reported, never used to drop the report.
-			status, note := s.assessFindingVerification(ctx, findingID, poe, a.EvidenceQuotes)
-			if err := s.m.pg.SetFindingVerification(findingID, status, poe, note); err != nil {
-				return actool.Errorf("report saved, but verification not recorded: " + err.Error()), nil
+			// The state is stored only for the evidence it was computed from, and
+			// not at all when the call was cancelled on the way.
+			const unrecorded = "report saved, but verification not recorded: "
+			assessed, err := s.m.pg.GetFinding(findingID)
+			if err != nil || assessed == nil {
+				return actool.Errorf(unrecorded + "the finding cannot be read"), nil
+			}
+			status, note, method := s.assessFindingVerification(ctx, findingID, poe, a.EvidenceQuotes)
+			if ctx.Err() != nil {
+				return actool.Errorf(unrecorded + "the call was cancelled"), nil
+			}
+			current, err := s.m.pg.SetFindingVerificationAt(findingID, assessed.EvidenceVersion, status, poe, note, method)
+			if err != nil {
+				return actool.Errorf(unrecorded + err.Error()), nil
+			}
+			if !current {
+				return actool.Errorf(unrecorded + "the bound evidence changed while it was checked; call update_finding_report again"), nil
 			}
 			msg := fmt.Sprintf("finding %d report updated (%d chars)\nverification: %s", nodeID, len(a.Report), status)
 			if status == db.VerificationVerified {
-				msg += fmt.Sprintf(" (POE L%d)", poe)
+				msg += fmt.Sprintf(" (POE L%d), confirmation: %s", poe, method)
+				if note != "" {
+					msg += " - " + note
+				}
 			} else {
-				msg += " - " + note + "\nwarning: the report is saved but the finding is not verified. To reach verified, declare poe_level 3 or 4 and pass exact quotes copied from a bound proof/verification response body."
+				advice := "To reach verified, declare poe_level 3 or 4 and pass exact quotes copied from a bound proof/verification response body."
+				switch {
+				case strings.HasPrefix(note, replayRefutedPrefix):
+					advice = "The server replayed the captured request with its own probes and the effect did not reproduce; better quotes will not change that. Re-check the claim."
+				case strings.HasPrefix(note, replayNotRunPrefix), strings.HasPrefix(note, replayInconclusivePrefix):
+					advice = "This vulnerability class is verified only when the server's own replay confirms it, and the replay reached no verdict; better quotes will not change that. Leave it unverified unless the reason above can be fixed with another captured exchange."
+				}
+				msg += " - " + note + "\nwarning: the report is saved but the finding is not verified. " + advice
 			}
 			return actool.Text(msg), nil
 		})

@@ -13,13 +13,14 @@ import (
 	"github.com/Autumn-27/norma/llm"
 )
 
-// Hierarchical run budgets (agent/budget.go), off unless an ARTEX_*_BUDGET_* env
-// var is set. Every helper here is a no-op when budgetFor returns nil.
+// Hierarchical run budgets (agent/budget.go), on with built-in defaults that the
+// ARTEX_*_BUDGET_* env vars override. Every helper here is a no-op when budgetFor
+// returns nil, which takes an explicit 0 for every cap.
 
 const profilePricingCacheTTL = 30 * time.Second
 
-// budgetFor returns the task's budget ledger, created on first use from the env;
-// nil when no budget is configured (passthrough).
+// budgetFor returns the task's budget ledger, created on first use from the env
+// and the built-in defaults; nil when every cap is set to 0 (passthrough).
 func (e *Engine) budgetFor(taskID string) (*agent.BudgetLedger, error) {
 	if v, ok := e.budgets.Load(taskID); ok {
 		l := v.(*agent.BudgetLedger)
@@ -29,7 +30,7 @@ func (e *Engine) budgetFor(taskID string) (*agent.BudgetLedger, error) {
 		}
 		return l, nil
 	}
-	created := agent.NewBudgetLedger(agent.BudgetsFromEnv())
+	created := agent.NewBudgetLedger(agent.BudgetsFromEnvOrDefault())
 	if err := e.seedBudget(taskID, created); err != nil {
 		// Leave the cache empty so a later successful read can restore the total.
 		log.Printf("[budget] task %s: %v", taskID, err)
@@ -224,7 +225,7 @@ func (e *Engine) listProfilesForPricing() ([]*db.LLMProfile, error) {
 	if e.m == nil || e.m.pg == nil {
 		return nil, nil
 	}
-	return e.m.pg.ListProfiles()
+	return e.m.pg.ListProfilePrices()
 }
 
 func (e *Engine) profileForPricing(profileName string) (*db.LLMProfile, error) {
@@ -254,7 +255,7 @@ func (e *Engine) profileForPricing(profileName string) (*db.LLMProfile, error) {
 			if p == nil {
 				continue
 			}
-			// First matching profile by id wins, matching ListProfiles and TaskLLMSpendCostMicros.
+			// First matching profile by id wins, matching ListProfilePrices and TaskLLMSpendCostMicros.
 			if _, exists := byName[p.Name]; !exists {
 				byName[p.Name] = p
 			}
