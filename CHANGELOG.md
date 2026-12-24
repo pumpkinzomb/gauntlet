@@ -2,13 +2,25 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+**Versions.** GAUNTLET releases are named `v<ARTEX>-gauntlet.<N>`: the latest [ARTEX](https://github.com/BaaRai/ARTEX) release the build contains, and a counter that starts at 1 for each of them. The tags `v0.8.0` and `v0.9.0` predate this rule and stay as history; `v0.7.2-gauntlet.1` is newer than both.
+
+**Upstream sync.** Each release names the upstream commit it is merged up to, and what was left out of it. Keep this table current with every merge, and check the last column before the next one so that an excluded change does not come back unnoticed.
+
+| GAUNTLET | ARTEX release | Merged up to | Excluded |
+| --- | --- | --- | --- |
+| 0.7.2-gauntlet.1 | v0.7.2 | `5f504c424da3886668c925a46ddc41609e8cc1d4` (45 commits after the previous sync) | nothing |
+
 ## [Unreleased]
+
+## [0.7.2-gauntlet.1] - 2026-12-25
 
 ### Security
 
 - **The proxies close more ways around the scope and keep an operator's credentials to their target.** A name in scope that resolves to an address of GAUNTLET's own host is refused, a public address included, because a service bound to `0.0.0.0` answers there; a scope CIDR that covers the address still opens it. The metadata endpoints of Oracle Cloud, Scaleway and Akamai and the whole AWS range `fd00:ec2::/32` join the list that no scope opens, also for panel tools. The egress proxy relays 1024 tunnels at most and closes one that moved no byte for 15 minutes; the recording proxy holds 4096. Both refuse `TRACE` and `TRACK`. **Upgrade note:** a rewrite rule no longer adds a credential to a clear HTTP request unless its `host` matcher starts with `http://`, for example `http://lab.example.com`. A rule's credential is not sent either when the request names another host than the connection goes to (421); testing virtual hosts without such a rule works as before. Framing headers can no longer be written as `Content_Length`, and `delete_header` removes every such spelling. The main agent and Auto ask the operator before they use a destination, secret, permission or security control nobody named, and so does the `codeaudit` skill. The `ai-app-security` skill covers the delegated work of coding agents. Rebuild the runner, worker and egress proxy images, and on Kubernetes upgrade the Helm release together with the runner.
 
 - **Agents no longer lock an account the operator gave a task.** After two refused logins in a row (401 or 403) for a predefined task account, the recording proxy and the wire tools send no other login for it, whatever the password. Logins in parallel wait for the first answers. A 2xx answer or another password stored by the operator lifts the block, otherwise one login goes out after 30 minutes. Server errors, redirects and broken connections do not count, a password the host has accepted is never held, and neither are accounts the agents registered. This works while traffic is recorded. See `docs/login-guard.md`.
+
+- **A finding replay does not reach GAUNTLET's own host through a name either.** The replay that confirms SSTI findings refused metadata and management addresses, but with the sandbox off a name in scope that resolves to another address of this host was still requested. It now follows the same rule as the proxies: only a scope entry for the address opens it.
 
 ### Added
 
@@ -24,7 +36,7 @@ All notable changes to this project are documented in this file. The format is b
 
 - **The web UI opens in the dark theme for new users.** A saved light, dark or system choice still wins, and saved preferences now last a year instead of seven days. Font choices whose files never shipped (they all rendered as Geist) are gone from Preferences; a saved one falls back to Geist.
 
-- **The dashboard no longer shows a zero it cannot vouch for.** Traffic and confirmed findings are server totals rather than the length of a capped page, a source that fails shows as "Could not load" or "Stale", and the token chart stops counting cache reads twice.
+- **The dashboard no longer shows a zero it cannot vouch for.** Traffic and confirmed findings are server totals rather than the length of a capped page, and a source that fails shows as "Could not load" or "Stale".
 
 - **Deleting an LLM profile or provider asks first.**
 
@@ -39,6 +51,8 @@ All notable changes to this project are documented in this file. The format is b
 - **The dashboard's daily token chart counts cached input once.** `input_tokens` already includes cache reads, but the chart stacked the whole input, the output and the cache reads, so a day's bar was too tall by the cached amount. The input segment is now the uncached input and is labelled "Input (uncached)", in both the Old and the New view.
 
 - **Agents no longer build on what was rejected or never proven.** A capability stayed held, and opened attack chains, after triage marked the finding that proved it as a false positive. It now leaves the capability list, the chains and the worker context for as long as every finding behind it is rejected, and can be proven again. An intent can no longer name a false positive as its parent. Hypotheses were handed to workers as confirmed facts without any text: they now show their text and whether they are open or closed, and rejected findings and inferred facts are labelled. A claim that an earlier worker ruled out without a recorded exchange is marked as unproven and listed after the others.
+
+- **The finding detail page keeps its spacing in right-to-left languages.** The confirmation method label used a left margin, which put the gap on the wrong side.
 
 - **Unused task networks no longer keep a new task from starting.** Docker has a limited number of address ranges for networks. A task network can be left without containers (they were pruned, or a delete failed halfway), and once such networks held every range, each new task failed with `all predefined address pools have been fully subnetted`. The Docker runner now removes the task networks no container is attached to when that happens, and tries once more. The task's next command creates its network again.
 
