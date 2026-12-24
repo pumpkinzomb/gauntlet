@@ -79,6 +79,12 @@ func newUnboundReplayFixture(t *testing.T, vulnClass string) replayFixture {
 	// The fixture's recording proxy is not listening; replay goes direct.
 	// TestReplayThroughRecordingProxy covers the captured route.
 	s.m.trafficOn = false
+	// NewManager sets the link. It has no audit loop here, which would take the
+	// ban checks that the tests ask for.
+	s.m.stagnation = &stagnationLink{m: s.m, tracker: traffic.NewStagnationTracker(1000), health: traffic.NewTargetHealthTracker(),
+		wake: make(chan struct{}, 1), sem: make(chan struct{}, 4), done: make(chan struct{}), auditStop: make(chan struct{})}
+	go s.m.stagnation.run()
+	t.Cleanup(s.m.stagnation.stop)
 	if _, err := s.m.pg.Exec(`UPDATE findings SET vulnclass=$2 WHERE id=$1`, f.FindingID, vulnClass); err != nil {
 		t.Fatal(err)
 	}
