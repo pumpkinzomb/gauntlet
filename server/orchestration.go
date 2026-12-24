@@ -565,9 +565,23 @@ func (s *Server) toolUpdateFindingReport() actool.CoreTool {
 			}
 			// The report is saved above; verification only decides the status. A
 			// downgrade is recorded and reported, never used to drop the report.
+			// The state is stored only for the evidence it was computed from, and
+			// not at all when the call was cancelled on the way.
+			const unrecorded = "report saved, but verification not recorded: "
+			assessed, err := s.m.pg.GetFinding(findingID)
+			if err != nil || assessed == nil {
+				return actool.Errorf(unrecorded + "the finding cannot be read"), nil
+			}
 			status, note, method := s.assessFindingVerification(ctx, findingID, poe, a.EvidenceQuotes)
-			if err := s.m.pg.SetFindingVerification(findingID, status, poe, note, method); err != nil {
-				return actool.Errorf("report saved, but verification not recorded: " + err.Error()), nil
+			if ctx.Err() != nil {
+				return actool.Errorf(unrecorded + "the call was cancelled"), nil
+			}
+			current, err := s.m.pg.SetFindingVerificationAt(findingID, assessed.EvidenceVersion, status, poe, note, method)
+			if err != nil {
+				return actool.Errorf(unrecorded + err.Error()), nil
+			}
+			if !current {
+				return actool.Errorf(unrecorded + "the bound evidence changed while it was checked; call update_finding_report again"), nil
 			}
 			msg := fmt.Sprintf("finding %d report updated (%d chars)\nverification: %s", nodeID, len(a.Report), status)
 			if status == db.VerificationVerified {

@@ -709,6 +709,43 @@ func TestReplayStopsWhenTaskIsPaused(t *testing.T) {
 	}
 }
 
+func TestReplayCancelledKeepsStoredVerification(t *testing.T) {
+	var cancel atomic.Value
+	srv, hits := flaky(t, func(http.ResponseWriter) { cancel.Load().(context.CancelFunc)() })
+	x := newReplayFixture(t, "ssti", srv.URL+"/ssti", nil, 200)
+	x.allow(t)
+	if err := x.s.m.pg.SetFindingVerification(x.f.FindingID, db.VerificationVerified, 3, "", db.ConfirmationReplay); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(findingTaskContext(t, x.s, x.f.NodeID))
+	defer stop()
+	cancel.Store(stop)
+	res := x.report(t, ctx, "Hello rendered 49")
+	if status, note, method := x.stored(t); !res.IsError || hits.Load() == 0 || status != db.VerificationVerified || method != db.ConfirmationReplay {
+		t.Fatalf("error=%v hits=%d status=%s note=%q method=%s: %s", res.IsError, hits.Load(), status, note, method, res.Flatten())
+	}
+}
+
+// The proof unbound while it is replayed leaves nothing to store a verdict for.
+func TestReplayDoesNotStoreVerdictOfChangedEvidence(t *testing.T) {
+	var x replayFixture
+	srv, _ := flaky(t, func(http.ResponseWriter) {
+		tr, err := x.s.m.pg.GetFindingTraffic(context.Background(), x.f.FindingID)
+		if err == nil {
+			err = x.s.m.pg.EditFindingTraffic(context.Background(), x.f.FindingID, tr.Bindings[0].ID, tr.Version, nil, nil, true, nil)
+		}
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	x = newReplayFixture(t, "ssti", srv.URL+"/ssti", nil, 200)
+	x.allow(t)
+	res := x.report(t, findingTaskContext(t, x.s, x.f.NodeID), "Hello rendered 49")
+	if status, note, _ := x.stored(t); !res.IsError || status == db.VerificationVerified {
+		t.Fatalf("error=%v status=%s note=%q: %s", res.IsError, status, note, res.Flatten())
+	}
+}
+
 // The governor's retries are requests too.
 func TestReplayCapCountsGovernorRetries(t *testing.T) {
 	var hits atomic.Int64
