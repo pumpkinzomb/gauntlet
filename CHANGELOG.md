@@ -10,7 +10,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Added
 
-- **SSTI findings are confirmed by replay.** A server-side template injection finding that passes the quote check is replayed with a random multiplication and a negative control, inside the task's approved scope, and is verified only when that confirms it. Probes that all come back unevaluated leave the finding unverified; a replay that cannot run or decide leaves it `not_assessed`. Only GET is replayed unless `ARTEX_VERIFY_REPLAY_POST=1`, and a request with a method override is never replayed. Migration 0051 adds `findings.confirmation_method` (`quote`, `replay`, `cors-header`), returned by the findings API and shown on a verified finding.
+- **SSTI findings are confirmed by replay.** A server-side template injection finding that passes the quote check is replayed with a random multiplication and a negative control, inside the task's approved scope, and is verified only when that confirms it. It is refuted and left unverified only when everything quoted was tested and nothing was evaluated; a replay that left anything untested or undecided leaves it `not_assessed`. Only GET is replayed unless `ARTEX_VERIFY_REPLAY_POST=1`, and a request with a method override is never replayed. Migration 0051 adds `findings.confirmation_method` (`quote`, `replay`, `cors-header`), returned by the findings API and shown on a verified finding.
 
 ## [0.8.0] - 2026-12-24
 

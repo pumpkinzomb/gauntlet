@@ -88,10 +88,10 @@ func newUnboundReplayFixture(t *testing.T, vulnClass string) replayFixture {
 func templated(targetURL string) string { return targetURL + "?name=" + url.QueryEscape("{{7*7}}") }
 
 // capture is one exchange to put in the capture store and bind as proof. Its
-// response is always the quoted "Hello rendered 49".
+// response is "Hello rendered 49", or resp when a quote has to select it.
 type capture struct {
-	id, method, url, head, body string
-	status                      int
+	id, method, url, head, body, resp string
+	status                            int
 }
 
 func (x replayFixture) bind(t *testing.T, c capture) {
@@ -103,7 +103,10 @@ func (x replayFixture) bind(t *testing.T, c capture) {
 	if c.status == 0 {
 		c.status = 200
 	}
-	body := []byte("Hello rendered 49")
+	if c.resp == "" {
+		c.resp = "Hello rendered 49"
+	}
+	body := []byte(c.resp)
 	if _, err := x.s.m.traffic.DB().Exec(`INSERT INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path,task_id) VALUES(?,1,?,?,?,?,?,'text/plain',?,?,'',?)`,
 		c.id, u.Host, c.method, u.Path, c.url, c.status, len(c.body), len(body), strconv.FormatInt(x.taskID, 10)); err != nil {
 		t.Fatal(err)
@@ -134,17 +137,33 @@ func (x replayFixture) verify(t *testing.T) (status, note, method string) {
 
 func (x replayFixture) verifyAs(t *testing.T, ctx context.Context) (status, note, method string) {
 	t.Helper()
-	in := fmt.Sprintf(`{"finding_id":%d,"report":"# report","evidence_version":null,"poe_level":3,"evidence_quotes":["Hello rendered 49"]}`, x.f.NodeID)
-	res, err := x.s.toolUpdateFindingReport().Call(ctx, json.RawMessage(in), &actool.ToolContext{})
-	if err != nil || res.IsError {
-		t.Fatal(err, res.Flatten())
+	res := x.report(t, ctx, "Hello rendered 49")
+	if res.IsError {
+		t.Fatal(res.Flatten())
 	}
+	status, note, method = x.stored(t)
+	if msg := res.Flatten(); !strings.Contains(msg, "verification: "+status) {
+		t.Fatalf("tool result %q disagrees with stored %s", msg, status)
+	}
+	return
+}
+
+// report calls update_finding_report with one quote.
+func (x replayFixture) report(t *testing.T, ctx context.Context, quote string) actool.Result {
+	t.Helper()
+	in := fmt.Sprintf(`{"finding_id":%d,"report":"# report","evidence_version":null,"poe_level":3,"evidence_quotes":[%q]}`, x.f.NodeID, quote)
+	res, err := x.s.toolUpdateFindingReport().Call(ctx, json.RawMessage(in), &actool.ToolContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func (x replayFixture) stored(t *testing.T) (status, note, method string) {
+	t.Helper()
 	if err := x.s.m.pg.QueryRow(`SELECT verification_status, verification_note, confirmation_method FROM findings WHERE id=$1`, x.f.FindingID).
 		Scan(&status, &note, &method); err != nil {
 		t.Fatal(err)
-	}
-	if msg := res.Flatten(); !strings.Contains(msg, "verification: "+status) {
-		t.Fatalf("tool result %q disagrees with stored %s", msg, status)
 	}
 	return
 }
@@ -297,9 +316,9 @@ func TestReplayDoesNotFollowRedirects(t *testing.T) {
 	}
 }
 
-// Binding an exchange that cannot decide never turns a refuted finding into a
-// verified one, and on its own it leaves the finding unassessed.
-func TestReplayRefutationOutranksUndecided(t *testing.T) {
+// Binding an exchange that cannot decide never gets a refuted finding verified:
+// it stays unassessed, as the undecided exchange does on its own.
+func TestReplayUndecidedExchangeNeverVerifies(t *testing.T) {
 	for name, order := range map[string][]string{"refuting first": {"/echo", "/static"}, "undecided first": {"/static", "/echo"}} {
 		t.Run(name, func(t *testing.T) {
 			srv, _ := replayTarget(t, "")
@@ -309,7 +328,7 @@ func TestReplayRefutationOutranksUndecided(t *testing.T) {
 				x.bind(t, capture{id: path, method: "GET", url: templated(srv.URL + path)})
 			}
 			status, note, _ := x.verify(t)
-			if status != db.VerificationUnverified || !strings.HasPrefix(note, replayRefutedPrefix) {
+			if status != db.VerificationNotAssessed || !strings.HasPrefix(note, replayInconclusivePrefix) {
 				t.Fatalf("status=%s note=%q", status, note)
 			}
 		})
@@ -573,5 +592,139 @@ func TestConfirmationMethodIsReadable(t *testing.T) {
 	w := x.req("GET", fmt.Sprintf("/api/exploration/findings/%d", x.f.FindingID), "")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"confirmation_method":"replay"`) {
 		t.Fatalf("detail: %d %s", w.Code, w.Body)
+	}
+}
+
+// The quotes pick the proof, so another pick is another replay.
+func TestReplayVerdictFollowsQuotedProof(t *testing.T) {
+	srv, _ := replayTarget(t, "")
+	x := newUnboundReplayFixture(t, "ssti")
+	x.allow(t)
+	x.bind(t, capture{id: "echo", method: "GET", url: templated(srv.URL + "/echo"), resp: "Hello rendered 49 by echo"})
+	x.bind(t, capture{id: "real", method: "GET", url: templated(srv.URL + "/ssti"), resp: "Hello rendered 49 by ssti"})
+	ctx := findingTaskContext(t, x.s, x.f.NodeID)
+	x.report(t, ctx, "rendered 49 by echo")
+	if status, note, _ := x.stored(t); status != db.VerificationUnverified {
+		t.Fatalf("echo proof: status=%s note=%q", status, note)
+	}
+	x.report(t, ctx, "rendered 49 by ssti")
+	if status, note, method := x.stored(t); status != db.VerificationVerified || method != db.ConfirmationReplay {
+		t.Fatalf("real proof: status=%s note=%q method=%s", status, note, method)
+	}
+}
+
+// flaky serves the SSTI target after answering the first request with 503.
+func flaky(t *testing.T, first func(w http.ResponseWriter)) (*httptest.Server, *atomic.Int64) {
+	t.Helper()
+	target, _ := replayTarget(t, "")
+	var hits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 1 {
+			first(w)
+		}
+		target.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &hits
+}
+
+func TestReplayRetriesAfterTransientFailure(t *testing.T) {
+	var fail atomic.Bool
+	fail.Store(true)
+	target, _ := replayTarget(t, "")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if fail.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		target.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	x := newReplayFixture(t, "ssti", srv.URL+"/ssti", nil, 200)
+	x.allow(t)
+	if status, _, _ := x.verify(t); status != db.VerificationNotAssessed {
+		t.Fatalf("status=%s", status)
+	}
+	fail.Store(false)
+	if status, note, method := x.verify(t); status != db.VerificationVerified || method != db.ConfirmationReplay {
+		t.Fatalf("after recovery: status=%s note=%q method=%s", status, note, method)
+	}
+}
+
+// A replay refutes only when it tested everything there was to test.
+func TestReplayNeverRefutesUntestedInput(t *testing.T) {
+	expr := regexp.MustCompile(`\{\{(\d+)\*(\d+)\}\}`)
+	// Parameter c is evaluated; everything else is reflected.
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		c := expr.ReplaceAllStringFunc(q.Get("c"), func(m string) string {
+			g := expr.FindStringSubmatch(m)
+			a, _ := strconv.Atoi(g[1])
+			b, _ := strconv.Atoi(g[2])
+			return strconv.Itoa(a * b)
+		})
+		fmt.Fprintf(w, "Hello rendered %s %s %s", q.Get("a"), q.Get("b"), c)
+	}))
+	t.Cleanup(target.Close)
+	tpl := url.QueryEscape("{{7*7}}")
+	echo := target.URL + "/?a=" + tpl
+	for name, captures := range map[string][]capture{
+		"third parameter":   {{url: echo + "&b=" + tpl + "&c=" + tpl}},
+		"third exchange":    {{url: echo}, {url: target.URL + "/?b=" + tpl}, {url: target.URL + "/?c=" + tpl}},
+		"cookie":            {{url: echo, head: "Cookie: pref={{7*7}}\n"}},
+		"multipart":         {{url: echo, head: "Content-Type: multipart/form-data; boundary=b\n", body: "--b\r\nContent-Disposition: form-data; name=\"c\"\r\n\r\n{{7*7}}\r\n--b--\r\n"}},
+		"parameter name":    {{url: echo + "&" + tpl + "=1"}},
+		"unreplayed method": {{url: echo}, {method: "PUT", url: target.URL + "/?c=" + tpl}},
+		"no template":       {{url: echo}, {url: target.URL + "/?c=stored"}},
+		"undecided":         {{url: echo}, {url: target.URL + "/?z=" + tpl}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(replayPostEnv, "")
+			x := newUnboundReplayFixture(t, "ssti")
+			x.allow(t)
+			for i, c := range captures {
+				c.id = fmt.Sprintf("c%d", i)
+				if c.method == "" {
+					c.method = "GET"
+				}
+				x.bind(t, c)
+			}
+			if status, note, _ := x.verify(t); status != db.VerificationNotAssessed {
+				t.Fatalf("status=%s note=%q", status, note)
+			}
+		})
+	}
+}
+
+func TestReplayStopsWhenTaskIsPaused(t *testing.T) {
+	var x replayFixture
+	srv, hits := flaky(t, func(http.ResponseWriter) {
+		x.s.engine.Pause(strconv.FormatInt(x.taskID, 10), context.Canceled)
+	})
+	x = newReplayFixture(t, "ssti", srv.URL+"/echo", nil, 200)
+	x.allow(t)
+	status, note, _ := x.verify(t)
+	if status != db.VerificationNotAssessed || !strings.Contains(note, "paused") || hits.Load() != 1 {
+		t.Fatalf("status=%s note=%q hits=%d", status, note, hits.Load())
+	}
+}
+
+// The governor's retries are requests too.
+func TestReplayCapCountsGovernorRetries(t *testing.T) {
+	var hits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(srv.Close)
+	x := newReplayFixture(t, "ssti", srv.URL+"/ssti", nil, 200)
+	x.allow(t)
+	egress.SetProfile(egress.Profile{Name: "test", RPS: 1000, Burst: 1000, MaxPerHost: 1, MaxGlobal: 8, MaxRetries: 3, BaseDelay: time.Millisecond, MaxDelay: 5 * time.Millisecond})
+	t.Cleanup(func() { egress.SetProfile(egress.ProfileFromEnv()) })
+	for range 12 {
+		x.verify(t)
+	}
+	if hits.Load() != replayMaxRequests {
+		t.Fatalf("%d requests left for one finding", hits.Load())
 	}
 }

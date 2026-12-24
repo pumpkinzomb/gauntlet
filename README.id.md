@@ -803,19 +803,24 @@ off pada 429/503 dan tidak pernah menaikkan rate demi mengejar deadline.
 **Konfirmasi replay (SSTI)**: temuan server-side template injection yang lolos pemeriksaan kutipan
 baru verified jika replay oleh server sendiri mengonfirmasinya. Ekspresi template di request yang
 tertangkap diganti dengan perkalian acak, dan perkalian yang sama tanpa delimiter harus kembali apa
-adanya. Temuan yang semua probe-nya kembali tanpa dievaluasi tetap `unverified`; jika replay tidak
-bisa dijalankan atau tidak bisa memutuskan, temuan menjadi `not_assessed`. Satu exchange yang
-membantah mengalahkan berapa pun exchange yang tidak bisa diputuskan. Kelas kerentanan lain tetap
-hanya memakai pemeriksaan kutipan. `confirmation_method` (`quote`, `replay`, `cors-header`) mencatat
+adanya. Satu probe yang dievaluasi sudah mengonfirmasi. Temuan dibantah dan tetap `unverified` hanya
+jika setiap exchange yang dikutip dan setiap ekspresi template di dalamnya sudah diuji dan tidak ada
+yang dievaluasi; jika ada yang belum diuji atau tidak bisa diputuskan, temuan menjadi `not_assessed`.
+Kelas kerentanan lain tetap hanya memakai pemeriksaan kutipan. `confirmation_method` (`quote`, `replay`, `cors-header`) mencatat
 dasar verifikasinya.
 
 Replay hanya berjalan ke host dalam scope tugas yang disetujui operator, melewati aturan intercept,
 target gate, kebijakan egress tugas dan profil noise, dan tidak mengikuti redirect. Hanya request GET
 yang dikirim. `ARTEX_VERIFY_REPLAY_POST=1` juga mengizinkan replay POST, yang menjalankan endpoint
-itu lagi, untuk intent worker yang lolos stateful target guard (baseline dan mutation lease). Request
-yang membawa method override (`X-HTTP-Method-Override`, `_method`) atau body terkompresi tidak pernah
-di-replay. Laporan ulang atas temuan yang tidak berubah memakai verdict sebelumnya, dan satu temuan
-mendapat paling banyak 32 request replay sampai server di-restart.
+itu lagi. Siapa yang bisa memicunya bergantung pada stateful target guard. Jika guard aktif (default),
+hanya laporan dari intent worker milik tugas itu yang lolos guard (baseline dan mutation lease) yang
+me-replay POST; agen reporter tidak punya intent, jadi laporannya tidak pernah. Dengan
+`ARTEX_STATEFUL_GUARD=off`, laporan apa pun me-replay POST, termasuk dari agen reporter. Request yang
+membawa method override (`X-HTTP-Method-Override`, `_method`) atau body terkompresi tidak pernah
+di-replay. Pause menghentikan replay sebelum request berikutnya. Verdict confirmed atau refuted
+dipakai ulang untuk evidence dan exchange kutipan yang sama, replay yang tidak bisa memutuskan dicoba
+lagi pada laporan berikutnya, dan satu temuan mendapat paling banyak 32 request replay, termasuk
+retry, sampai server di-restart.
 
 **Anggaran run (aktif secara default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` membatasi
 total belanja satu tugas (putaran planner dan worker); `ARTEX_INTENT_BUDGET_TOKENS` /

@@ -88,24 +88,90 @@ func (o *sstiOracle) Confirm(ctx context.Context, _ *db.DBFinding, bound BoundRe
 	if o.client == nil {
 		return verdict(false, true, "no replay client"), nil
 	}
-	var refuted, undecided []string
-	for _, p := range points[:min(len(points), sstiMaxInjectionPoints)] {
+	untested := "" // why something was left undecided; "" = nothing was
+	if unprobedTemplate(bound) {
+		untested = "the request has template syntax where no probe is put"
+	}
+	if len(points) > sstiMaxInjectionPoints {
+		points = points[:sstiMaxInjectionPoints]
+		untested = "more template expressions in the request than the replay tests"
+	}
+	var refuted []string
+	for _, p := range points {
 		v := o.testPoint(ctx, bound.Status, p)
 		switch {
 		case v.Confirmed:
 			return verdict(true, false, v.Rationale), nil
 		case v.Inconclusive:
-			undecided = append(undecided, v.Rationale)
+			untested = v.Rationale
 		default:
 			refuted = append(refuted, v.Rationale)
 		}
 	}
-	// A refuted point outranks every point that could not be decided. With
-	// none refuted, every tested point is undecided.
-	if len(refuted) > 0 {
-		return verdict(false, false, strings.Join(refuted, "; ")), nil
+	// Refuting takes every expression of the request, tested and negative.
+	if untested != "" {
+		return verdict(false, true, untested), nil
 	}
-	return verdict(false, true, undecided[0]), nil
+	return verdict(false, false, strings.Join(refuted, "; ")), nil
+}
+
+// unprobedTemplate reports template syntax that injectionPoints puts no probe
+// on: a parameter or field name, a value it cannot decode, a credential, skipped
+// or repeated header, or a body of another type.
+func unprobedTemplate(bound BoundRequest) bool {
+	u, err := url.Parse(bound.URL)
+	if err != nil || unprobedPairs(u.RawQuery) {
+		return true
+	}
+	for name, values := range bound.Header {
+		name = http.CanonicalHeaderKey(name)
+		if (len(values) != 1 || sstiSkippedHeaders[name] || sstiCredentialHeaders[name]) &&
+			slices.ContainsFunc(values, templateExprRe.MatchString) {
+			return true
+		}
+	}
+	if len(bound.Body) == 0 {
+		return false
+	}
+	mediaType, _, _ := mime.ParseMediaType(bound.Header.Get("Content-Type"))
+	switch {
+	case mediaType == "application/x-www-form-urlencoded" || mediaType == "":
+		return unprobedPairs(string(bound.Body))
+	case mediaType == "application/json" || strings.HasSuffix(mediaType, "+json"):
+		var doc any
+		if json.Unmarshal(bound.Body, &doc) == nil {
+			return templateInKey(doc)
+		}
+	}
+	return templateExprRe.Match(bound.Body)
+}
+
+// unprobedPairs finds what formPoints leaves alone in a query or form.
+func unprobedPairs(raw string) bool {
+	for _, pair := range strings.Split(raw, "&") {
+		key, value, _ := strings.Cut(pair, "=")
+		if decoded, err := url.QueryUnescape(key); err == nil {
+			key = decoded
+		}
+		if _, err := url.QueryUnescape(value); templateExprRe.MatchString(key) || err != nil && templateExprRe.MatchString(value) {
+			return true
+		}
+	}
+	return false
+}
+
+func templateInKey(node any) bool {
+	switch node := node.(type) {
+	case map[string]any:
+		for key, value := range node {
+			if templateExprRe.MatchString(key) || templateInKey(value) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(node, templateInKey)
+	}
+	return false
 }
 
 func (o *sstiOracle) testPoint(ctx context.Context, capturedStatus int, p injectionPoint) ConfirmVerdict {

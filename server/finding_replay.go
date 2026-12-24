@@ -35,7 +35,7 @@ import (
 // The model picks neither the target nor the payload, but it did pick the
 // captured exchange, so each request passes these gates:
 //
-//  1. the task is loaded and not paused;
+//  1. the task is loaded and, at each send, not paused;
 //  2. it is a GET, or a POST an operator opted in to (replayPostRefusal), and
 //     carries no method override;
 //  3. the host is in the task's operator-approved scope (the same domains and
@@ -61,21 +61,30 @@ const (
 	replayRequestBodyCap     = 256 << 10
 )
 
-// replayMemo is what the server remembers about one finding's replays, so that
-// reporting an unchanged finding again sends nothing.
+// replayMemo is what the server remembers about one finding's replays.
 type replayMemo struct {
-	mu      sync.Mutex // one replay of a finding at a time
-	sent    int
-	version int64
-	verdict *agent.ConfirmVerdict // of evidence version `version`
-	// postWithheld: a POST was left out because of who asked. A caller that may
-	// send it replays again unless the verdict is already decided.
-	postWithheld bool
+	mu   sync.Mutex // one replay of a finding at a time
+	sent int        // requests that left, against replayMaxRequests
+	// decided holds the confirmed and refuted verdicts by replayKey. An
+	// inconclusive one is never kept: what stopped the replay can change.
+	decided map[string]*agent.ConfirmVerdict
+}
+
+// replayKey names one replay: the evidence version and the proof exchanges the
+// quotes selected from it.
+func replayKey(version int64, proofs []db.FindingTrafficBinding) string {
+	ids := make([]string, len(proofs))
+	for i, proof := range proofs {
+		ids[i] = proof.SnapshotID
+	}
+	slices.Sort(ids)
+	return strconv.FormatInt(version, 10) + " " + strings.Join(ids, " ")
 }
 
 // replayConfirmation runs the oracle for finding's class over its quoted proof
-// exchanges, once per evidence version. A nil verdict means the class has no
-// oracle. ran reports whether any request was sent for the verdict.
+// exchanges; a decided verdict is reused for the same proofs of the same
+// evidence version. A nil verdict means the class has no oracle. ran reports
+// whether any request was sent for the verdict.
 func (s *Server) replayConfirmation(ctx context.Context, finding *db.DBFinding, version int64, store *evidence.Store, proofs []db.FindingTrafficBinding) (verdict *agent.ConfirmVerdict, ran bool) {
 	client := &gatedReplayClient{s: s}
 	engine := agent.VerificationEngineFor(finding.VulnClass, client)
@@ -90,89 +99,98 @@ func (s *Server) replayConfirmation(ctx context.Context, finding *db.DBFinding, 
 	memo := value.(*replayMemo)
 	memo.mu.Lock()
 	defer memo.mu.Unlock()
-	if memo.verdict != nil && memo.version == version &&
-		!(memo.verdict.Inconclusive && memo.postWithheld && replayPostRefusal(ctx, taskID) == nil) {
-		return memo.verdict, true
+	key := replayKey(version, proofs)
+	if verdict = memo.decided[key]; verdict != nil {
+		return verdict, true
 	}
 	client.memo = memo
-	verdict, postWithheld := s.runReplay(ctx, finding, taskID, engine, client, store, proofs)
-	// A replay that sent nothing is tried again: what stopped it can change.
-	if client.sent > 0 && ctx.Err() == nil {
-		memo.version, memo.verdict, memo.postWithheld = version, verdict, postWithheld
+	verdict = s.runReplay(ctx, finding, taskID, engine, client, store, proofs)
+	if !verdict.Inconclusive && ctx.Err() == nil {
+		if memo.decided == nil {
+			memo.decided = map[string]*agent.ConfirmVerdict{}
+		}
+		memo.decided[key] = verdict
 	}
 	return verdict, client.sent > 0
 }
 
-// runReplay replays the proofs. A confirmed exchange wins, then a refuted one:
-// an exchange that cannot decide never hides one that refutes.
-func (s *Server) runReplay(ctx context.Context, finding *db.DBFinding, taskID string, engine agent.VerificationEngine, client *gatedReplayClient, store *evidence.Store, proofs []db.FindingTrafficBinding) (_ *agent.ConfirmVerdict, postWithheld bool) {
+// runReplay replays the proofs. One confirmed exchange confirms. Refuting takes
+// all of them: each has to be tested and come back negative.
+func (s *Server) runReplay(ctx context.Context, finding *db.DBFinding, taskID string, engine agent.VerificationEngine, client *gatedReplayClient, store *evidence.Store, proofs []db.FindingTrafficBinding) *agent.ConfirmVerdict {
 	inconclusive := func(rationale string) *agent.ConfirmVerdict {
 		return &agent.ConfirmVerdict{Inconclusive: true, Rationale: rationale}
 	}
 	var candidates []agent.BoundRequest
-	var undecided string
+	var untested string // why something was left undecided; "" = nothing was
 	for _, proof := range proofs {
 		bound, err := boundReplayRequest(store, proof.Snapshot)
 		if err != nil {
-			undecided = "captured request unreadable: " + err.Error()
+			untested = "captured request unreadable: " + err.Error()
 			continue
 		}
 		if !engine.Applicable(bound) {
+			if untested == "" {
+				untested = "a quoted exchange has no replayable template expression in its request"
+			}
 			continue
 		}
 		if err := replayOverrideRefusal(bound.URL, bound.Header, bound.Body); err != nil {
-			undecided = err.Error()
+			untested = err.Error()
 			continue
 		}
 		if bound.Method == http.MethodPost {
 			if err := replayPostRefusal(ctx, taskID); err != nil {
-				undecided, postWithheld = err.Error(), true
+				untested = err.Error()
 				continue
 			}
 		}
 		candidates = append(candidates, bound)
 	}
 	if len(candidates) == 0 {
-		if undecided == "" {
-			undecided = "no quoted exchange has a replayable template expression in its request"
+		if untested == "" {
+			untested = "no quoted exchange to replay"
 		}
-		return inconclusive(undecided), postWithheld
+		return inconclusive(untested)
 	}
 	if taskID == "" || s.engine == nil {
-		return inconclusive("the finding's task is not loaded"), postWithheld
+		return inconclusive("the finding's task is not loaded")
 	}
 	task, ok := s.m.Task(taskID)
 	if !ok {
-		return inconclusive("the finding's task is not loaded"), postWithheld
-	}
-	if task.lifecycleSnapshot().Paused || s.engine.IsPaused(taskID) {
-		return inconclusive("the finding's task is paused"), postWithheld
+		return inconclusive("the finding's task is not loaded")
 	}
 	if err := client.open(task); err != nil {
-		return inconclusive(err.Error()), postWithheld
+		return inconclusive(err.Error())
 	}
 	defer client.close()
+	if client.paused() {
+		return inconclusive("the finding's task is paused")
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, replayTotalTimeout)
 	defer cancel()
+	if len(candidates) > replayMaxExchanges {
+		candidates = candidates[:replayMaxExchanges]
+		untested = "more replayable exchanges than the replay tests"
+	}
 	var refuted *agent.ConfirmVerdict
-	for _, bound := range candidates[:min(len(candidates), replayMaxExchanges)] {
+	for _, bound := range candidates {
 		verdict, err := engine.Confirm(ctx, finding, bound)
 		switch {
 		case err != nil:
-			undecided = err.Error()
+			untested = err.Error()
 		case verdict.Confirmed:
-			return &verdict, postWithheld
+			return &verdict
 		case verdict.Inconclusive:
-			undecided = verdict.Rationale
+			untested = verdict.Rationale
 		default:
 			refuted = &verdict
 		}
 	}
-	if refuted != nil {
-		return refuted, postWithheld
+	if refuted != nil && untested == "" {
+		return refuted
 	}
-	return inconclusive(undecided), postWithheld
+	return inconclusive(untested)
 }
 
 // replayPostRefusal says why ctx's caller may not have a POST replayed. The
@@ -362,6 +380,37 @@ func (c *gatedReplayClient) open(task *Task) error {
 	return nil
 }
 
+func (c *gatedReplayClient) paused() bool {
+	return c.task.lifecycleSnapshot().Paused || c.s.engine.IsPaused(c.task.ID)
+}
+
+// replaySender is under the egress governor, so it sees every request that
+// leaves, the governor's retries included: each one stops at a paused task and
+// counts against the finding's cap.
+type replaySender struct {
+	c    *gatedReplayClient
+	base http.RoundTripper
+}
+
+func (s replaySender) RoundTrip(req *http.Request) (*http.Response, error) {
+	var refused error
+	switch {
+	case s.c.paused():
+		refused = errors.New("refused: the finding's task is paused")
+	case s.c.memo.sent >= replayMaxRequests:
+		refused = errors.New("refused: the replay requests of this finding are used up")
+	}
+	if refused != nil {
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
+		return nil, refused
+	}
+	s.c.memo.sent++
+	s.c.sent++
+	return s.base.RoundTrip(req)
+}
+
 // Do sends req when the task's gates allow it now: scope and rules are read
 // again for every request.
 func (c *gatedReplayClient) Do(req *http.Request) (*http.Response, error) {
@@ -374,11 +423,9 @@ func (c *gatedReplayClient) Do(req *http.Request) (*http.Response, error) {
 	if err := c.allow(ctx, req); err != nil {
 		return nil, fmt.Errorf("refused: %w", err)
 	}
-	c.memo.sent++
-	c.sent++
 	// The governor is resolved per request, so a changed noise profile applies.
 	client := *c.client
-	client.Transport = egress.Current().Transport(replayToolName, c.client.Transport)
+	client.Transport = egress.Current().Transport(replayToolName, replaySender{c, c.client.Transport})
 	return client.Do(req.WithContext(ctx))
 }
 
@@ -405,9 +452,6 @@ func (c *gatedReplayClient) allow(ctx context.Context, req *http.Request) error 
 		}
 	default:
 		return fmt.Errorf("method %s is not replayed", req.Method)
-	}
-	if c.memo.sent >= replayMaxRequests {
-		return errors.New("the replay requests of this finding are used up")
 	}
 	rawURL := req.URL.String()
 	if err := replayOverrideRefusal(rawURL, req.Header, body); err != nil {
