@@ -8,9 +8,12 @@ All notable changes to this project are documented in this file. The format is b
 
 | GAUNTLET | ARTEX release | Merged up to | Excluded |
 | --- | --- | --- | --- |
+| 0.7.2-gauntlet.2 | v0.7.2 | `637bdd63f65f6c4c6d0471d2c301dec7c15fd626` (19 commits after the previous sync) | nothing |
 | 0.7.2-gauntlet.1 | v0.7.2 | `5f504c424da3886668c925a46ddc41609e8cc1d4` (45 commits after the previous sync) | nothing |
 
 ## [Unreleased]
+
+## [0.7.2-gauntlet.2] - 2026-12-25
 
 ### Added
 
@@ -25,6 +28,16 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 
 - **A host that bans GAUNTLET is left alone until the ban ends.** On a test behind a WAF, six intents started during one 40 minute ban and spent about 8.7 million tokens on 9 requests. GAUNTLET now recognises a ban of the whole host: a 429 or 503 with a `Retry-After` of 2 minutes or more on two routes, one of them a page that opened before, or 10 identical 403, 406 or 429 answers in a row to plain reads of pages that opened before. Refused payloads, forbidden pages or sections and rate limits of a login route do not count. During the ban its open intents wait, the other hosts go on, and no planner round is spent when nothing else is left. At the end of `Retry-After` (24 hours at most), or after 1 to 30 minutes when the host gave no end, one `GET /` decides whether work starts again. When every host in play is banned for longer than the time that is left, the task is paused with the reason. Resuming it asks the hosts at once. Nothing tries to get around a ban. The planner also sees what each host cost and gave, with a value `mu` that rises for a host that took much of the recent spend and gave little; at equal priority, intents on such a host start after the others.
+
+- **A finding replay waits for a host ban too.** The ban above holds back new intents only, so the replay that confirms SSTI findings would still have reached the host. It now sends nothing to a host that banned this client, and stops when a ban starts between two of its requests. The finding stays `not_assessed` with the reason, and the next report on it after the ban replays it.
+
+- **`docker-compose.ghcr.yml` pulls this fork's images.** It used ARTEX's images, which lack everything GAUNTLET adds. The default is now `ghcr.io/pumpkinzomb/gauntlet*` at `0.7.2-gauntlet.1`. **Upgrade note:** an `ARTEX_IMAGE_TAG` in `.env` that names an ARTEX release, such as `0.7.1`, does not exist there: set it to a release of this fork or remove it. Back up the database first; an older ARTEX panel does not start on it afterwards.
+
+### Fixed
+
+- **Smaller fixes from upstream.** A credential that contains another one is masked whole in chat messages. The temporary files of a large workspace upload are removed. The stagnation detector keeps 32 MiB of response bodies at most, and `json.Marshal` in a tamper hook is checked against the memory limit before it runs. A HAR file with WebSocket entries can be imported, page titles are decoded from the charset the page declares, and an MCP server may write its `text/event-stream` type in any case. `Accept-Encoding: gzip;q=0` is honoured, a triage confidence of `NaN` is refused, and replayed thinking blocks count in the size of a side question. Compose passes the stateful guard and task host settings on, and `.env.*` files stay out of git and the Docker build. Release notes are found when the changelog heading has extra spaces.
+
+- **The README no longer says that this fork has no release and no images.**
 
 ## [0.7.2-gauntlet.1] - 2026-12-25
 
