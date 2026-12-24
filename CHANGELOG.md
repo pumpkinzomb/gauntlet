@@ -6,9 +6,14 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
+- **The web UI opens in the dark theme for new users.** A saved light, dark or system choice still wins, and saved preferences now last a year instead of seven days. Font choices whose files never shipped (they all rendered as Geist) are gone from Preferences; a saved one falls back to Geist.
+- **The dashboard no longer shows a zero it cannot vouch for.** Traffic and confirmed findings are server totals rather than the length of a capped page, a source that fails shows as "Could not load" or "Stale", and the token chart stops counting cache reads twice.
+- **Deleting an LLM profile or provider asks first.**
 - **Run budgets are on by default.** A task is capped at 5,000,000 tokens, 300 turns and a cost of 50.00, one worker run at 1,500,000 tokens, 60 turns and 15.00. The `ARTEX_{TASK,INTENT}_BUDGET_{TOKENS,TURNS,COST}` variables override each cap and `0` lifts it. Spend is counted over a task's whole life, so a task that already used more than the default cannot be resumed until the cap is raised. The planner and workers see the remaining budget in their context.
 
 ### Added
+
+- **Korean UI.** Every interface string is translated, with a bundled Noto Sans KR face for Hangul.
 
 - **SSTI findings are confirmed by replay.** A server-side template injection finding that passes the quote check is replayed with a random multiplication and a negative control, inside the task's approved scope, and is verified only when that confirms it. It is refuted and left unverified only when everything quoted was tested and nothing was evaluated; a replay that left anything untested or undecided leaves it `not_assessed`. Only GET is replayed unless `ARTEX_VERIFY_REPLAY_POST=1`, and a request with a method override is never replayed. Migration 0051 adds `findings.confirmation_method` (`quote`, `replay`, `cors-header`), returned by the findings API and shown on a verified finding.
 

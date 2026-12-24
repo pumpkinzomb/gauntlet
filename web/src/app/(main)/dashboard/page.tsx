@@ -921,8 +921,8 @@ export default function DashboardPage() {
 
           {/* Right: daily bar chart */}
           <div className="flex min-h-0 flex-col">
-            <div className="mb-2 flex items-center justify-between">
-              <div className="flex gap-3 text-xs text-muted-foreground">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                 {(["uncached", "cacheRead", "output"] as const).map((k) => (
                   <span key={k} className="flex items-center gap-1">
                     <span
@@ -1025,9 +1025,11 @@ export default function DashboardPage() {
             </div>
             <div className="flex items-center gap-2">
               <StaleMark state={activityState} />
-              <span className="text-xs text-muted-foreground">
-                {t("Latest {count}", { count: activity.filter((a) => a.kind !== "usage").length })}
-              </span>
+              {known(activityState) && (
+                <span className="text-xs text-muted-foreground">
+                  {t("Latest {count}", { count: activity.filter((a) => a.kind !== "usage").length })}
+                </span>
+              )}
               <Link
                 href="/function/tasks"
                 className="flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground"
@@ -1265,7 +1267,7 @@ export default function DashboardPage() {
             </div>
           ) : (
             <>
-              <div className="mb-3 flex items-end gap-2" style={{ height: 52 }}>
+              <div className="mb-3 flex items-end gap-2" style={{ height: 80 }}>
                 {trafficByCodes.map(({ code, n }) => (
                   <div key={code} className="flex flex-1 flex-col items-center gap-1">
                     <span className="text-xs tabular-nums text-muted-foreground">{n}</span>

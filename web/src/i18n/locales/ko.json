@@ -1727,7 +1727,7 @@
   "Pending approvals": "대기 중인 승인",
   "Pending approvals ({count})": "대기 중인 승인({count})",
   "Penetration test report (Markdown)": "침투 테스트 보고서(Markdown)",
-  "per page": "페이지당",
+  "per page": "개씩 보기",
   "Rows per page": "페이지당 행 수",
   "Permanent delete failed: {error}": "영구 삭제 실패: {error}",
   "Permanently delete": "영구 삭제",
