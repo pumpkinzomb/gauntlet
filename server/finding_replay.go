@@ -28,6 +28,7 @@ import (
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/internal/managementnet"
 	"github.com/Autumn-27/artex/sandbox"
+	"github.com/Autumn-27/artex/traffic"
 )
 
 // Stage 2 of finding verification (agent/verification_engine.go): the server
@@ -43,7 +44,9 @@ import (
 //  4. no deny or ask intercept rule matches it (replayRuleSubjects);
 //  5. the target gate (GateRenderedURL, then the pinned dialer) and, in
 //     ARTEX_SANDBOX=required, the task's egress policy;
-//  6. the stateful target guard, then the egress governor, as for any tool.
+//  6. the host has not banned this client (target_ban.go), when the request is
+//     checked and again when it leaves;
+//  7. the stateful target guard, then the egress governor, as for any tool.
 //
 // Redirects are not followed. Any refusal leaves the replay inconclusive; it
 // never widens scope and never asks the model-facing judge to allow it.
@@ -380,6 +383,21 @@ func (c *gatedReplayClient) open(task *Task) error {
 	return nil
 }
 
+// banned refuses a host that banned this client. The engine only holds back new
+// intents during a ban, so without this a replay would still reach the host.
+// After a resume the ban stands until its one light request was answered.
+func (c *gatedReplayClient) banned(u *url.URL) error {
+	if c.s.m.stagnation == nil {
+		return nil
+	}
+	host := jepaHost(u)
+	bans, _ := c.s.m.stagnation.health.Bans(c.task.ID)
+	if slices.ContainsFunc(bans, func(b traffic.TargetBan) bool { return b.Host == host }) {
+		return fmt.Errorf("%s banned this client; report the finding again once the ban has ended", host)
+	}
+	return nil
+}
+
 func (c *gatedReplayClient) paused() bool {
 	return c.task.lifecycleSnapshot().Paused || c.s.engine.IsPaused(c.task.ID)
 }
@@ -399,6 +417,10 @@ func (s replaySender) RoundTrip(req *http.Request) (*http.Response, error) {
 		refused = errors.New("refused: the finding's task is paused")
 	case s.c.memo.sent >= replayMaxRequests:
 		refused = errors.New("refused: the replay requests of this finding are used up")
+	default:
+		if err := s.c.banned(req.URL); err != nil {
+			refused = fmt.Errorf("refused: %w", err)
+		}
 	}
 	if refused != nil {
 		if req.Body != nil {
@@ -429,7 +451,7 @@ func (c *gatedReplayClient) Do(req *http.Request) (*http.Response, error) {
 	return client.Do(req.WithContext(ctx))
 }
 
-// allow applies gates 2 to 6 to one request as it is about to be sent.
+// allow applies gates 2 to 7 to one request as it is about to be sent.
 func (c *gatedReplayClient) allow(ctx context.Context, req *http.Request) error {
 	var body []byte
 	if req.GetBody != nil {
@@ -458,6 +480,9 @@ func (c *gatedReplayClient) allow(ctx context.Context, req *http.Request) error 
 		return err
 	}
 	if err := c.authorize(ctx, req.URL); err != nil {
+		return err
+	}
+	if err := c.banned(req.URL); err != nil {
 		return err
 	}
 	if ic := c.s.m.interceptor; ic != nil {

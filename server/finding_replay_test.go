@@ -320,6 +320,70 @@ func TestReplayDoesNotClearDecoyMark(t *testing.T) {
 	marked("after")
 }
 
+// banTarget makes the task see host (host:port) ban this client: two pages that
+// opened before answer 429 with a long Retry-After.
+func (x replayFixture) banTarget(t *testing.T, host string) {
+	t.Helper()
+	for _, status := range []int{200, 429} {
+		for _, page := range []string{"/", "/login"} {
+			x.s.m.stagnation.health.Observe(traffic.TargetHealthSample{TaskID: strconv.FormatInt(x.taskID, 10), Host: host, Method: "GET",
+				Path: page, Template: page, StatusCode: status, Header: http.Header{"Retry-After": {"2400"}}, At: time.Now()})
+		}
+	}
+	if bans, _ := x.s.m.stagnation.health.Bans(strconv.FormatInt(x.taskID, 10)); len(bans) == 0 {
+		t.Fatalf("%s is not banned", host)
+	}
+}
+
+// A host that banned this client gets no replay until the ban is over, also when
+// the operator resumed the task and the check of the ban is still due.
+func TestReplayWaitsForHostBan(t *testing.T) {
+	srv, hits := replayTarget(t, "")
+	x := newReplayFixture(t, "ssti", srv.URL+"/ssti", hits, 200)
+	x.allow(t)
+	host, health := strings.TrimPrefix(srv.URL, "http://"), x.s.m.stagnation.health
+	x.banTarget(t, host)
+	for _, when := range []string{"during the ban", "after a resume"} {
+		status, note, method := x.verify(t)
+		if status != db.VerificationNotAssessed || method != db.ConfirmationQuote || hits.Load() != 0 ||
+			!strings.HasPrefix(note, replayNotRunPrefix) || !strings.Contains(note, "banned this client") {
+			t.Fatalf("%s: status=%s note=%q method=%s hits=%d", when, status, note, method, hits.Load())
+		}
+		health.RecheckBans(strconv.FormatInt(x.taskID, 10))
+	}
+	due := health.DueBanChecks(strconv.FormatInt(x.taskID, 10))
+	if len(due) != 1 {
+		t.Fatalf("ban checks due: %+v", due)
+	}
+	if _, ok := health.FinishBanCheck(due[0], traffic.BanCheck{Status: 200}); !ok {
+		t.Fatal("the ban did not end")
+	}
+	if status, note, method := x.verify(t); status != db.VerificationVerified || method != db.ConfirmationReplay || hits.Load() != 2 {
+		t.Fatalf("after the ban: status=%s note=%q method=%s hits=%d", status, note, method, hits.Load())
+	}
+}
+
+// Another port of the host is another target, and a ban that starts between two
+// requests of a replay stops the second one.
+func TestReplayStopsWhenHostBansMidway(t *testing.T) {
+	var x replayFixture
+	var hits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 1 {
+			x.banTarget(t, r.Host)
+		}
+		fmt.Fprintf(w, "Hello rendered %s", r.URL.Query().Get("name"))
+	}))
+	t.Cleanup(srv.Close)
+	x = newReplayFixture(t, "ssti", srv.URL+"/echo", &hits, 200)
+	x.allow(t)
+	x.banTarget(t, "127.0.0.1:1")
+	status, note, method := x.verify(t)
+	if status != db.VerificationNotAssessed || method != db.ConfirmationQuote || hits.Load() != 1 || !strings.Contains(note, "banned this client") {
+		t.Fatalf("status=%s note=%q method=%s hits=%d", status, note, method, hits.Load())
+	}
+}
+
 // With capture on, the replay leaves through the recording proxy like the
 // agent's traffic, and its pinned upstream leg is gated too.
 func TestReplayThroughRecordingProxy(t *testing.T) {
