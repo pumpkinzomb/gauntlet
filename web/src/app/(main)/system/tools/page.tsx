@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlayIcon, PlusIcon, RotateCcwIcon, SaveIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
+import { PageHeader } from "@/components/page-header";
 import { ReadErrorNotice } from "@/components/read-error-notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -186,7 +187,7 @@ function ToolEditor({
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4">
         {readErrors}
         {trafficGated && (
-          <div className="border-amber-500/40 bg-amber-500/10 text-muted-foreground rounded-md border px-3 py-2 text-xs">
+          <div className="border-warning/40 bg-warning/12 text-muted-foreground rounded-md border px-3 py-2 text-xs">
             {(() => {
               const [before, after] = t("This tool depends on {capture}.").split("{capture}");
               return (
@@ -410,14 +411,12 @@ export default function ToolsPage() {
     ));
 
   return (
-    <div className="flex flex-1 flex-col gap-4 md:gap-6">
+    <div className="flex flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t("Tools")}</h1>
-          <p className="text-muted-foreground text-sm">
-            {t("Descriptions/bindings for system tools, plus custom tools (command/script/http)")}
-          </p>
-        </div>
+        <PageHeader
+          title={t("Tools")}
+          description={t("Descriptions/bindings for system tools, plus custom tools (command/script/http)")}
+        />
         <div className="relative w-64">
           <SearchIcon className="text-muted-foreground absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2" />
           <Input
@@ -438,10 +437,10 @@ export default function ToolsPage() {
         </TabsList>
 
         <TabsContent value="system">
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("System tools")}</CardTitle>
-              <CardDescription>
+          <div className="flex flex-col gap-3 pt-2">
+            <div>
+              <h2 className="font-semibold text-base">{t("System tools")}</h2>
+              <p className="text-muted-foreground">
                 {toolsQuery.data !== undefined &&
                   (query.trim()
                     ? t(
@@ -451,9 +450,9 @@ export default function ToolsPage() {
                     : t("{total} total; click a card to edit the description, parameter defaults and agent bindings", {
                         total: allSystemCount,
                       }))}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+              </p>
+            </div>
+            <div>
               {toolsPending ||
                 (systemTools.length === 0 ? (
                   <p className="text-muted-foreground py-6 text-center text-sm">
@@ -472,17 +471,17 @@ export default function ToolsPage() {
                     ))}
                   </div>
                 ))}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </TabsContent>
 
         <TabsContent value="custom">
-          <Card>
-            <CardHeader>
+          <div className="flex flex-col gap-3 pt-2">
+            <div>
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <CardTitle>{t("Custom tools")}</CardTitle>
-                  <CardDescription>
+                  <h2 className="font-semibold text-base">{t("Custom tools")}</h2>
+                  <p className="text-muted-foreground">
                     {toolsQuery.data !== undefined &&
                       (query.trim()
                         ? t("shell/command/script/http, {count} / {total} matching; click a card to edit", {
@@ -493,14 +492,14 @@ export default function ToolsPage() {
                             "shell (bash declaration) / command (command template) / script (Python) / http (API), {total} total; click a card to edit",
                             { total: allCustomCount },
                           ))}
-                  </CardDescription>
+                  </p>
                 </div>
                 <Button size="sm" onClick={() => dispatch({ type: "customToolCreateStarted" })}>
                   <PlusIcon /> {t("Create custom tool")}
                 </Button>
               </div>
-            </CardHeader>
-            <CardContent>
+            </div>
+            <div>
               {toolsPending ||
                 (customTools.length === 0 ? (
                   <p className="text-muted-foreground py-6 text-center text-sm">
@@ -519,8 +518,8 @@ export default function ToolsPage() {
                     ))}
                   </div>
                 ))}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </TabsContent>
       </Tabs>
 

@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 
 import { AssetDslSearch } from "@/components/asset-dsl-search";
+import { PageHeader } from "@/components/page-header";
 import { ScopeTextEditor } from "@/components/scope-text-editor";
 import {
   AlertDialog,
@@ -71,13 +72,13 @@ import { useActiveCompanyID } from "@/stores/company/company-store";
 import { assetsPageReducer, initialAssetsPageState } from "./_state/assets-page.reducer";
 
 const METHOD_COLOR: Record<string, string> = {
-  GET: "bg-emerald-100 text-emerald-700",
-  POST: "bg-blue-100 text-blue-700",
-  PUT: "bg-amber-100 text-amber-700",
-  PATCH: "bg-orange-100 text-orange-700",
-  DELETE: "bg-red-100 text-red-700",
-  HEAD: "bg-purple-100 text-purple-700",
-  OPTIONS: "bg-slate-100 text-slate-600",
+  GET: "bg-success/12 text-success",
+  POST: "bg-info/12 text-info",
+  PUT: "bg-warning/12 text-warning",
+  PATCH: "bg-warning/12 text-warning",
+  DELETE: "bg-danger/12 text-danger",
+  HEAD: "bg-agent/12 text-agent",
+  OPTIONS: "bg-muted text-muted-foreground",
 };
 
 function MethodBadge({ method }: { method: string }) {
@@ -279,9 +280,7 @@ export default function AssetsPage() {
   return (
     <div className="flex h-[calc(100vh-6rem)] min-h-0 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t("Assets")}</h1>
-        </div>
+        <PageHeader title={t("Assets")} />
         <div className="flex flex-wrap items-center justify-end gap-3">
           <span className="whitespace-nowrap text-sm text-muted-foreground tabular-nums">
             {t("{count} assets in total", { count: totalAssets })}
@@ -598,12 +597,7 @@ export default function AssetsPage() {
               const href = isHttp ? httpHref(a.url) : undefined;
               if (href) {
                 domainCell = (
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-blue-600 hover:underline dark:text-blue-400"
-                  >
+                  <a href={href} target="_blank" rel="noreferrer" className="text-info hover:underline ">
                     {a.domain || a.url}
                   </a>
                 );
@@ -781,7 +775,7 @@ export default function AssetsPage() {
                 </p>
                 <label
                   htmlFor="delete-assets-opt"
-                  className="flex cursor-pointer items-center gap-2.5 rounded-md border p-3 hover:bg-muted/50"
+                  className="flex cursor-pointer items-center gap-2 rounded-md border p-3 hover:bg-muted/50"
                 >
                   <Checkbox
                     id="delete-assets-opt"

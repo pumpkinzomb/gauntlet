@@ -177,11 +177,11 @@ function ReportReader({ report, viewport }: { report: string; viewport: React.Re
         aria-label={t("Report")}
         onScroll={trackSection}
         className={cn(
-          "relative h-(--reader-height) min-w-0 @3xl:flex-1 overflow-auto @3xl:px-8 px-4 py-5 [overflow-wrap:anywhere]",
+          "relative h-(--reader-height) min-w-0 @3xl:flex-1 overflow-auto @3xl:px-8 px-4 py-4 [overflow-wrap:anywhere]",
           "[&>div]:mx-auto [&>div]:max-w-[84ch] [&>div]:space-y-3 [&_li]:leading-relaxed",
           "[&_h1]:font-semibold [&_h1]:text-xl [&_h1]:tracking-tight",
           "[&_h2]:mt-7 [&_h2]:border-b [&_h2]:pb-2 [&_h2]:font-semibold [&_h2]:text-lg",
-          "[&_h3]:mt-5 [&_h3]:font-semibold [&_h3]:text-base [&_h4]:mt-4 [&_h4]:font-semibold",
+          "[&_h3]:mt-4 [&_h3]:font-semibold [&_h3]:text-base [&_h4]:mt-4 [&_h4]:font-semibold",
           "[&_hr]:my-6 [&_pre]:p-4 [&_td]:py-1.5 [&_th]:py-2",
         )}
       >

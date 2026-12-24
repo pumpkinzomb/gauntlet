@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { PageHeader } from "@/components/page-header";
 import { ReadErrorNotice } from "@/components/read-error-notice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -398,11 +399,8 @@ export default function SystemSettingsPage() {
   const braveNeedsKey = webSearch && backend === "brave-free" && !braveKeySet;
 
   return (
-    <div className="flex flex-1 flex-col gap-4 md:gap-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">{t("System settings")}</h1>
-        <p className="text-muted-foreground text-sm">{t("Global runtime switches")}</p>
-      </div>
+    <div className="flex flex-1 flex-col gap-4">
+      <PageHeader title={t("System settings")} description={t("Global runtime switches")} />
       {!loaded && settingsQuery.isError && (
         <ReadErrorNotice error={settingsQuery.error} onRetry={() => void settingsQuery.refetch()} />
       )}
@@ -412,8 +410,8 @@ export default function SystemSettingsPage() {
           would stretch the row to the tallest card and leave blank space beside the others, while columns
           balance-fill by content height. Card spacing uses mb rather than gap — in a multi-column layout
           column-gap only covers the gaps between columns; row spacing must come from the children. */}
-      <div className="columns-1 gap-4 md:gap-6 lg:columns-2">
-        <Card className="mb-4 break-inside-avoid md:mb-6">
+      <div className="columns-1 gap-4 lg:columns-2">
+        <Card className="mb-4 break-inside-avoid">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <RadioTowerIcon className="size-4" />
@@ -446,7 +444,7 @@ export default function SystemSettingsPage() {
               />
             </div>
             {loaded && !trafficCapture && (
-              <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
+              <p className="rounded-md border border-warning/30 bg-warning/12 px-3 py-2 text-xs text-warning">
                 {t(
                   "Traffic capture is off: findings stay recorded, but captured HTTP traffic is required for provable findings.",
                 )}
@@ -455,7 +453,7 @@ export default function SystemSettingsPage() {
           </CardContent>
         </Card>
 
-        <Card className="mb-4 break-inside-avoid md:mb-6">
+        <Card className="mb-4 break-inside-avoid">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <EraserIcon className="size-4" />
@@ -499,7 +497,7 @@ export default function SystemSettingsPage() {
         <DNSLogCard />
         <SSRFVerificationCard />
 
-        <Card className="mb-4 break-inside-avoid md:mb-6">
+        <Card className="mb-4 break-inside-avoid">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <RadioTowerIcon className="size-4" />
@@ -531,7 +529,7 @@ export default function SystemSettingsPage() {
           </CardContent>
         </Card>
 
-        <Card className="mb-4 break-inside-avoid md:mb-6">
+        <Card className="mb-4 break-inside-avoid">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <RadioTowerIcon className="size-4" />
@@ -654,7 +652,7 @@ export default function SystemSettingsPage() {
 
         <ProxyPoolCard />
 
-        <Card className="mb-4 break-inside-avoid md:mb-6">
+        <Card className="mb-4 break-inside-avoid">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <ShieldAlertIcon className="size-4" />
@@ -700,7 +698,7 @@ export default function SystemSettingsPage() {
           </CardContent>
         </Card>
 
-        <Card className="mb-4 break-inside-avoid md:mb-6">
+        <Card className="mb-4 break-inside-avoid">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <FlaskConicalIcon className="size-4" />
@@ -731,7 +729,7 @@ export default function SystemSettingsPage() {
           </CardContent>
         </Card>
 
-        <Card className="mb-4 break-inside-avoid md:mb-6">
+        <Card className="mb-4 break-inside-avoid">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <SearchIcon className="size-4" />
@@ -823,7 +821,7 @@ export default function SystemSettingsPage() {
               <div className="flex flex-col gap-2">
                 <Label htmlFor="brave-key" className="text-sm font-normal text-muted-foreground">
                   Brave Search API Key
-                  {braveKeySet && <span className="ms-2 text-xs text-emerald-500">{t("Configured")}</span>}
+                  {braveKeySet && <span className="ms-2 text-xs text-success">{t("Configured")}</span>}
                 </Label>
                 <div className="flex items-center gap-2">
                   <Input
@@ -844,7 +842,7 @@ export default function SystemSettingsPage() {
                   </Button>
                 </div>
                 {braveNeedsKey && (
-                  <p className="text-xs text-amber-500">
+                  <p className="text-xs text-warning">
                     {t(
                       "Brave is selected but no key is configured — the search tool stays disabled until you save one.",
                     )}
@@ -862,7 +860,7 @@ export default function SystemSettingsPage() {
               <div className="flex flex-col gap-2">
                 <Label htmlFor="tavily-key" className="text-sm font-normal text-muted-foreground">
                   Tavily Search API Key
-                  {tavilyKeySet && <span className="ms-2 text-xs text-emerald-500">{t("Configured")}</span>}
+                  {tavilyKeySet && <span className="ms-2 text-xs text-success">{t("Configured")}</span>}
                 </Label>
                 <div className="flex items-center gap-2">
                   <Input
@@ -887,7 +885,7 @@ export default function SystemSettingsPage() {
                   </Button>
                 </div>
                 {webSearch && backend === "tavily" && !tavilyKeySet && (
-                  <p className="text-xs text-amber-500">
+                  <p className="text-xs text-warning">
                     {t(
                       "Tavily is selected but no key is configured — the search tool stays disabled until you save one.",
                     )}
@@ -903,7 +901,7 @@ export default function SystemSettingsPage() {
               <div className="flex flex-col gap-2">
                 <Label htmlFor="keenable-key" className="text-sm font-normal text-muted-foreground">
                   {t("Keenable Search API Key (optional)")}
-                  {keenableKeySet && <span className="ms-2 text-xs text-emerald-500">{t("Configured")}</span>}
+                  {keenableKeySet && <span className="ms-2 text-xs text-success">{t("Configured")}</span>}
                 </Label>
                 <div className="flex items-center gap-2">
                   <Input
@@ -984,7 +982,7 @@ export default function SystemSettingsPage() {
           </CardContent>
         </Card>
 
-        <Card className="mb-4 break-inside-avoid md:mb-6">
+        <Card className="mb-4 break-inside-avoid">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <RadioTowerIcon className="size-4" />
@@ -1017,7 +1015,7 @@ export default function SystemSettingsPage() {
           </CardContent>
         </Card>
 
-        <Card className="mb-4 break-inside-avoid md:mb-6">
+        <Card className="mb-4 break-inside-avoid">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <CpuIcon className="size-4" />
@@ -1049,7 +1047,7 @@ export default function SystemSettingsPage() {
           </CardContent>
         </Card>
 
-        <Card className="mb-4 break-inside-avoid md:mb-6">
+        <Card className="mb-4 break-inside-avoid">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <KeyboardIcon className="size-4" />
@@ -1140,7 +1138,7 @@ function DNSLogCard() {
     }
   };
   return (
-    <Card className="mb-4 break-inside-avoid md:mb-6" data-testid="dnslog-settings">
+    <Card className="mb-4 break-inside-avoid" data-testid="dnslog-settings">
       <CardHeader>
         <CardTitle>DNSLog (Interactsh)</CardTitle>
       </CardHeader>

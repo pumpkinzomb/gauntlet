@@ -141,7 +141,7 @@ export function FindingEvidenceView({ finding }: { finding: Finding }) {
         {evidence ? (
           <ScrollToEndArea key={String(raw)} contentKey={finding.evidence} viewportClassName="max-h-[52dvh]">
             {raw ? (
-              <pre className="whitespace-pre-wrap rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-5">
+              <pre className="whitespace-pre-wrap rounded-md bg-muted/50 p-3 font-mono text-xs leading-5">
                 {finding.evidence}
               </pre>
             ) : (
@@ -152,7 +152,7 @@ export function FindingEvidenceView({ finding }: { finding: Finding }) {
           <p className="text-muted-foreground">{t("(no evidence)")}</p>
         )}
         {finding.counterevidence?.trim() && (
-          <section className="border-amber-500/60 border-s-2 ps-3">
+          <section className="border-warning/60 border-s-2 ps-3">
             <h3 className="mb-1 font-medium">{t("Counterevidence")}</h3>
             <p className="whitespace-pre-wrap leading-relaxed">{finding.counterevidence}</p>
           </section>

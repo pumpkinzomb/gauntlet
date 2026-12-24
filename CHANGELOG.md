@@ -33,6 +33,14 @@ All notable changes to this project are documented in this file. The format is b
 
 - **`docker-compose.ghcr.yml` pulls this fork's images.** It used ARTEX's images, which lack everything GAUNTLET adds. The default is now `ghcr.io/pumpkinzomb/gauntlet*` at `0.7.2-gauntlet.1`. **Upgrade note:** an `ARTEX_IMAGE_TAG` in `.env` that names an ARTEX release, such as `0.7.1`, does not exist there: set it to a release of this fork or remove it. Back up the database first; an older ARTEX panel does not start on it afterwards.
 
+- **The web UI is laid out for triage.** The dashboard, the findings list and detail, and the task overview now answer in the same order: what needs you, what is running, what was found, what it cost. The dashboard opens with a "Needs attention" list of pending approvals, stalled tasks, findings to triage and missing setup. Tables use one compact row height, pages share one header, and panels are no longer nested.
+
+- **Status colors come from the theme.** Success, warning, danger and the other states are named tokens that keep a 4.5:1 contrast in every preset, light and dark, and replace about 600 fixed colors. The coverage graph follows the theme, and the exploration graph opens on the newest running intent.
+
+- **A task tab that cannot load its data says so.** The overview and the exploration graph showed a zero or an empty state when a request failed.
+
+- **The logo is drawn lighter.** The same G and lettering, with thinner strokes and even letter spacing.
+
 ### Fixed
 
 - **Smaller fixes from upstream.** A credential that contains another one is masked whole in chat messages. The temporary files of a large workspace upload are removed. The stagnation detector keeps 32 MiB of response bodies at most, and `json.Marshal` in a tamper hook is checked against the memory limit before it runs. A HAR file with WebSocket entries can be imported, page titles are decoded from the charset the page declares, and an MCP server may write its `text/event-stream` type in any case. `Accept-Encoding: gzip;q=0` is honoured, a triage confidence of `NaN` is refused, and replayed thinking blocks count in the size of a side question. Compose passes the stateful guard and task host settings on, and `.env.*` files stay out of git and the Docker build. Release notes are found when the changelog heading has extra spaces.

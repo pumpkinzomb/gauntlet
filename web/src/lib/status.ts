@@ -5,29 +5,39 @@ import { t } from "@/i18n";
 
 export type Tone = "neutral" | "blue" | "green" | "amber" | "red" | "rose" | "violet" | "slate";
 
-// Light-mode text stays at 4.5:1 or more over its own tint, on a card and on a muted
-// (hovered or selected) row. Amber and emerald are lighter hues and need the 800 shade.
+// Colours come from the semantic tokens in globals.css, which hold 4.5:1 over their own tint in every preset.
 export const toneClasses: Record<Tone, string> = {
   neutral: "bg-muted text-muted-foreground border-transparent",
-  blue: "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/20",
-  green: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-400 border-emerald-500/20",
-  amber: "bg-amber-500/10 text-amber-800 dark:bg-amber-500/15 dark:text-amber-400 border-amber-500/20",
-  red: "bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/20",
+  blue: "bg-info/12 text-info border-info/25",
+  green: "bg-success/12 text-success border-success/25",
+  amber: "bg-warning/12 text-warning border-warning/25",
+  red: "bg-danger/12 text-danger border-danger/25",
   // rose is used for "Critical" — a solid high-emphasis fill clearly above the soft red outline of "High".
-  rose: "bg-rose-600 text-white border-rose-600 dark:bg-rose-600 dark:text-white",
-  violet: "bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-500/20",
-  slate: "bg-slate-500/15 text-slate-700 dark:text-slate-400 border-slate-500/20",
+  rose: "bg-critical text-critical-foreground border-critical",
+  violet: "bg-agent/12 text-agent border-agent/25",
+  slate: "bg-muted text-muted-foreground border-border",
+};
+
+export const toneText: Record<Tone, string> = {
+  neutral: "text-muted-foreground",
+  blue: "text-info",
+  green: "text-success",
+  amber: "text-warning",
+  red: "text-danger",
+  rose: "text-danger",
+  violet: "text-agent",
+  slate: "text-muted-foreground",
 };
 
 export const toneDot: Record<Tone, string> = {
   neutral: "bg-muted-foreground",
-  blue: "bg-blue-500",
-  green: "bg-emerald-500",
-  amber: "bg-amber-500",
-  red: "bg-red-500",
-  rose: "bg-white",
-  violet: "bg-violet-500",
-  slate: "bg-slate-500",
+  blue: "bg-info",
+  green: "bg-success",
+  amber: "bg-warning",
+  red: "bg-danger",
+  rose: "bg-critical-foreground",
+  violet: "bg-agent",
+  slate: "bg-muted-foreground",
 };
 
 interface StatusMeta {
@@ -141,9 +151,9 @@ export function statusMeta(domain: StatusDomain, key: string): StatusMeta {
 
 // HTTP response status code → text colour (5xx red, 4xx amber, 3xx blue, 2xx green).
 export function httpStatusTone(code: number): string {
-  if (code >= 500) return "text-red-700 dark:text-red-400";
-  if (code >= 400) return "text-amber-800 dark:text-amber-400";
-  if (code >= 300) return "text-blue-700 dark:text-blue-400";
-  if (code >= 200) return "text-emerald-700 dark:text-emerald-400";
+  if (code >= 500) return "text-danger";
+  if (code >= 400) return "text-warning";
+  if (code >= 300) return "text-info";
+  if (code >= 200) return "text-success";
   return "text-muted-foreground";
 }

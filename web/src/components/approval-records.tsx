@@ -143,7 +143,7 @@ function DecidedByBadge({ row }: { row: InterceptApprovalRow }) {
   // own colour so it never reads as a human approval.
   if (row.decided_by === "turbo") {
     return (
-      <Badge variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-300">
+      <Badge variant="outline" className="border-warning/50 text-warning">
         {decidedByLabels.turbo}
       </Badge>
     );
@@ -548,8 +548,8 @@ export function ApprovalDetail({
   if (audit?.model_fallback) initialLabel = t("Model error fallback");
 
   return (
-    <div className="flex min-w-0 flex-col gap-4 p-3 sm:p-5">
-      <div className="grid min-w-0 gap-5 rounded-xl border bg-muted/20 p-4 lg:grid-cols-2">
+    <div className="flex min-w-0 flex-col gap-4 p-3 sm:p-4">
+      <div className="grid min-w-0 gap-4 rounded-lg border bg-muted/20 p-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
           <CodeBlock
             label={t("{agent} · tool request", { agent: current.agent_name || current.conv_agent_key || t("Agent") })}
@@ -679,7 +679,7 @@ export function ApprovalDetail({
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent className="pt-4">
-            <div className="flex min-w-0 flex-col gap-5">
+            <div className="flex min-w-0 flex-col gap-4">
               {audit.model_input ? (
                 <ModelReviewContext input={audit.model_input} />
               ) : (
@@ -1165,7 +1165,7 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
   };
   const title = taskId ? t("Interception approval") : t("Approval records");
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <ClipboardListIcon className="size-5 text-muted-foreground" />
@@ -1293,7 +1293,7 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
         </Alert>
       ) : null}
       {pending.length ? (
-        <section className="overflow-hidden rounded-xl border">
+        <section className="overflow-hidden rounded-lg border">
           <div className="flex items-center gap-2 border-b bg-muted/40 px-4 py-3 font-medium text-sm">
             <ShieldAlertIcon className="size-4" />
             {t("Pending ({count})", { count: pending.length })}
@@ -1380,7 +1380,7 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <section className="overflow-hidden rounded-xl border">
+      <section className="overflow-hidden rounded-lg border">
         <div className="border-b px-4 py-3 font-medium text-sm">
           {filtered ? t("Filtered results ({total})", { total }) : t("All records ({total})", { total })}
         </div>

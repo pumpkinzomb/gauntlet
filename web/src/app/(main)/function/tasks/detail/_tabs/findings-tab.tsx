@@ -4,17 +4,18 @@ import * as React from "react";
 
 import Link from "next/link";
 
-import { ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, ChevronRightIcon, InfoIcon } from "lucide-react";
+import { ActivityIcon, ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, ChevronRightIcon, InfoIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { FindingEvidenceView } from "@/components/finding-evidence-view";
 import { FindingSummary } from "@/components/finding-summary";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusText } from "@/components/status-text";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from "@/components/ui/select";
-import { intlLocale, t } from "@/i18n";
+import { t } from "@/i18n";
 import { api } from "@/lib/api";
+import { formatShortDateTime } from "@/lib/format";
 import { setVisibleInterval } from "@/lib/polling";
 import { useStoredSortPreference } from "@/lib/sort-preference";
 import { statusMeta } from "@/lib/status";
@@ -64,21 +65,23 @@ function Row({
 
   return (
     <div className="border-b last:border-b-0">
-      <div className="flex @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_10rem_10rem_11rem] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm hover:bg-accent/40">
+      <div className="flex @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_3rem_9rem_14rem] min-h-9 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1 hover:bg-muted/50">
         <button
           type="button"
           aria-expanded={open}
           aria-controls={open ? panelId : undefined}
           onClick={() => setOpen((o) => !o)}
-          className="flex w-full min-w-0 items-start gap-2 rounded text-start focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full min-w-0 items-center gap-2 rounded text-start focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronRightIcon
-            className={cn("mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")}
+            className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")}
           />
-          <span className="grid min-w-0 flex-1 @2xl:grid-cols-[6rem_minmax(0,1fr)] grid-cols-1 items-start gap-x-2 gap-y-1">
-            <StatusBadge domain="severity" value={f.severity} dot className="w-fit max-w-full whitespace-normal" />
-            <span className="flex min-w-0 flex-col items-start gap-1">
-              <span className={cn("max-w-full font-medium", open ? "wrap-anywhere" : "truncate")}>
+          <span className="flex min-w-0 flex-1 items-center gap-3">
+            <span className="w-16 shrink-0">
+              <StatusText domain="severity" value={f.severity} />
+            </span>
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              <span className={cn("max-w-full font-medium", open ? "wrap-anywhere" : "shrink-0 truncate")}>
                 {findingLabel(f)}
               </span>
               {f.inherited && f.source_task_id && (
@@ -86,41 +89,29 @@ function Row({
                   {t("Source #{id} · read-only", { id: f.source_task_id })}
                 </Badge>
               )}
-              {!open && f.summary && (
-                <span className="max-w-full truncate text-muted-foreground text-xs">{f.summary}</span>
-              )}
+              {!open && f.summary && <span className="min-w-0 truncate text-muted-foreground">{f.summary}</span>}
             </span>
           </span>
         </button>
-        <div className="flex min-w-0 max-w-full @4xl:flex-col flex-wrap @4xl:items-start items-center gap-1">
-          <Badge variant="outline" className="h-auto max-w-full whitespace-normal">
-            {t("Traffic evidence {count}", { count: f.traffic_count ?? 0 })}
-          </Badge>
-          {!open && f.assets && f.assets.length > 0 && (
-            <span className="@lg:flex hidden max-w-full items-center gap-1">
-              {f.assets.slice(0, 2).map((a) => (
-                <code
-                  key={a.id}
-                  className="max-w-[10rem] truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs"
-                  title={`${a.type} · ${a.label}`}
-                >
-                  {a.label}
-                </code>
-              ))}
-              {f.assets.length > 2 && (
-                <span className="shrink-0 text-muted-foreground text-xs">+{f.assets.length - 2}</span>
-              )}
-            </span>
-          )}
-        </div>
+        <span
+          className="inline-flex items-center gap-1 text-muted-foreground text-xs tabular-nums"
+          title={[
+            t("Traffic evidence {count}", { count: f.traffic_count ?? "—" }),
+            ...(f.assets ?? []).map((a) => `${a.type} · ${a.label}`),
+          ].join("\n")}
+        >
+          <ActivityIcon aria-hidden className="size-3.5" />
+          <span className="sr-only">{t("Traffic evidence {count}", { count: f.traffic_count ?? "—" })}</span>
+          <span aria-hidden>{f.traffic_count ?? "—"}</span>
+        </span>
         {f.finding_id && !f.inherited ? (
           <Select value={f.status} onValueChange={(v) => onStatus(f, v as FindingStatus)}>
             <SelectTrigger
               size="sm"
               aria-label={`${t("Triage status")} · ${statusMeta("finding", f.status).label}`}
-              className="max-w-full border-transparent px-1 hover:border-border hover:bg-muted data-[size=sm]:h-auto"
+              className="max-w-full border-transparent px-1.5 py-0.5 hover:bg-muted data-[size=sm]:h-auto dark:bg-transparent"
             >
-              <StatusBadge domain="finding" value={f.status} dot className="whitespace-normal" />
+              <StatusText domain="finding" value={f.status} className="whitespace-normal" />
             </SelectTrigger>
             <SelectContent position="popper" align="end">
               <SelectGroup>
@@ -133,11 +124,11 @@ function Row({
             </SelectContent>
           </Select>
         ) : (
-          <StatusBadge domain="finding" value={f.status} dot className="@4xl:ms-1 w-fit whitespace-normal" />
+          <StatusText domain="finding" value={f.status} className="@4xl:ms-1 w-fit whitespace-normal" />
         )}
-        <div className="ms-auto flex @4xl:flex-col flex-wrap @4xl:items-end items-center justify-end gap-x-3 gap-y-1">
+        <div className="ms-auto flex items-center justify-end gap-3">
           <time dateTime={f.ts} className="text-muted-foreground text-xs tabular-nums">
-            {new Date(f.ts).toLocaleString(intlLocale)}
+            {formatShortDateTime(f.ts, { seconds: false })}
           </time>
           {!open && detailsLink}
         </div>
@@ -174,6 +165,8 @@ function Row({
 
 export function FindingsTab({ taskId }: { taskId: string }) {
   const [findings, setFindings] = React.useState<Finding[]>([]);
+  // Until the first good read an empty list means "unknown", not "none".
+  const [read, setRead] = React.useState<"loading" | "ok" | "error">("loading");
   const [sortPreference, setSortPreference] = useStoredSortPreference(
     FINDING_SORT_PREFERENCE_KEY,
     FINDING_SORT_FIELDS,
@@ -187,10 +180,13 @@ export function FindingsTab({ taskId }: { taskId: string }) {
       api
         .findings(taskId)
         .then((fs) => {
-          if (active) setFindings(fs);
+          if (!active) return;
+          setFindings(fs);
+          setRead("ok");
         })
         .catch(() => {
           // Keep the last successful snapshot during transient refresh failures.
+          if (active) setRead((current) => (current === "ok" ? current : "error"));
         });
     };
     load();
@@ -255,7 +251,9 @@ export function FindingsTab({ taskId }: { taskId: string }) {
         ))}
         {items.length === 0 && (
           <p className="px-4 py-8 text-center text-muted-foreground text-sm">
-            {t("No confirmed findings yet for this task or its directly linked tasks.")}
+            {read === "loading" && t("Loading…")}
+            {read === "error" && <span className="text-danger">{t("Could not load")}</span>}
+            {read === "ok" && t("No confirmed findings yet for this task or its directly linked tasks.")}
           </p>
         )}
       </CardContent>

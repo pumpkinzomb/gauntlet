@@ -72,7 +72,7 @@ export function TrafficEvidenceViewer({
         {detail ? (
           <>
             {detail.binding.snapshot.rewritten ? (
-              <p className="text-xs text-amber-600 dark:text-amber-400">
+              <p className="text-xs text-warning">
                 {detail.binding.snapshot.rewrite_rule_ids?.length
                   ? t("Rewritten by capture rules: {ids}", {
                       ids: detail.binding.snapshot.rewrite_rule_ids.map((id) => `#${id}`).join(", "),

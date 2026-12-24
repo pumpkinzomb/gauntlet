@@ -5,6 +5,7 @@ import * as React from "react";
 import Link from "next/link";
 
 import {
+  ActivityIcon,
   ArrowUpRightIcon,
   BugIcon,
   ChevronRightIcon,
@@ -18,7 +19,7 @@ import {
 import { CopyButton } from "@/components/copy-button";
 import { EmptyState } from "@/components/empty-state";
 import { Markdown } from "@/components/markdown";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusText } from "@/components/status-text";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,7 +43,7 @@ import { t } from "@/i18n";
 import { findingReportMarkdown } from "@/lib/finding-report";
 import { formatShortDateTime } from "@/lib/format";
 import { usePendingVariables } from "@/lib/query/use-pending";
-import { statusMeta, type Tone, toneClasses } from "@/lib/status";
+import { statusMeta, type Tone } from "@/lib/status";
 import type {
   ActiveFindingRetest,
   Finding,
@@ -86,18 +87,8 @@ export const REPORT_STATE_META: Record<FindingReportState, { label: string; tone
 };
 
 export function ReportStateBadge({ state }: { state?: FindingReportState }) {
-  const value = state ?? "none";
-  const meta = REPORT_STATE_META[value] ?? REPORT_STATE_META.none;
-  return (
-    <span
-      className={cn(
-        "inline-flex w-fit items-center whitespace-nowrap rounded-md border px-2 py-0.5 font-medium text-xs",
-        toneClasses[meta.tone],
-      )}
-    >
-      {meta.label}
-    </span>
-  );
+  const meta = REPORT_STATE_META[state ?? "none"] ?? REPORT_STATE_META.none;
+  return <StatusText tone={meta.tone} label={meta.label} />;
 }
 
 // Verification outcome → label/tone, on the same tone tokens StatusBadge uses.
@@ -119,16 +110,7 @@ export function VerificationBadge({ finding }: { finding: Pick<Finding, "verific
     finding.verification_status === "verified" && finding.poe_level
       ? `${meta.label} L${finding.poe_level}`
       : meta.label;
-  return (
-    <span
-      className={cn(
-        "inline-flex w-fit items-center whitespace-nowrap rounded-md border px-2 py-0.5 font-medium text-xs",
-        toneClasses[meta.tone],
-      )}
-    >
-      {label}
-    </span>
-  );
+  return <StatusText tone={meta.tone} label={label} />;
 }
 
 export const UNASSIGNED_TASK = "__unassigned__";
@@ -199,6 +181,80 @@ interface FindingsTableProps {
   selectAllLabel?: string;
 }
 
+/** Retest, deepen and delete. In the row on a wide screen, in the expanded area on a narrow one. */
+function FindingActions({
+  finding: f,
+  retest,
+  onRetest,
+  onDeepen,
+  onDelete,
+}: { finding: Finding; retest?: ActiveFindingRetest } & Pick<
+  FindingsTableProps,
+  "onRetest" | "onDeepen" | "onDelete"
+>) {
+  return (
+    <div className="flex items-center justify-end gap-1">
+      {retest ? (
+        <Button asChild size="icon-sm" variant="ghost">
+          <Link
+            href={`/chat?c=${retest.conversation_id}`}
+            aria-label={t("View the retest in progress")}
+            title={t("View the retest in progress")}
+          >
+            <Spinner />
+          </Link>
+        </Button>
+      ) : null}
+      {!retest && f.finding_id && !f.inherited ? (
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          onClick={() => onRetest(f)}
+          aria-label={t("Retest")}
+          title={t("Retest this vulnerability in a separate conversation")}
+        >
+          <RotateCcwIcon />
+        </Button>
+      ) : null}
+      {f.finding_id && f.task_id && (
+        <Button size="icon-sm" variant="ghost" onClick={() => onDeepen(f)} aria-label={t("Deepen")} title={t("Deepen")}>
+          <FlaskConicalIcon />
+        </Button>
+      )}
+      {f.finding_id && (
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-7 text-muted-foreground hover:text-destructive"
+              aria-label={t("Delete vulnerability")}
+              title={t("Delete vulnerability")}
+            >
+              <Trash2Icon className="size-4" />
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("Delete this vulnerability?")}</AlertDialogTitle>
+              <AlertDialogDescription className="[overflow-wrap:anywhere]">
+                {t(
+                  '"{name}" will be permanently deleted and removed from the findings list, the task findings tab, and the exploration graph. This action cannot be undone.',
+                  { name: f.name || f.vulnclass || f.summary || `#${f.finding_id}` },
+                )}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+              <AlertDialogAction onClick={() => onDelete(f)}>{t("Delete")}</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+    </div>
+  );
+}
+
 // FindingsTable is the findings list's table body; the flat view and the grouped-by-task view share the same row rendering
 // (selection / inline expand / rename & status change / retest / deepen / delete), differing only in the outer container and pagination.
 export function FindingsTable({
@@ -234,26 +290,26 @@ export function FindingsTable({
   }
 
   return (
-    /* Fixed column widths keep expanded content from stretching the table; narrow screens scroll horizontally inside the table only. */
-    <Table className="min-w-[68rem] table-fixed">
+    /* Fixed column widths keep expanded content from stretching the table; narrow screens drop columns, which the expanded row and the detail page still show. */
+    <Table className="table-fixed">
       <TableHeader>
         <TableRow>
-          <TableHead className="w-8">
+          <TableHead className="w-10">
             <Checkbox
               checked={headerChecked}
               onCheckedChange={(checked) => onToggleSelectedPage(selectableIds, checked === true)}
               aria-label={selectAllLabel}
             />
           </TableHead>
-          <TableHead className="w-8" />
-          <TableHead className="w-20">{t("Severity")}</TableHead>
+          <TableHead className="w-8 px-1" />
+          <TableHead className="w-24">{t("Severity")}</TableHead>
           <TableHead>{t("Vulnerability")}</TableHead>
-          <TableHead className="w-44">{t("Asset")}</TableHead>
-          <TableHead className="w-28">{t("Status")}</TableHead>
-          <TableHead className="w-36">{t("Report")}</TableHead>
-          <TableHead className="w-32">{t("Task")}</TableHead>
-          <TableHead className="w-24">{t("Time")}</TableHead>
-          <TableHead className="w-48">{t("Actions")}</TableHead>
+          <TableHead className="w-40 max-xl:hidden">{t("Asset")}</TableHead>
+          <TableHead className="w-32 max-sm:hidden">{t("Status")}</TableHead>
+          <TableHead className="w-36 max-lg:hidden">{t("Report")}</TableHead>
+          <TableHead className="w-44 max-2xl:hidden">{t("Task")}</TableHead>
+          <TableHead className="w-30 max-lg:hidden">{t("Time")}</TableHead>
+          <TableHead className="w-28 text-end max-md:hidden">{t("Actions")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -286,70 +342,77 @@ export function FindingsTable({
                     />
                   )}
                 </TableCell>
-                <TableCell>
+                <TableCell className="px-1">
                   <ChevronRightIcon
                     className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-90")}
                   />
                 </TableCell>
                 <TableCell>
-                  <StatusBadge domain="severity" value={f.severity} dot />
-                </TableCell>
-                <TableCell className="max-w-md">
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <div className="flex min-w-0 items-center gap-2">
-                      {f.finding_id && (
-                        <Badge variant="outline" className="shrink-0 font-mono">
-                          #{f.finding_id}
-                        </Badge>
-                      )}
-                      {f.finding_id ? (
-                        <Link
-                          href={`/function/findings/detail?id=${f.finding_id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="truncate font-medium hover:text-primary hover:underline"
-                          title={t("View finding details")}
-                        >
-                          {f.name || f.vulnclass || t("Uncategorized")}
-                        </Link>
-                      ) : (
-                        <span className="truncate font-medium">{f.name || f.vulnclass || t("Uncategorized")}</span>
-                      )}
-                    </div>
-                    <span className="truncate text-xs text-muted-foreground">{f.summary}</span>
-                    <div className="flex flex-wrap items-center gap-1">
-                      <Badge variant="outline">{t("Traffic evidence: {count}", { count: f.traffic_count ?? 0 })}</Badge>
-                      <VerificationBadge finding={f} />
-                    </div>
-                  </div>
+                  <StatusText domain="severity" value={f.severity} />
                 </TableCell>
                 <TableCell>
-                  {f.assets && f.assets.length > 0 ? (
-                    <div className="flex flex-wrap gap-1">
-                      {f.assets.slice(0, 3).map((a) => (
-                        <code
-                          key={a.id}
-                          className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs"
-                          title={`${a.type} · ${a.label}`}
+                  <div className="flex min-w-0 items-center gap-2">
+                    {f.finding_id && (
+                      <Badge
+                        variant="outline"
+                        className="border-0 px-0 font-mono font-normal text-muted-foreground max-sm:hidden"
+                      >
+                        #{f.finding_id}
+                      </Badge>
+                    )}
+                    {f.finding_id ? (
+                      <Link
+                        href={`/function/findings/detail?id=${f.finding_id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="max-w-full truncate font-medium hover:text-primary hover:underline sm:max-w-[80%] sm:shrink-0"
+                        title={t("View finding details")}
+                      >
+                        {f.name || f.vulnclass || t("Uncategorized")}
+                      </Link>
+                    ) : (
+                      <span className="truncate font-medium">{f.name || f.vulnclass || t("Uncategorized")}</span>
+                    )}
+                    <span className="min-w-0 flex-1 truncate text-muted-foreground max-sm:hidden" title={f.summary}>
+                      {f.summary}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2 max-md:hidden">
+                      <VerificationBadge finding={f} />
+                      {f.traffic_count != null && (
+                        <span
+                          className="inline-flex items-center gap-1 text-muted-foreground text-xs"
+                          title={t("Traffic evidence: {count}", { count: f.traffic_count })}
                         >
-                          {a.label}
-                        </code>
-                      ))}
-                      {f.assets.length > 3 && (
-                        <span className="text-xs text-muted-foreground">+{f.assets.length - 3}</span>
+                          <ActivityIcon aria-hidden className="size-3.5" />
+                          <span className="sr-only">{t("Traffic evidence: {count}", { count: f.traffic_count })}</span>
+                          <span aria-hidden>{f.traffic_count}</span>
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  <span className="sm:hidden">
+                    <StatusText domain="finding" value={f.status} />
+                  </span>
+                </TableCell>
+                <TableCell className="max-xl:hidden">
+                  {f.assets && f.assets.length > 0 ? (
+                    <div className="flex min-w-0 items-center gap-1.5" title={f.assets.map((a) => a.label).join("\n")}>
+                      <code className="truncate text-xs">{f.assets[0].label}</code>
+                      {f.assets.length > 1 && (
+                        <span className="shrink-0 text-muted-foreground text-xs">+{f.assets.length - 1}</span>
                       )}
                     </div>
                   ) : (
                     <span className="text-muted-foreground">—</span>
                   )}
                 </TableCell>
-                <TableCell onClick={(e) => e.stopPropagation()}>
+                <TableCell className="max-sm:hidden" onClick={(e) => e.stopPropagation()}>
                   {f.finding_id ? (
                     <Select value={f.status} onValueChange={(v) => onStatusChange(f, v as FindingStatus)}>
                       <SelectTrigger
                         size="sm"
-                        className="h-7 w-full border-none ps-1 pe-1 shadow-none focus-visible:ring-0"
+                        className="-ms-1.5 w-full border-transparent px-1.5 hover:bg-muted dark:bg-transparent"
                       >
-                        <StatusBadge domain="finding" value={f.status} dot />
+                        <StatusText domain="finding" value={f.status} />
                       </SelectTrigger>
                       <SelectContent position="popper" align="end">
                         {FINDING_STATUSES.map((st) => (
@@ -360,10 +423,10 @@ export function FindingsTable({
                       </SelectContent>
                     </Select>
                   ) : (
-                    <StatusBadge domain="finding" value={f.status} dot />
+                    <StatusText domain="finding" value={f.status} />
                   )}
                 </TableCell>
-                <TableCell onClick={(e) => e.stopPropagation()}>
+                <TableCell className="max-lg:hidden" onClick={(e) => e.stopPropagation()}>
                   {f.finding_id ? (
                     <Select
                       value={f.report_state ?? "none"}
@@ -371,7 +434,7 @@ export function FindingsTable({
                     >
                       <SelectTrigger
                         size="sm"
-                        className="h-7 w-full border-none ps-1 pe-1 shadow-none focus-visible:ring-0"
+                        className="-ms-1.5 w-full border-transparent px-1.5 hover:bg-muted dark:bg-transparent"
                       >
                         <ReportStateBadge state={f.report_state} />
                       </SelectTrigger>
@@ -387,7 +450,7 @@ export function FindingsTable({
                     <ReportStateBadge state={f.report_state} />
                   )}
                 </TableCell>
-                <TableCell>
+                <TableCell className="max-2xl:hidden">
                   {f.task_id ? (
                     <Link
                       href={`/function/tasks/detail?id=${f.task_id}`}
@@ -402,66 +465,17 @@ export function FindingsTable({
                     <span className="text-muted-foreground">—</span>
                   )}
                 </TableCell>
-                <TableCell className="text-xs text-muted-foreground tabular-nums">
+                <TableCell className="text-muted-foreground text-xs max-lg:hidden">
                   {formatShortDateTime(f.ts, { seconds: false })}
                 </TableCell>
-                <TableCell onClick={(e) => e.stopPropagation()}>
-                  <div className="flex items-center gap-1">
-                    {retest ? (
-                      <Button asChild size="sm" variant="ghost">
-                        <Link href={`/chat?c=${retest.conversation_id}`} title={t("View the retest in progress")}>
-                          <Spinner data-icon="inline-start" />
-                          {t("Retesting")}
-                        </Link>
-                      </Button>
-                    ) : null}
-                    {!retest && f.finding_id && !f.inherited ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => onRetest(f)}
-                        title={t("Retest this vulnerability in a separate conversation")}
-                      >
-                        <RotateCcwIcon data-icon="inline-start" />
-                        {t("Retest")}
-                      </Button>
-                    ) : null}
-                    {f.finding_id && f.task_id && (
-                      <Button size="sm" variant="ghost" onClick={() => onDeepen(f)}>
-                        <FlaskConicalIcon data-icon="inline-start" />
-                        {t("Deepen")}
-                      </Button>
-                    )}
-                    {f.finding_id && (
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="size-7 text-muted-foreground hover:text-destructive"
-                            aria-label={t("Delete vulnerability")}
-                          >
-                            <Trash2Icon className="size-4" />
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>{t("Delete this vulnerability?")}</AlertDialogTitle>
-                            <AlertDialogDescription className="[overflow-wrap:anywhere]">
-                              {t(
-                                '"{name}" will be permanently deleted and removed from the findings list, the task findings tab, and the exploration graph. This action cannot be undone.',
-                                { name: f.name || f.vulnclass || f.summary || `#${f.finding_id}` },
-                              )}
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => onDelete(f)}>{t("Delete")}</AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    )}
-                  </div>
+                <TableCell className="max-md:hidden" onClick={(e) => e.stopPropagation()}>
+                  <FindingActions
+                    finding={f}
+                    retest={retest}
+                    onRetest={onRetest}
+                    onDeepen={onDeepen}
+                    onDelete={onDelete}
+                  />
                 </TableCell>
               </TableRow>
               {open && (
@@ -469,10 +483,22 @@ export function FindingsTable({
                   {/* whitespace-normal overrides TableCell's default nowrap, otherwise the expanded area's text
                       is forced onto one line and overflows the cell. */}
                   <TableCell colSpan={COLUMN_COUNT} className="bg-muted/30 whitespace-normal">
-                    <div className="flex flex-col gap-2 px-2 py-1">
+                    <div className="flex flex-col gap-3 py-2">
+                      <div className="flex items-center justify-between gap-2 md:hidden">
+                        <span className="text-muted-foreground text-xs tabular-nums">
+                          {formatShortDateTime(f.ts, { seconds: false })}
+                        </span>
+                        <FindingActions
+                          finding={f}
+                          retest={retest}
+                          onRetest={onRetest}
+                          onDeepen={onDeepen}
+                          onDelete={onDelete}
+                        />
+                      </div>
                       {/* Inline edit: name/category/severity, editable and savable (standalone finding rows only). */}
                       {f.finding_id && edit && (
-                        <div className="flex flex-wrap items-end gap-3 rounded-md border bg-background px-3 py-2.5">
+                        <div className="flex flex-wrap items-end gap-3">
                           <div className="flex min-w-[12rem] flex-1 flex-col gap-1">
                             <Label className="text-xs text-muted-foreground">{t("Vulnerability")}</Label>
                             <Input
@@ -576,7 +602,7 @@ export function FindingsTable({
                               // break-words inherits into paragraphs/lists; pre additionally gets
                               // whitespace-pre-wrap so code blocks wrap too — otherwise long code lines/URLs
                               // would stretch the colSpan cell and push the whole table into horizontal scrolling.
-                              <div className="min-w-0 break-words rounded-md border bg-background px-3 py-2 [&_pre]:whitespace-pre-wrap">
+                              <div className="min-w-0 break-words border-t pt-3 [&_pre]:whitespace-pre-wrap">
                                 <Markdown text={report} />
                               </div>
                             );

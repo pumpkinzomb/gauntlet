@@ -113,7 +113,7 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
   return (
     <div
       role="alert"
-      className="fade-in slide-in-from-top-1 flex shrink-0 animate-in flex-wrap items-center gap-x-2 gap-y-1 border-amber-500/40 border-b bg-amber-500/10 px-4 py-1.5 text-amber-900 text-xs duration-200 dark:text-amber-200"
+      className="fade-in slide-in-from-top-1 flex shrink-0 animate-in flex-wrap items-center gap-x-2 gap-y-1 border-warning/40 border-b bg-warning/12 px-4 py-1.5 text-warning text-xs duration-200 "
     >
       <ShieldAlertIcon className="size-3.5 shrink-0" />
       <span className="font-semibold">{t("Scope approval needed")}</span>
@@ -143,7 +143,7 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
         {pending.map((target) => (
           <span
             key={target.key}
-            className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-background/60 py-0.5 pe-0.5 ps-1.5"
+            className="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-background/60 py-0.5 pe-0.5 ps-1.5"
           >
             <span className="font-mono">{target.label}</span>
             <Button

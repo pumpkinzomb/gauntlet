@@ -201,7 +201,7 @@ function TaskTemplateManager({
     <>
       <Sheet open={open} onOpenChange={changeOpen}>
         <SheetContent className="grid h-full w-full! max-w-none! grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:w-[48rem]! sm:max-w-[48rem]!">
-          <SheetHeader className="border-b px-6 py-5">
+          <SheetHeader className="border-b px-6 py-4">
             <SheetTitle>{t("Task template management")}</SheetTitle>
             <SheetDescription>
               {t(

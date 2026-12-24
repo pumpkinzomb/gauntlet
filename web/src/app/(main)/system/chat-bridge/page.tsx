@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlugZapIcon, SaveIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import { PageHeader } from "@/components/page-header";
 import { ReadErrorNotice } from "@/components/read-error-notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -114,15 +115,13 @@ export default function ChatBridgePage() {
   const userCount = parseIDs(form.users).length;
 
   return (
-    <div className="flex flex-1 flex-col gap-4 md:gap-6">
-      <div>
-        <h1 className="font-semibold text-xl tracking-tight">{t("Chat bot")}</h1>
-        <p className="text-muted-foreground text-sm">
-          {t(
-            "Talk to GAUNTLET from Telegram. Only the chats you allow below can use the bot; every other chat gets one refusal and is then ignored.",
-          )}
-        </p>
-      </div>
+    <div className="flex flex-1 flex-col gap-4">
+      <PageHeader
+        title={t("Chat bot")}
+        description={t(
+          "Talk to GAUNTLET from Telegram. Only the chats you allow below can use the bot; every other chat gets one refusal and is then ignored.",
+        )}
+      />
 
       <Card className="gap-3">
         <CardHeader>
@@ -161,7 +160,7 @@ export default function ChatBridgePage() {
         <CardHeader>
           <CardTitle className="text-base">Telegram</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-5">
+        <CardContent className="grid gap-4">
           <div className="flex items-center gap-3">
             <Switch
               id="cb-enabled"
@@ -211,7 +210,7 @@ export default function ChatBridgePage() {
               )}
             </p>
             {form.enabled && chatCount === 0 && (
-              <p className="text-amber-600 text-xs dark:text-amber-400">
+              <p className="text-warning text-xs ">
                 {t(
                   "No chat is allowed yet: the bot refuses every chat and replies with its chat ID. Add your chat ID here to start using it.",
                 )}
@@ -235,7 +234,7 @@ export default function ChatBridgePage() {
               )}
             </p>
             {form.enabled && groupAllowed && userCount === 0 && (
-              <p className="text-amber-600 text-xs dark:text-amber-400">
+              <p className="text-warning text-xs ">
                 {t("A group is allowed but no user is: the bot refuses every member of that group.")}
               </p>
             )}

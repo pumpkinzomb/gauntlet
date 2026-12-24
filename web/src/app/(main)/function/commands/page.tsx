@@ -5,6 +5,7 @@ import * as React from "react";
 import { BarChart3Icon, ChevronLeftIcon, ChevronRightIcon, Loader2Icon, SearchIcon, TerminalIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -119,7 +120,7 @@ export default function CommandsPage() {
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <TerminalIcon className="h-5 w-5 text-muted-foreground" />
-          <h1 className="text-xl font-semibold tracking-tight">{t("Tool executions")}</h1>
+          <PageHeader title={t("Tool executions")} />
           <Badge variant="secondary">{total}</Badge>
         </div>
       </div>
@@ -259,7 +260,7 @@ export default function CommandsPage() {
                             {t("Failed")}
                           </Badge>
                         ) : (
-                          <Badge variant="secondary" className="text-xs text-emerald-600">
+                          <Badge variant="secondary" className="text-xs text-success">
                             {t("Success")}
                           </Badge>
                         )}
@@ -289,9 +290,7 @@ export default function CommandsPage() {
                   {statsErrors > 0 && (
                     <>
                       {" · "}
-                      <span className="text-red-600 dark:text-red-400">
-                        {t("Failed {count}", { count: statsErrors })}
-                      </span>
+                      <span className="text-danger">{t("Failed {count}", { count: statsErrors })}</span>
                     </>
                   )}
                 </span>
@@ -313,7 +312,7 @@ export default function CommandsPage() {
                     <div className="flex items-center gap-2">
                       <span className="truncate font-mono text-xs font-medium">{s.tool}</span>
                       {s.errors > 0 && (
-                        <span className="text-xs tabular-nums text-red-600 dark:text-red-400">
+                        <span className="text-xs tabular-nums text-danger">
                           {t("Failed {count}", { count: s.errors })}
                         </span>
                       )}
@@ -342,7 +341,7 @@ export default function CommandsPage() {
         <SheetContent className="w-full! max-w-none! gap-0 p-0 sm:w-[46rem]! sm:max-w-[46rem]!">
           {selected && (
             <>
-              <SheetHeader className="border-b px-5 py-4">
+              <SheetHeader className="border-b px-4 py-4">
                 <SheetTitle className="pe-8">{t("Tool execution details")}</SheetTitle>
                 <SheetDescription>{formatShortDateTime(selected.created_at)}</SheetDescription>
                 <div className="flex flex-wrap items-center gap-2 pt-2">
@@ -360,7 +359,7 @@ export default function CommandsPage() {
                       {t("Failed")}
                     </Badge>
                   ) : (
-                    <Badge variant="secondary" className="text-xs text-emerald-600">
+                    <Badge variant="secondary" className="text-xs text-success">
                       {t("Success")}
                     </Badge>
                   )}
@@ -368,20 +367,20 @@ export default function CommandsPage() {
               </SheetHeader>
               <div className="grid min-h-0 flex-1 grid-rows-2 divide-y">
                 <div className="flex min-h-0 min-w-0 flex-col">
-                  <div className="border-b px-5 py-2 text-xs font-medium text-muted-foreground">{t("Input")}</div>
+                  <div className="border-b px-4 py-2 text-xs font-medium text-muted-foreground">{t("Input")}</div>
                   <div className="min-h-0 flex-1 overflow-auto">
-                    <pre className="p-5 font-mono text-xs break-all whitespace-pre-wrap">
+                    <pre className="p-4 font-mono text-xs break-all whitespace-pre-wrap">
                       {toolInput(selected.command)}
                     </pre>
                   </div>
                 </div>
                 <div className="flex min-h-0 min-w-0 flex-col">
-                  <div className="border-b px-5 py-2 text-xs font-medium text-muted-foreground">{t("Output")}</div>
+                  <div className="border-b px-4 py-2 text-xs font-medium text-muted-foreground">{t("Output")}</div>
                   <div className="min-h-0 flex-1 overflow-auto">
                     <pre
                       className={cn(
-                        "p-5 font-mono text-xs break-all whitespace-pre-wrap",
-                        selected.is_error && "text-red-600 dark:text-red-400",
+                        "p-4 font-mono text-xs break-all whitespace-pre-wrap",
+                        selected.is_error && "text-danger",
                       )}
                     >
                       {selected.output || t("(empty)")}

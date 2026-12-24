@@ -139,7 +139,7 @@ export function ReplayPanel({
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 
   return (
-    <div className="space-y-4 p-5">
+    <div className="space-y-4 p-4">
       <div className="flex gap-2">
         <Input
           aria-label={t("Method")}
@@ -214,7 +214,7 @@ export function ReplayPanel({
       <div className="space-y-2">
         <span className="font-medium text-sm">{t("Body")}</span>
         {form.binary ? (
-          <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-amber-700 text-xs dark:text-amber-400">
+          <p className="rounded-md border border-warning/40 bg-warning/12 p-3 text-warning text-xs ">
             {t("The recorded body is binary (it contains NUL bytes). Replaying a binary body is not supported.")}
           </p>
         ) : (
@@ -226,7 +226,7 @@ export function ReplayPanel({
               onChange={(e) => update({ body: e.target.value })}
             />
             {form.bodyPreviewOnly && (
-              <p className="text-amber-700 text-xs dark:text-amber-400">
+              <p className="text-warning text-xs ">
                 {t(
                   "The recorded body was too large to keep inline; only its preview is loaded, so replay is disabled for this exchange.",
                 )}
@@ -252,8 +252,8 @@ export function ReplayPanel({
       </div>
 
       {error && (
-        <div className="space-y-1 rounded-md border border-red-500/40 bg-red-500/10 p-3 text-xs">
-          <div className="font-medium text-red-600 dark:text-red-400">{error.title}</div>
+        <div className="space-y-1 rounded-md border border-danger/40 bg-danger/12 p-3 text-xs">
+          <div className="font-medium text-danger">{error.title}</div>
           <div className="break-all">{error.message}</div>
         </div>
       )}
@@ -268,7 +268,7 @@ export function ReplayPanel({
             {result.truncated && <Badge variant="outline">{t("truncated")}</Badge>}
           </div>
           {!result.recorded && (
-            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-amber-700 text-xs dark:text-amber-400">
+            <div className="rounded-md border border-warning/40 bg-warning/12 p-3 text-warning text-xs ">
               {t("Passthrough host: the response is shown here but was not recorded.")}
             </div>
           )}

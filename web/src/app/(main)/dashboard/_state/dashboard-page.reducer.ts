@@ -17,8 +17,8 @@ export type TokenVersion = "old" | "new";
 export type TokenTab = number | null | "all";
 export type TokenDays = 7 | 30 | 90 | 180 | 365;
 
-/** Confirmed findings, counted by the server over every row rather than a fetched page. */
-export type FindingCounts = Record<"total" | "critical" | "high" | "medium" | "low", number>;
+/** Counted by the server over every row rather than a fetched page: confirmed findings, and those still to triage. */
+export type FindingCounts = Record<"total" | "critical" | "high" | "medium" | "low" | "pending", number>;
 
 /** Every 5s. */
 export type DashboardLive = {
@@ -79,7 +79,7 @@ export const initialDashboardPageState: DashboardPageState = {
   tasks: [],
   live: {
     findings: [],
-    findingCounts: { total: 0, critical: 0, high: 0, medium: 0, low: 0 },
+    findingCounts: { total: 0, critical: 0, high: 0, medium: 0, low: 0, pending: 0 },
     stats: null,
     settings: null,
     pending: [],

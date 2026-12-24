@@ -347,13 +347,13 @@ function AgentEditorTabs({ agentKey, onSaved }: { agentKey: string; onSaved?: ()
   const isCustom = !detail.agent?.builtin;
 
   return (
-    <Tabs defaultValue="prompt" className="flex min-h-0 flex-1 flex-col">
+    <Tabs defaultValue="prompt" className="flex min-h-0 min-w-0 flex-1 flex-col">
       {agentQuery.isError && (
         <div className="px-4 pt-2">
           <ReadErrorNotice error={agentQuery.error} onRetry={() => void agentQuery.refetch()} />
         </div>
       )}
-      <TabsList className="mx-4 mt-2 w-fit">
+      <TabsList className="mx-4 mt-2 w-fit max-w-[calc(100%-2rem)] justify-start overflow-x-auto">
         <TabsTrigger value="prompt">{t("Config & Prompt")}</TabsTrigger>
         <TabsTrigger value="wrapup">{t("Wrap-up Prompt")}</TabsTrigger>
         <TabsTrigger value="mcp">MCP</TabsTrigger>
@@ -364,9 +364,9 @@ function AgentEditorTabs({ agentKey, onSaved }: { agentKey: string; onSaved?: ()
 
       {/* config + prompt */}
       <TabsContent value="prompt" className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-        <div className="grid gap-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
           {(showLLM || showConfig || showWebSearch || showInteractiveShell) && (
-            <div className="grid gap-3 rounded-md border p-3">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-md border p-3">
               {showLLM && (
                 <div className="grid gap-1.5">
                   <Label htmlFor="llm-profile" className="text-xs">
@@ -379,7 +379,7 @@ function AgentEditorTabs({ agentKey, onSaved }: { agentKey: string; onSaved?: ()
                         dispatch({ type: "formFieldChanged", patch: { llmProfileId: v === "__follow__" ? "" : v } })
                       }
                     >
-                      <SelectTrigger id="llm-profile" className="h-8 w-72">
+                      <SelectTrigger id="llm-profile" className="h-8 w-72 max-w-full">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -553,7 +553,7 @@ function AgentEditorTabs({ agentKey, onSaved }: { agentKey: string; onSaved?: ()
           <Separator />
           <div className="grid gap-2">
             <Label className="text-muted-foreground text-xs">{t("Version history")}</Label>
-            <ul className="grid gap-1">
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
               {versions.map((ver, i) => (
                 <li
                   key={ver.version}
@@ -685,12 +685,8 @@ function AgentEditorTabs({ agentKey, onSaved }: { agentKey: string; onSaved?: ()
                 </DialogTitle>
                 <DialogDescription>
                   <span className="inline-flex items-center gap-3 text-xs">
-                    <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-red-600 dark:text-red-400">
-                      {t("- removed")}
-                    </span>
-                    <span className="rounded bg-green-500/15 px-1.5 py-0.5 text-green-600 dark:text-green-400">
-                      {t("+ added")}
-                    </span>
+                    <span className="rounded bg-danger/12 px-1.5 py-0.5 text-danger">{t("- removed")}</span>
+                    <span className="rounded bg-success/12 px-1.5 py-0.5 text-success">{t("+ added")}</span>
                   </span>
                 </DialogDescription>
               </DialogHeader>
@@ -990,8 +986,8 @@ function DiffView({ oldText, newText }: { oldText: string; newText: string }) {
           key={idx}
           className={cn(
             "whitespace-pre-wrap px-1",
-            l.type === "del" && "bg-red-500/15 text-red-700 dark:text-red-400",
-            l.type === "add" && "bg-green-500/15 text-green-700 dark:text-green-400",
+            l.type === "del" && "bg-danger/12 text-danger",
+            l.type === "add" && "bg-success/12 text-success",
             l.type === "same" && "text-muted-foreground",
           )}
         >

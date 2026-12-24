@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { PageHeader } from "@/components/page-header";
 import { ScrollToEndArea } from "@/components/scroll-to-bottom-button";
 import {
   AlertDialog,
@@ -92,7 +93,7 @@ function CopyButton({ text }: { text: string }) {
       title={copied ? t("Copied") : t("Copy content")}
       onClick={copy}
     >
-      {copied ? <CheckIcon className="size-3 text-emerald-600" /> : <CopyIcon className="size-3" />}
+      {copied ? <CheckIcon className="size-3 text-success" /> : <CopyIcon className="size-3" />}
     </Button>
   );
 }
@@ -314,12 +315,7 @@ export default function LLMRecordsPage() {
       );
     }
     return (
-      <pre
-        className={cn(
-          "p-3 font-mono text-xs break-all whitespace-pre-wrap",
-          highlightError && "text-red-600 dark:text-red-400",
-        )}
-      >
+      <pre className={cn("p-3 font-mono text-xs break-all whitespace-pre-wrap", highlightError && "text-danger")}>
         {text.length > 0 ? text : t("(empty)")}
       </pre>
     );
@@ -331,7 +327,7 @@ export default function LLMRecordsPage() {
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <RadioIcon className="h-5 w-5 text-muted-foreground" />
-          <h1 className="text-xl font-semibold tracking-tight">{t("LLM recording")}</h1>
+          <PageHeader title={t("LLM recording")} />
           <Badge variant="secondary">{total}</Badge>
         </div>
       </div>
@@ -496,7 +492,7 @@ export default function LLMRecordsPage() {
                         <span className="text-xs font-mono">{rec.model || "-"}</span>
                       </TableCell>
                       <TableCell>
-                        <span className={cn("text-xs", rec.latency_ms > 30000 && "text-amber-500")}>
+                        <span className={cn("text-xs", rec.latency_ms > 30000 && "text-warning")}>
                           {fmtLatency(rec.latency_ms)}
                         </span>
                       </TableCell>
@@ -507,7 +503,7 @@ export default function LLMRecordsPage() {
                       </TableCell>
                       <TableCell>
                         {rec.status === "ok" ? (
-                          <Badge variant="secondary" className="text-xs text-emerald-600">
+                          <Badge variant="secondary" className="text-xs text-success">
                             {t("OK")}
                           </Badge>
                         ) : (
@@ -544,11 +540,11 @@ export default function LLMRecordsPage() {
                 </Badge>
               )}
               <span className="text-xs text-muted-foreground">{formatShortDateTime(selected.ts)}</span>
-              <span className={cn("text-xs", selected.latency_ms > 30000 && "text-amber-500")}>
+              <span className={cn("text-xs", selected.latency_ms > 30000 && "text-warning")}>
                 {fmtLatency(selected.latency_ms)}
               </span>
               {selected.status === "ok" ? (
-                <Badge variant="secondary" className="text-xs text-emerald-600">
+                <Badge variant="secondary" className="text-xs text-success">
                   {t("OK")}
                 </Badge>
               ) : (

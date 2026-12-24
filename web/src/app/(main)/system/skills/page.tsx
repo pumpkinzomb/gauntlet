@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { MetricStrip } from "@/components/metric-strip";
 import { ReadErrorNotice } from "@/components/read-error-notice";
 import {
   AlertDialog,
@@ -197,15 +198,7 @@ function SkillsOverview({
       </div>
 
       {/* stat cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {stats.map((s) => (
-          <div key={s.label} className="rounded-lg border p-3">
-            <p className="text-2xl font-semibold tabular-nums">{s.value}</p>
-            <p className="text-xs font-medium">{s.label}</p>
-            {s.hint && <p className="text-muted-foreground mt-0.5 text-xs">{s.hint}</p>}
-          </div>
-        ))}
-      </div>
+      <MetricStrip items={stats.map((s) => ({ key: s.label, label: s.label, value: s.value, hint: s.hint }))} />
 
       {/* call ranking */}
       <div className="space-y-2">
@@ -661,7 +654,7 @@ export default function SkillsPage() {
         style={{ paddingInlineStart: indent }}
       >
         {creating?.kind === "dir" ? (
-          <FolderIcon className="size-3.5 shrink-0 text-amber-500" />
+          <FolderIcon className="size-3.5 shrink-0 text-warning" />
         ) : (
           <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
         )}
@@ -712,9 +705,9 @@ export default function SkillsPage() {
             >
               <ChevronRightIcon className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />
               {open ? (
-                <FolderOpenIcon className="size-3.5 shrink-0 text-amber-500" />
+                <FolderOpenIcon className="size-3.5 shrink-0 text-warning" />
               ) : (
-                <FolderIcon className="size-3.5 shrink-0 text-amber-500" />
+                <FolderIcon className="size-3.5 shrink-0 text-warning" />
               )}
               <span className="min-w-0 flex-1 truncate" title={node.path}>
                 {node.name}
@@ -823,7 +816,7 @@ export default function SkillsPage() {
     <div data-content-padding="false" className="flex flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-3 border-b px-4 py-2.5 lg:px-6">
         <div className="flex flex-col gap-0.5">
-          <h1 className="text-sm font-semibold leading-tight">{t("Skill")}</h1>
+          <h1 className="font-semibold text-xl">{t("Skill")}</h1>
           <p className="text-muted-foreground text-xs">
             {t("Skill library · agentskills.io spec · visibility granted per agent")}
           </p>
@@ -833,7 +826,7 @@ export default function SkillsPage() {
           <Popover>
             <PopoverTrigger asChild>
               <Button size="sm" variant="outline" className="ms-auto">
-                <AlertTriangleIcon className="size-3.5 text-amber-500" />
+                <AlertTriangleIcon className="size-3.5 text-warning" />
                 {t("{count} missed calls", { count: missing.length })}
               </Button>
             </PopoverTrigger>
@@ -860,9 +853,9 @@ export default function SkillsPage() {
           </Popover>
         )}
       </div>
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 overflow-hidden max-md:flex-col">
         {/* ── left file tree ── */}
-        <div className="flex w-64 shrink-0 flex-col border-e">
+        <div className="flex w-64 shrink-0 flex-col border-e max-md:max-h-72 max-md:w-full max-md:border-e-0 max-md:border-b">
           <div className="flex flex-col gap-2 border-b p-2">
             <Button
               size="sm"
@@ -928,9 +921,9 @@ export default function SkillsPage() {
                         className={cn("size-3.5 shrink-0 transition-transform", isOpen && "rotate-90")}
                       />
                       {isOpen ? (
-                        <FolderOpenIcon className="size-3.5 shrink-0 text-blue-500" />
+                        <FolderOpenIcon className="size-3.5 shrink-0 text-info" />
                       ) : (
-                        <FolderIcon className="size-3.5 shrink-0 text-blue-500" />
+                        <FolderIcon className="size-3.5 shrink-0 text-info" />
                       )}
                       <span className="min-w-0 flex-1 truncate font-semibold" title={s.name}>
                         {s.name}
@@ -1027,7 +1020,7 @@ export default function SkillsPage() {
           )}
 
           {selected && selected.path === null && selectedSkill && (
-            <div className="max-w-5xl space-y-5">
+            <div className="max-w-5xl space-y-4">
               <div>
                 <h2 className="font-mono text-base font-semibold">{selectedSkill.name}</h2>
                 {selectedSkill.description && (
@@ -1124,7 +1117,7 @@ export default function SkillsPage() {
                 </div>
 
                 {/* ── left: linked MCP + visibility ── */}
-                <div className="space-y-5 lg:min-w-0 lg:flex-1">
+                <div className="space-y-4 lg:min-w-0 lg:flex-1">
                   <div className="space-y-2">
                     <Label className="text-xs text-muted-foreground">
                       {t("Linked MCP")}

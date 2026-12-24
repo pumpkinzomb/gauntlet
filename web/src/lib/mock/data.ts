@@ -3,6 +3,7 @@
 // self-consistent (one company "Acme", a few tasks, findings, exploration graph,
 // sessions/activity, traffic, agents, etc.) so every page looks populated.
 
+import type { TaskEgressView, TaskJepaView } from "@/lib/api";
 import type {
   Activity,
   Agent,
@@ -4503,3 +4504,48 @@ export function llmRecordDetail(id: number, records = llmRecords) {
     ].join("\n"),
   };
 }
+
+// What the per-task egress proxy enforces: nothing decided yet.
+export const taskEgress: TaskEgressView = {
+  sandbox_mode: "required",
+  domains: ["acme.com", "*.acme.com"],
+  cidrs: ["10.0.20.0/24"],
+  allow_rule_count: 0,
+  scope_error: "",
+  audit_written: false,
+  audit_size: 0,
+  audit_mtime: "",
+  entries: [],
+  entries_truncated: false,
+};
+
+const noJepaCounters = { observed: 0, advised: 0, pruned_noop: 0, pruned_block: 0, surprises: 0, suppressed: 0 };
+
+// The world model is off, as in a default install; its card stays hidden.
+export const taskJepa: TaskJepaView = {
+  status: {
+    mode: "off",
+    recording: false,
+    service: "off",
+    failures: 0,
+    trained: false,
+    timeout_ms: 0,
+    transitions_written: 0,
+    transitions_dropped: 0,
+    exchanges_dropped: 0,
+    totals: noJepaCounters,
+  },
+  counters: noJepaCounters,
+  calibration: {
+    compared: 0,
+    noop_hit: 0,
+    noop_miss: 0,
+    noop_false: 0,
+    block_hit: 0,
+    block_miss: 0,
+    block_false: 0,
+    uncertainty_sum: 0,
+    surprise_sum: 0,
+  },
+  surprises: [],
+};

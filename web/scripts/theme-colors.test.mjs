@@ -1,5 +1,6 @@
 import { readThemeColors, readThemePreset } from "../src/scripts/theme-colors.ts";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 test("a dark rule before the light rule keeps each preset color in its own mode", () => {
@@ -178,4 +179,99 @@ test("explicit comment metadata selects the preset independently of the filename
     value: "soft-pop",
     primary: { light: "#abc", dark: "#def" },
   });
+});
+
+// ── semantic status tokens ──────────────────────────────────────────────────
+
+const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+
+/** The custom properties of one top-level rule, by its exact selector. */
+function properties(css, selector) {
+  const start = css.replace(/\r/g, "").indexOf(`\n${selector} {`);
+  if (start < 0) return {};
+  const body = css.slice(css.indexOf("{", start) + 1, css.indexOf("\n}", start));
+  return Object.fromEntries([...body.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+}
+
+/** oklch() or #rrggbb to linear sRGB, clipped to the gamut. */
+function linear(color) {
+  const hex = /^#([\da-f]{6})$/i.exec(color);
+  if (hex) {
+    return [0, 2, 4].map((i) => {
+      const c = Number.parseInt(hex[1].slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+  }
+  const [L, C, H] = /^oklch\(([^)/]+)\)$/.exec(color)[1].trim().split(/\s+/).map(Number);
+  const a = C * Math.cos((H * Math.PI) / 180);
+  const b = C * Math.sin((H * Math.PI) / 180);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ].map((c) => Math.min(1, Math.max(0, c)));
+}
+
+const encode = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
+const decode = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+/** `alpha` of `over` painted on `under`, blended in sRGB as browsers do. */
+const blend = (over, under, alpha) => over.map((c, i) => decode(encode(c) * alpha + encode(under[i]) * (1 - alpha)));
+const luminance = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+test("status colors read at 4.5:1 on a card, on a page and over their own tint in every preset", () => {
+  const globals = read("app/globals.css");
+  const base = { light: properties(globals, ":root"), dark: properties(globals, ".dark") };
+  const themes = [["default", base.light, base.dark]];
+  for (const file of readdirSync(new URL("../src/styles/presets/", import.meta.url))) {
+    const css = read(`styles/presets/${file}`);
+    const { value } = readThemePreset(css, file);
+    themes.push([
+      value,
+      { ...base.light, ...properties(css, `:root[data-theme-preset="${value}"]`) },
+      { ...base.dark, ...properties(css, `.dark:root[data-theme-preset="${value}"]`) },
+    ]);
+  }
+  assert.equal(themes.length, 5);
+  const low = [];
+  for (const [name, ...modes] of themes) {
+    modes.forEach((vars, i) => {
+      const mode = i ? "dark" : "light";
+      const check = (label, fg, bg) => {
+        const ratio = contrast(fg, bg);
+        if (ratio < 4.5) low.push(`${name}/${mode} ${label}: ${ratio.toFixed(2)}`);
+      };
+      for (const token of ["success", "warning", "danger", "info", "agent", "data"]) {
+        const fg = linear(vars[token]);
+        for (const surface of ["card", "background"]) {
+          const bg = linear(vars[surface]);
+          check(`${token} on ${surface}`, fg, bg);
+          check(`${token} on its tint over ${surface}`, fg, blend(fg, bg, 0.12));
+        }
+      }
+      check("critical", linear(vars["critical-foreground"]), linear(vars.critical));
+    });
+  }
+  assert.deepEqual(low, []);
+});
+
+test("components take their colors from theme tokens and stay at 12px or larger", () => {
+  const hues =
+    "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
+  const palette = new RegExp(`(?<![\\w])[a-z]+-(?:${hues})-(?:50|[1-9]00|950)(?!\\w)`, "g");
+  const tiny = /(?<![\w-])text-\[(?:\d|1[01])(?:\.\d+)?px\]/g;
+  const src = new URL("../src/", import.meta.url);
+  const found = [];
+  for (const file of readdirSync(src, { recursive: true })) {
+    if (!/\.tsx?$/.test(file)) continue;
+    const code = readFileSync(new URL(file.split("/").map(encodeURIComponent).join("/"), src), "utf8");
+    for (const [match] of [...code.matchAll(palette), ...code.matchAll(tiny)]) found.push(`${file}: ${match}`);
+  }
+  assert.deepEqual(found, []);
 });

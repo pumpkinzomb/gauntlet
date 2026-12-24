@@ -18,7 +18,9 @@ import {
   type Edge as RFEdge,
   type Node as RFNode,
   useEdgesState,
+  useNodesInitialized,
   useNodesState,
+  useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
@@ -56,10 +58,10 @@ export const relLabel: Record<string, string> = {
 };
 
 export const relColor: Record<string, string> = {
-  spawns: "#10b981",
-  derived_from: "#6366f1",
-  yields: "#f59e0b",
-  proves: "#ef4444",
+  spawns: "var(--success)",
+  derived_from: "var(--agent)",
+  yields: "var(--warning)",
+  proves: "var(--danger)",
 };
 
 type TypeMeta = {
@@ -67,65 +69,65 @@ type TypeMeta = {
   icon: LucideIcon;
   iconBg: string;
   chip: string;
-  hex: string;
+  color: string;
 };
 
 const typeMeta: Record<ExploreKind, TypeMeta> = {
   task: {
     label: t("Root task"),
     icon: Flag,
-    iconBg: "bg-slate-500",
-    chip: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
-    hex: "#64748b",
+    iconBg: "bg-muted-foreground",
+    chip: "bg-muted text-muted-foreground",
+    color: "var(--muted-foreground)",
   },
   begin: {
     label: t("Start"),
     icon: Flag,
-    iconBg: "bg-slate-500",
-    chip: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
-    hex: "#64748b",
+    iconBg: "bg-muted-foreground",
+    chip: "bg-muted text-muted-foreground",
+    color: "var(--muted-foreground)",
   },
   goal: {
     label: t("Goal"),
     icon: Target,
-    iconBg: "bg-emerald-500",
-    chip: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-    hex: "#10b981",
+    iconBg: "bg-success",
+    chip: "bg-success/12 text-success",
+    color: "var(--success)",
   },
   hint: {
     label: t("Hint"),
     icon: Lightbulb,
-    iconBg: "bg-violet-500",
-    chip: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
-    hex: "#8b5cf6",
+    iconBg: "bg-agent",
+    chip: "bg-agent/12 text-agent",
+    color: "var(--agent)",
   },
   intent: {
     label: t("Intent"),
     icon: Compass,
-    iconBg: "bg-blue-500",
-    chip: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
-    hex: "#3b82f6",
+    iconBg: "bg-info",
+    chip: "bg-info/12 text-info",
+    color: "var(--info)",
   },
   fact: {
     label: t("Fact"),
     icon: FlaskConical,
-    iconBg: "bg-amber-500",
-    chip: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-    hex: "#f59e0b",
+    iconBg: "bg-warning",
+    chip: "bg-warning/12 text-warning",
+    color: "var(--warning)",
   },
   finding: {
     label: t("Vulnerability"),
     icon: Bug,
-    iconBg: "bg-rose-500",
-    chip: "bg-rose-500/15 text-rose-600 dark:text-rose-400",
-    hex: "#f43f5e",
+    iconBg: "bg-danger",
+    chip: "bg-danger/12 text-danger",
+    color: "var(--danger)",
   },
   digest: {
     label: t("Digest"),
     icon: Layers,
-    iconBg: "bg-teal-500",
-    chip: "bg-teal-500/15 text-teal-600 dark:text-teal-400",
-    hex: "#14b8a6",
+    iconBg: "bg-data",
+    chip: "bg-data/12 text-data",
+    color: "var(--data)",
   },
 };
 
@@ -149,7 +151,7 @@ const summaryFields: Record<ExploreKind, string[]> = {
   digest: ["body"],
 };
 
-function nodeSummary(n: TaskNode): string {
+export function nodeSummary(n: TaskNode): string {
   const raw = n.payload ?? "";
   const fields = summaryFields[viewKind(n)] ?? [];
   if (fields.length && raw.trim()) {
@@ -368,27 +370,25 @@ function ExploreNode({ data, selected }: NodeProps<ExploreRFNode>) {
   return (
     <div
       className={cn(
-        "w-[240px] cursor-pointer rounded-2xl border-2 transition-colors",
-        selected ? "border-blue-500" : isLive ? "border-blue-400/70" : "border-transparent",
+        "w-[240px] cursor-pointer rounded-lg border bg-card transition-colors hover:border-ring",
+        selected ? "border-primary ring-2 ring-primary/40" : isLive ? "border-info" : "border-border",
       )}
     >
-      <div className="group relative rounded-[14px] border border-black/[0.06] bg-white shadow-sm transition-shadow hover:shadow-lg dark:border-white/10 dark:bg-neutral-900">
+      <div className="group relative">
         <Handle
           type="target"
           position={Position.Left}
-          className="!size-2 !border-2 !border-neutral-300 !bg-white opacity-0 transition-opacity group-hover:opacity-100 dark:!border-neutral-600 dark:!bg-neutral-800"
+          className="!size-2 !border-2 !border-border !bg-card opacity-0 transition-opacity group-hover:opacity-100 "
         />
-        <div className="flex items-center gap-2 px-3 pt-3 pb-1.5">
-          <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-lg shadow-sm", meta.iconBg)}>
-            <Icon className="size-3.5 text-white" />
+        <div className="flex items-center gap-2 px-3 pt-2 pb-1">
+          <span className={cn("flex size-5 shrink-0 items-center justify-center rounded", meta.iconBg)}>
+            <Icon className="size-3 text-background" />
           </span>
-          <span className="grow truncate text-[13px] font-semibold text-neutral-700 dark:text-neutral-100">
-            {meta.label}
-          </span>
+          <span className="grow truncate font-medium text-muted-foreground text-xs">{meta.label}</span>
           {isLive && (
             <span className="relative flex size-2 shrink-0">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-blue-400 opacity-70" />
-              <span className="relative inline-flex size-2 rounded-full bg-blue-500" />
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-info opacity-70" />
+              <span className="relative inline-flex size-2 rounded-full bg-info" />
             </span>
           )}
           {showPriority && (
@@ -402,10 +402,10 @@ function ExploreNode({ data, selected }: NodeProps<ExploreRFNode>) {
             </span>
           )}
         </div>
-        <div className="line-clamp-3 px-3 pb-2 text-[13px] leading-snug text-neutral-500 dark:text-neutral-400">
+        <div className="line-clamp-3 px-3 pb-2 text-foreground text-sm leading-snug">
           {nodeSummary(n) || meta.label}
         </div>
-        <div className="flex items-center justify-between gap-2 px-3 pb-2.5">
+        <div className="flex items-center justify-between gap-2 px-3 pb-2">
           {n.inherited && n.source_task_id ? (
             <Badge
               variant="outline"
@@ -422,14 +422,14 @@ function ExploreNode({ data, selected }: NodeProps<ExploreRFNode>) {
               className="px-1.5 py-0 text-xs"
             />
           ) : (
-            <span className="text-xs text-neutral-400 dark:text-neutral-500">{meta.label}</span>
+            <span className="text-xs text-muted-foreground">{meta.label}</span>
           )}
-          <span className="shrink-0 font-mono text-xs text-neutral-400 dark:text-neutral-500">#{n.id}</span>
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">#{n.id}</span>
         </div>
         <Handle
           type="source"
           position={Position.Right}
-          className="!size-2 !border-2 !border-neutral-300 !bg-white opacity-0 transition-opacity group-hover:opacity-100 dark:!border-neutral-600 dark:!bg-neutral-800"
+          className="!size-2 !border-2 !border-border !bg-card opacity-0 transition-opacity group-hover:opacity-100 "
         />
       </div>
     </div>
@@ -484,11 +484,11 @@ function NodeDetailSheet({
         {node && meta && Icon && (
           <>
             <SheetHeader className="border-b p-4">
-              <div className="flex items-center gap-2.5 pe-8">
+              <div className="flex items-center gap-2 pe-8">
                 <span
                   className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg shadow-sm", meta.iconBg)}
                 >
-                  <Icon className="size-4 text-white" />
+                  <Icon className="size-4 text-background" />
                 </span>
                 <div className="min-w-0">
                   <SheetTitle className="leading-tight">{meta.label}</SheetTitle>
@@ -589,7 +589,7 @@ function NodeDetailSheet({
                                   mMeta.iconBg,
                                 )}
                               >
-                                <MIcon className="size-3 text-white" />
+                                <MIcon className="size-3 text-background" />
                               </span>
                               <span className="min-w-0 flex-1">
                                 <span className="text-foreground line-clamp-2 text-xs leading-snug">
@@ -681,7 +681,7 @@ function ExplorationGraphInner({
     });
     setRfEdges(
       viewEdges.map((e, i) => {
-        const color = relColor[e.rel] ?? "#94a3b8";
+        const color = relColor[e.rel] ?? "var(--muted-foreground)";
         const animated = liveTargets.has(e.dst);
         return {
           id: `e${i}-${e.src}-${e.dst}`,
@@ -691,13 +691,25 @@ function ExplorationGraphInner({
           type: "default",
           animated,
           labelShowBg: false,
-          labelStyle: { fontSize: 12, fontWeight: 600, fill: color },
+          labelStyle: { fontSize: 11, fontWeight: 500, fill: color },
           style: { stroke: color, strokeWidth: 2, strokeOpacity: animated ? 0.9 : 0.55 },
           markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
         } satisfies RFEdge;
       }),
     );
   }, [viewNodes, viewEdges, nodesById, setRfNodes, setRfEdges]);
+
+  // A long graph fitted whole is unreadable. Open on the newest running intent, or on the middle
+  // of the graph; the fit control still shows everything.
+  const live = viewNodes.filter((n) => !n.inherited && n.type === "intent" && n.state === "running").at(-1)?.id;
+  const { fitView } = useReactFlow();
+  const measured = useNodesInitialized();
+  const framed = React.useRef(false);
+  React.useEffect(() => {
+    if (!measured || framed.current) return;
+    framed.current = true;
+    void fitView({ padding: 0.1, minZoom: 0.5, maxZoom: 0.8, nodes: live ? [{ id: live }] : undefined });
+  }, [measured, live, fitView]);
 
   return (
     <>
@@ -708,38 +720,31 @@ function ExplorationGraphInner({
         onEdgesChange={onEdgesChange}
         onNodeClick={(_, node) => setSelected(node.data.node)}
         nodeTypes={nodeTypes}
-        fitView
-        fitViewOptions={{ padding: 0.2 }}
         proOptions={{ hideAttribution: true }}
         onlyRenderVisibleElements
         minZoom={0.1}
-        className="!bg-[#f0f2f7] dark:!bg-neutral-950"
+        style={{ "--xy-background-color": "var(--background)" } as React.CSSProperties}
       >
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={16}
-          size={1}
-          className="text-neutral-400/50 dark:text-neutral-700/60"
-        />
+        <Background variant={BackgroundVariant.Dots} gap={16} size={1} className="text-muted-foreground" />
         <Controls
           showInteractive={false}
-          className="!rounded-lg !border !shadow-sm [&>button]:!border-border [&>button]:!bg-card [&>button:hover]:!bg-accent [&_svg]:!fill-foreground"
+          className="!rounded-lg !border !shadow-none [&>button]:!border-border [&>button]:!bg-card [&>button:hover]:!bg-accent [&_svg]:!fill-foreground"
         />
         <MiniMap
           pannable
           zoomable
-          className="!bg-card !rounded-lg !border !shadow-sm"
-          maskColor="rgb(148 163 184 / 0.18)"
+          className="!bg-card !rounded-lg !border max-sm:!hidden"
+          maskColor="color-mix(in oklch, var(--muted-foreground) 18%, transparent)"
           nodeColor={(node) => {
             const data = node.data as ExploreNodeData | undefined;
             const k = data?.node ? viewKind(data.node) : "intent";
-            return typeMeta[k]?.hex ?? "#94a3b8";
+            return typeMeta[k]?.color ?? "var(--muted-foreground)";
           }}
           nodeStrokeWidth={0}
           nodeBorderRadius={4}
         />
         <Panel position="top-left">
-          <div className="bg-card/95 flex flex-col gap-2.5 rounded-lg border p-3 text-xs shadow-sm backdrop-blur">
+          <div className="flex max-w-[calc(100vw-4rem)] flex-col gap-2 rounded-lg border bg-card px-3 py-2 text-xs">
             {isEmpty && <span className="text-muted-foreground">{emptyHint}</span>}
             <div className="flex flex-wrap gap-x-3 gap-y-1.5">
               {(["begin", "goal", "intent", "fact", "finding", "hint", "digest"] as ExploreKind[]).map((k) => {
@@ -748,7 +753,7 @@ function ExplorationGraphInner({
                 return (
                   <span key={k} className="text-foreground inline-flex items-center gap-1.5">
                     <span className={cn("flex size-4 items-center justify-center rounded", m.iconBg)}>
-                      <Icon className="size-2.5 text-white" />
+                      <Icon className="size-2.5 text-background" />
                     </span>
                     {m.label}
                   </span>
@@ -794,7 +799,7 @@ export function ExplorationGraph({
   taskId?: string;
 }) {
   return (
-    <div className={cn("w-full overflow-hidden rounded-xl", className)}>
+    <div className={cn("w-full overflow-hidden rounded-lg", className)}>
       <ReactFlowProvider>
         <ExplorationGraphInner nodes={nodes} edges={edges} taskId={taskId} emptyHint={emptyHint} />
       </ReactFlowProvider>

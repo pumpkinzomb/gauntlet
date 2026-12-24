@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { toast } from "sonner";
 
+import { PageHeader } from "@/components/page-header";
 import { ScrollToEndArea } from "@/components/scroll-to-bottom-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -68,13 +69,13 @@ const MOCK_LOGS: LogLine[] = [
 
 const levelTone: Record<LogLine["level"], string> = {
   info: "text-foreground/80",
-  warn: "text-amber-600 dark:text-amber-400",
-  error: "text-red-600 dark:text-red-400",
+  warn: "text-warning",
+  error: "text-danger",
 };
 const levelDot: Record<LogLine["level"], string> = {
   info: "bg-muted-foreground/40",
-  warn: "bg-amber-500",
-  error: "bg-red-500",
+  warn: "bg-warning",
+  error: "bg-danger",
 };
 
 function fmtTime(ts: string) {
@@ -182,12 +183,10 @@ export default function LogsPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-3">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">{t("System logs")}</h1>
-        <p className="text-muted-foreground text-sm">
-          {t("Live backend log stream (planner / worker / database / traffic …)")}
-        </p>
-      </div>
+      <PageHeader
+        title={t("System logs")}
+        description={t("Live backend log stream (planner / worker / database / traffic …)")}
+      />
       <div className="flex flex-1 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <Input
@@ -222,8 +221,8 @@ export default function LogsPage() {
           </Button>
           <span className="ms-auto text-xs text-muted-foreground">
             {t("{count} lines", { count: counts.total })} ·{" "}
-            <span className="text-amber-600 dark:text-amber-400">{t("{count} warnings", { count: counts.warn })}</span>{" "}
-            · <span className="text-red-600 dark:text-red-400">{t("{count} errors", { count: counts.error })}</span>
+            <span className="text-warning">{t("{count} warnings", { count: counts.warn })}</span> ·{" "}
+            <span className="text-danger">{t("{count} errors", { count: counts.error })}</span>
           </span>
         </div>
 
