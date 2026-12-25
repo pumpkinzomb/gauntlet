@@ -17,6 +17,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/llmpolicy"
 	"github.com/Autumn-27/artex/sandbox"
 	"github.com/Autumn-27/norma/harness"
 	"github.com/Autumn-27/norma/llm"
@@ -139,9 +140,10 @@ type Engine struct {
 	// quiet-mode (#79): open-goal fingerprint recorded at the end of the last
 	// completed planning round, per task. Edge-triggered rounds are skipped
 	// while it is unchanged and work is still in flight.
-	goalFP       sync.Map // taskID -> string (sorted open-goal ids joined)
-	paused       sync.Map // taskID -> bool, user-paused (planner + workers idle but loops alive)
-	deleting     sync.Map // taskID -> bool, delete barrier (no new task-owned writes)
+	goalFP       sync.Map                            // taskID -> string (sorted open-goal ids joined)
+	llmParked    func(t *Task, agentKey string) bool // set once at startup; nil = nothing is ever parked
+	paused       sync.Map                            // taskID -> bool, user-paused (planner + workers idle but loops alive)
+	deleting     sync.Map                            // taskID -> bool, delete barrier (no new task-owned writes)
 	killDataDir  string
 	killExecPriv ExecPrivilege
 	localCleanup func(string, ExecPrivilege) error
@@ -1705,7 +1707,7 @@ func (e *Engine) plannerLoop(ctx context.Context, t *Task) {
 	armRecovery := func() {
 		recovery.Stop()
 		recoveryC = nil
-		if e.IsDeleting(t.ID) || e.planningBlocked(ctx, t) || e.banHoldsPlanning(t) {
+		if e.IsDeleting(t.ID) || e.planningBlocked(ctx, t) || e.banHoldsPlanning(t) || e.llmHoldsPlanning(t) {
 			return
 		}
 		state, err := t.Store.PlanningProgress(ctx)
@@ -1807,6 +1809,9 @@ func (e *Engine) plannerLoop(ctx context.Context, t *Task) {
 		// with: spend no round. The end of the ban wakes the planner.
 		if e.banHoldsPlanning(t) {
 			return
+		}
+		if e.llmHoldsPlanning(t) {
+			return // triggers stay queued; the heartbeat plans once the model answers again
 		}
 		allowed, progressErr := t.Store.PlanningAllowed(ctx, time.Now())
 		if progressErr != nil {
@@ -2085,6 +2090,12 @@ func (e *Engine) workerLoop(ctx context.Context, t *Task, name string) {
 			}
 			continue // task already terminal (done/failed/timeout): stop claiming leftover intents; do not churn the frontier after completion
 		}
+		if e.llmHeld(t, "worker") {
+			if sleepCtx(ctx, 1000*time.Millisecond) {
+				return
+			}
+			continue // the worker's profile rejects every call: leave the intents open
+		}
 		if !e.beginTaskOperation(t.ID) {
 			return
 		}
@@ -2305,12 +2316,13 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 	// model_error finish → a few extra reruns (retry after backoff). Retry only while
 	// the intent still belongs to this work and the task is not paused/killed/cancelled
 	// [and has not entered settlement]; otherwise yield to the matching branch (no retries during settlement, so backoff does not eat into other workers' graceful-settlement window).
+	// How many depends on the failure (modelErrorReruns).
 	maxRetries, retryBackoff := e.modelErrorRetryPolicy()
-	for attempt := 1; attempt <= maxRetries &&
-		retryableWorkerModelError(reason, err) &&
+	chained := len(t.llmStateSnapshot().ProfileIDs) > 0
+	for attempt := 1; attempt <= modelErrorReruns(reason, err, maxRetries, chained) &&
 		workCtx.Err() == nil && ectx.Err() == nil && !e.IsPaused(t.ID) && !e.isSettling(t.ID); attempt++ {
-		log.Printf("[worker %s] task %s intent #%d finished with model_error, retrying after %v (%d/%d)",
-			name, t.ID, intent.ID, retryBackoff, attempt, maxRetries)
+		log.Printf("[worker %s] task %s intent #%d finished with model_error (%s), retrying after %v (%d/%d)",
+			name, t.ID, intent.ID, llmpolicy.Classify(err), retryBackoff, attempt, maxRetries)
 		if sleepCtx(workCtx, retryBackoff) {
 			break // cancelled during backoff (kill/pause) → handled by the branches below
 		}
@@ -2522,6 +2534,16 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 	}
 	if err != nil {
 		log.Printf("[worker %s] intent %d: %v", name, intent.ID, err)
+	}
+	// The profile was rejected outright and is parked. Return the intent instead
+	// of blocking it: nothing was tried, and its transcript lets the next claim
+	// continue. A chat turn was not in the frontier before and stays out of it.
+	if err != nil && !hasChatMessage && llmpolicy.Classify(err).FailFast() && e.llmHeld(t, "worker") {
+		if serr := t.Store.SettleIntentClaim(intent.ID, token, "open"); serr != nil {
+			log.Printf("[worker %s] task %s intent #%d rollback after an LLM rejection failed: %v", name, t.ID, intent.ID, serr)
+		}
+		e.touch(t.ID)
+		return true
 	}
 	// Terminal routing: errors are blocked; interrupted or incomplete work is
 	// exhausted; only a normal completion that persisted output is done.

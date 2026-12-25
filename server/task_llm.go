@@ -147,8 +147,11 @@ type taskLLMSelection struct {
 	// profile (environment-only configuration) or the provider is already the
 	// failover Pool, which updates the registry itself.
 	healthProfileID int64
-	revision        int64
-	provider        llm.Provider
+	// pooled marks the failover Pool, which handles its members' failures itself.
+	pooled   bool
+	revision int64
+	provider llm.Provider
+	cfg      agent.Config
 	// retry holds the retry parameters resolved for the profile selected this time (profile override → global policy → built-in default).
 	// Same-provider safe-window retries follow it, so switching profiles switches the retry cadence.
 	retry agent.RetryConfig
@@ -180,6 +183,14 @@ type taskLLMStreamHooks struct {
 	// is not already the failover Pool (the chain, a bound agent, the global
 	// profile). Optional: test literals leave it nil and the call sites skip it.
 	recordHealth func(ctx context.Context, profileID int64, stream, committed bool, err error)
+	// outcome reports how a selection's calls ended, after same-provider retries
+	// and with recordHealth already applied. Optional, like recordHealth.
+	outcome func(selection taskLLMSelection, err error)
+}
+
+func isPooledProvider(prov llm.Provider) bool {
+	_, pooled := prov.(*llmpool.Pool)
+	return pooled
 }
 
 // healthIDFor returns the profile whose breaker state a call on this provider
@@ -189,7 +200,7 @@ func healthIDFor(prov llm.Provider, profileID int64) int64 {
 	if profileID == 0 {
 		return 0
 	}
-	if _, pooled := prov.(*llmpool.Pool); pooled {
+	if isPooledProvider(prov) {
 		return 0
 	}
 	return profileID
@@ -223,7 +234,7 @@ func (r *taskLLMRuntime) currentFor(ctx context.Context) (taskLLMSelection, erro
 	t, _ := r.s.m.Task(r.taskID)
 	sel := taskLLMSelection{task: t, revision: pt.LLMChainRevision}
 	if prov, cfg, id, ok := r.s.agentBindingProvider(r.agentKey); ok {
-		sel.provider, sel.retry = prov, cfg.Retry
+		sel.provider, sel.retry, sel.cfg, sel.pooled = prov, cfg.Retry, cfg, isPooledProvider(prov)
 		sel.healthProfileID = healthIDFor(prov, id)
 		return sel, nil
 	}
@@ -249,7 +260,7 @@ func (r *taskLLMRuntime) currentFor(ctx context.Context) (taskLLMSelection, erro
 	if !ok {
 		return sel, fmt.Errorf("task %s has no available fallback LLM provider: %w", r.taskID, agent.ErrGoalDecompositionNoProvider)
 	}
-	sel.provider, sel.retry = prov, cfg.Retry
+	sel.provider, sel.retry, sel.cfg, sel.pooled = prov, cfg.Retry, cfg, isPooledProvider(prov)
 	sel.healthProfileID = healthIDFor(prov, id)
 	return sel, nil
 }
@@ -330,6 +341,7 @@ func (r *taskLLMRuntime) streamHooks() taskLLMStreamHooks {
 			}
 			return transition, nil
 		},
+		outcome: func(selection taskLLMSelection, err error) { r.s.noteLLMOutcome(r.taskID, selection, err) },
 		transition: func(selection taskLLMSelection, transition db.TaskLLMTransition, cause error) {
 			r.s.emitTaskLLMTransition(selection.task, transition, cause)
 		},
@@ -411,6 +423,9 @@ func completeTaskLLM(ctx context.Context, taskID string, req llm.CompletionReque
 				continue
 			}
 			break
+		}
+		if hooks.outcome != nil && ctx.Err() == nil {
+			hooks.outcome(selection, callErr)
 		}
 		if callErr == nil {
 			resetLLMFailStreak(taskID, selection.profileID)
@@ -555,6 +570,9 @@ func streamTaskLLM(ctx context.Context, taskID string, req llm.CompletionRequest
 					continue
 				}
 				break
+			}
+			if hooks.outcome != nil && ctx.Err() == nil {
+				hooks.outcome(selection, streamErr)
 			}
 			if streamErr == nil {
 				resetLLMFailStreak(taskID, selection.profileID)
@@ -709,6 +727,15 @@ func isRetryableStreamError(err error) bool {
 		strings.Contains(s, "status 413") {
 		return false
 	}
+	switch llmpolicy.Classify(err) {
+	case llmpolicy.ClassAuth, llmpolicy.ClassModelNotFound, llmpolicy.ClassContextOverflow,
+		llmpolicy.ClassContentRefusal, llmpolicy.ClassInvalidRequest:
+		return false
+	case llmpolicy.ClassUnknown:
+		// Not sure what this is: keep retrying as before, and leave a trace.
+		log.Printf("[task-llm] unclassified LLM error: %s", preview(err.Error(), 300))
+	}
+	// Statuses the classifier leaves open (a 403 proxy page, a bare 404).
 	switch llmpolicy.HTTPStatus(err.Error()) {
 	case 400, 401, 402, 403, 404, 413, 422:
 		return false
@@ -960,11 +987,7 @@ func (s *Server) emitTaskLLMTransition(t *Task, transition db.TaskLLMTransition,
 	}
 	mode := "automatic"
 	kind := "llm_switch"
-	reasonLabel := "failed consecutive calls"
-	if isQuotaExhaustedError(cause) {
-		reasonLabel = "quota exhausted"
-	}
-	summary := fmt.Sprintf("%s %s", llmAuditProfileLabel(previous), reasonLabel)
+	summary := fmt.Sprintf("%s %s", llmAuditProfileLabel(previous), llmClassLabel(llmpolicy.Classify(cause)))
 	if transition.NextProfileID != nil {
 		summary += fmt.Sprintf(", subsequent calls switched to %s", llmAuditProfileLabel(next))
 	} else {

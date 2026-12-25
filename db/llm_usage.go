@@ -26,7 +26,8 @@ type LLMUsage struct {
 	OutputTokens  int    `json:"output_tokens"`
 	CacheRead     int    `json:"cache_read"`
 	CacheWrite    int    `json:"cache_write"`
-	Status        string `json:"status"` // ok | error
+	Status        string `json:"status"`                // ok | error
+	ErrorClass    string `json:"error_class,omitempty"` // llmpolicy.Class of a failed call
 }
 
 //go:embed llm_usage_repair.sql
@@ -59,6 +60,12 @@ const budgetedTokensSQL = `
 	+ ROUND(LEAST(GREATEST(u.cache_read::bigint, 0), GREATEST(u.input_tokens::bigint, 0))::numeric * $2::numeric)::bigint
 	+ GREATEST(u.output_tokens::bigint, 0)`
 
+// unmeteredCallSQL matches the rows llmpolicy.Class.Unmetered keeps out of the
+// live ledger: the provider refused the call and no tokens were spent. They are
+// not turns, so a restored ledger must skip them as well.
+const unmeteredCallSQL = `(COALESCE(u.error_class, '') IN ('auth', 'quota_exhausted', 'model_not_found')
+	AND u.input_tokens = 0 AND u.output_tokens = 0 AND u.cache_read = 0 AND u.cache_write = 0)`
+
 // TaskLLMSpend is the token and turn total the in-memory task ledger would
 // already have counted at the default 1.0 cache factor. One row is one turn.
 // The ledger sees planner and worker completions, plus judge and compactor
@@ -66,7 +73,7 @@ const budgetedTokensSQL = `
 // questions write llm_usage rows for the same task and never enter the ledger,
 // so they are left out: counting them would tighten the turn cap after a
 // restart. Cache read and write are not added: input_tokens already includes
-// them. Every status counts, because a failed call is metered too.
+// them. A failed call counts too, except the ones unmeteredCallSQL names.
 func (d *DB) TaskLLMSpend(taskID string) (tokens, turns int64, err error) {
 	return d.TaskLLMSpendWithCacheFactor(taskID, 1.0)
 }
@@ -80,13 +87,13 @@ func (d *DB) TaskLLMSpendWithCacheFactor(taskID string, cacheFactor float64) (to
 	}
 	f := normalizeCacheFactor(cacheFactor)
 	if f == 1.0 {
-		err = d.QueryRow(`SELECT COALESCE(SUM(`+fullWeightTokensSQL+`), 0), COUNT(*)
+		err = d.QueryRow(`SELECT COALESCE(SUM(`+fullWeightTokensSQL+`), 0), COUNT(*) FILTER (WHERE NOT `+unmeteredCallSQL+`)
 FROM llm_usage u
 WHERE u.task_id=$1 AND u.worker IN ('planner', 'worker', 'judge', 'compactor')`, taskID).Scan(&tokens, &turns)
 		return tokens, turns, err
 	}
 	factorStr := strconv.FormatFloat(f, 'f', -1, 64)
-	err = d.QueryRow(`SELECT COALESCE(SUM(`+budgetedTokensSQL+`), 0), COUNT(*)
+	err = d.QueryRow(`SELECT COALESCE(SUM(`+budgetedTokensSQL+`), 0), COUNT(*) FILTER (WHERE NOT `+unmeteredCallSQL+`)
 FROM llm_usage u
 WHERE u.task_id=$1 AND u.worker IN ('planner', 'worker', 'judge', 'compactor')`, taskID, factorStr).Scan(&tokens, &turns)
 	return tokens, turns, err
@@ -160,7 +167,7 @@ func (d *DB) TaskLLMSpendWithCostAndCacheFactor(taskID string, cacheFactor float
 	}
 	err = d.QueryRow(`
 SELECT COALESCE(SUM(`+tokenExpr+`), 0),
-       COUNT(*),
+       COUNT(*) FILTER (WHERE NOT `+unmeteredCallSQL+`),
        COALESCE(SUM(ROUND(
            GREATEST(u.input_tokens::bigint - GREATEST(u.cache_read::bigint, 0) - GREATEST(u.cache_write::bigint, 0), 0)::numeric * GREATEST(COALESCE(p.price_input_per_m, 0), 0) +
            GREATEST(u.output_tokens::bigint, 0)::numeric * GREATEST(COALESCE(p.price_output_per_m, 0), 0) +
@@ -199,10 +206,10 @@ func (d *DB) InsertLLMUsage(u *LLMUsage) error {
 		expID = u.ExplorationID
 	}
 	_, err := d.Exec(`
-INSERT INTO llm_usage(task_id, exploration_id, worker, model, profile_name, latency_ms, input_tokens, output_tokens, cache_read, cache_write, status)
-VALUES (NULLIF($1,''),$2,NULLIF($3,''),NULLIF($4,''),NULLIF($5,''),$6,$7,$8,$9,$10,$11)`,
+INSERT INTO llm_usage(task_id, exploration_id, worker, model, profile_name, latency_ms, input_tokens, output_tokens, cache_read, cache_write, status, error_class)
+VALUES (NULLIF($1,''),$2,NULLIF($3,''),NULLIF($4,''),NULLIF($5,''),$6,$7,$8,$9,$10,$11,NULLIF($12,''))`,
 		u.TaskID, expID, u.Worker, u.Model, u.ProfileName,
-		u.LatencyMs, u.InputTokens, u.OutputTokens, u.CacheRead, u.CacheWrite, u.Status)
+		u.LatencyMs, u.InputTokens, u.OutputTokens, u.CacheRead, u.CacheWrite, u.Status, u.ErrorClass)
 	return err
 }
 

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/llmpolicy"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
 )
@@ -71,6 +72,7 @@ type profileUsageSinkContextKey struct{}
 
 // WithUsageSink attaches a callback that receives the usage of every metered
 // call made under ctx — the same value, at the same point, as the llm_usage row.
+// Calls llmpolicy.Class.Unmetered excludes get a row but do not reach the sink.
 // The task runtime uses it to meter run budgets.
 func WithUsageSink(ctx context.Context, sink func(llm.Usage)) context.Context {
 	return context.WithValue(ctx, usageSinkContextKey{}, sink)
@@ -325,7 +327,7 @@ func (c *recordedCall) finish(ctx context.Context, usage llm.Usage, stopReason, 
 		status = "error"
 	}
 	// Lightweight metering row — always written.
-	c.r.recordUsage(ctx, c.taskID, c.expID, c.worker, usage, int(time.Since(c.start).Milliseconds()), status)
+	c.r.recordUsage(ctx, c.taskID, c.expID, c.worker, usage, int(time.Since(c.start).Milliseconds()), status, llmpolicy.Classify(err))
 	// Context size telemetry (on by default) — independent of recordBodies.
 	if c.collectContext {
 		c.r.recordContext(c.taskID, c.worker, c.ctxMetrics, usage, status)
@@ -350,16 +352,20 @@ func thinkingText(msg llm.Message) string {
 // zero-token calls with no model, which carry nothing worth metering. The ctx
 // usage sink (if any) sees these calls even when no PostgreSQL recorder is set
 // (r.pg == nil), so a budget also counts calls that are not persisted.
-func (r *Recorder) recordUsage(ctx context.Context, taskID string, expID int64, worker string, usage llm.Usage, latencyMs int, status string) {
+func (r *Recorder) recordUsage(ctx context.Context, taskID string, expID int64, worker string, usage llm.Usage, latencyMs int, status string, class llmpolicy.Class) {
 	if r.model == "" && usage.InputTokens == 0 && usage.OutputTokens == 0 &&
 		usage.CacheReadTokens == 0 && usage.CacheWriteTokens == 0 {
 		return
 	}
-	if sink, _ := ctx.Value(usageSinkContextKey{}).(func(llm.Usage)); sink != nil {
-		sink(usage)
-	}
-	if sink, _ := ctx.Value(profileUsageSinkContextKey{}).(func(string, llm.Usage)); sink != nil {
-		sink(r.prof, usage)
+	// A call the provider refused outright costs nothing, so the budget sinks do
+	// not see it. The row below still records it with its class.
+	if !class.Unmetered(usage.InputTokens + usage.OutputTokens + usage.CacheReadTokens + usage.CacheWriteTokens) {
+		if sink, _ := ctx.Value(usageSinkContextKey{}).(func(llm.Usage)); sink != nil {
+			sink(usage)
+		}
+		if sink, _ := ctx.Value(profileUsageSinkContextKey{}).(func(string, llm.Usage)); sink != nil {
+			sink(r.prof, usage)
+		}
 	}
 	if r.pg == nil {
 		return
@@ -376,6 +382,7 @@ func (r *Recorder) recordUsage(ctx context.Context, taskID string, expID int64, 
 		CacheRead:     usage.CacheReadTokens,
 		CacheWrite:    usage.CacheWriteTokens,
 		Status:        status,
+		ErrorClass:    string(class),
 	})
 	if err != nil {
 		slog.Error("[llmusage] insert failed", "err", err)

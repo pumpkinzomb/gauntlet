@@ -294,7 +294,9 @@ func shouldFailover(ctx context.Context, err error) bool {
 		// exhausted quota/credit as HTTP 400 rather than 402; that must fail
 		// over too. A malformed/over-long 400 still fails identically everywhere
 		// and does not.
-		return isContentPolicyRefusal(err) || llmpolicy.IsQuotaExhaustedMessage(err.Error())
+		// A key or model name rejected as a 400 is this profile's problem too.
+		class := llmpolicy.Classify(err)
+		return class == llmpolicy.ClassContentRefusal || class.FailFast()
 	case code == 401, code == 402, code == 403, code == 404, code == 408, code == 429:
 		return true
 	case code >= 500:
@@ -303,40 +305,19 @@ func shouldFailover(ctx context.Context, err error) bool {
 	return false
 }
 
-// isContentPolicyRefusal reports whether a 400 is a provider content/safety
-// refusal (which a different model may not share) rather than a malformed
-// request. Such a refusal is worth failing over to a non-refusing fallback.
-//
-// It matches the specific error codes providers return when they decline a
-// prompt on content/safety grounds, not loose words. In particular it does NOT
-// match request-shape 400s that merely contain the word "safety" — OpenAI's
-// safety_identifier parameter or Gemini's safety_settings — which fail
-// identically everywhere and must not trigger failover.
+// isContentPolicyRefusal reports whether the provider declined the prompt on
+// content or safety grounds, which a different model may not share.
 func isContentPolicyRefusal(err error) bool {
-	if err == nil {
-		return false
-	}
-	s := strings.ToLower(err.Error())
-	for _, code := range []string{
-		"cyber_policy",             // OpenAI offensive-security refusal
-		"content_policy_violation", // OpenAI moderation refusal
-		"invalid_prompt",           // OpenAI flagged-prompt refusal
-		"content_filter",           // Azure OpenAI content filter (ResponsibleAIPolicyViolation)
-	} {
-		if strings.Contains(s, code) {
-			return true
-		}
-	}
-	return false
+	return llmpolicy.Classify(err) == llmpolicy.ClassContentRefusal
 }
 
 // isHardFailure reports whether the failure is deterministic (the profile will
 // keep failing until a human fixes it) rather than transient. Hard failures open
 // the breaker on the first occurrence.
 func isHardFailure(err error) bool {
-	// Gateways sometimes report exhausted credit/quota as HTTP 400 rather than
-	// 402; it is still a deterministic failure that opens the breaker at once.
-	if llmpolicy.IsQuotaExhaustedMessage(err.Error()) {
+	// The class also covers gateways that report exhausted credit or a bad key
+	// as HTTP 400; the statuses below cover bodies the classifier cannot place.
+	if llmpolicy.Classify(err).FailFast() {
 		return true
 	}
 	switch statusOf(err) {
