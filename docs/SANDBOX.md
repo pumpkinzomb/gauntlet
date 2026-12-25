@@ -355,6 +355,42 @@ Kubernetes uses `ARTEX_KUBE_WORKER_MEMORY_LIMIT` (default `2Gi`). The Docker
 egress proxy keeps its 256 MiB limit, and [MCP containers](MCP-CONTAINERS.md)
 use the `memory_mib` value from their own profiles.
 
+### Browser TLS fingerprint for proxy fetches
+
+`ARTEX_EGRESS_FINGERPRINT` on the runner chooses the TLS client a task's egress proxy uses for the
+HTTPS requests it makes itself. An unknown value is logged and read as `off`. Restart the runner to
+apply a change; each task's proxy is recreated at its next command.
+
+| Value | TLS client |
+| --- | --- |
+| `off` (default) | Go's, as before |
+| `standard` | Go's over HTTP/1.1, named in the audit log: the control for a comparison |
+| `chrome` | the ClientHello of Chrome 133 (uTLS), with HTTP/2 when the target offers it |
+
+This is for targets inside the scope that serve a browser and a Go program differently. It does not
+open a target: the request passes the allowlist, `ARTEX_NEVER_CIDRS`, the block rules and DNS
+pinning first, and the fingerprint code only receives the connection they opened. Certificates are
+verified, redirects are not followed, and the audit entry has a `fingerprint` field such as
+`chrome:chrome-133/h2`. There is no list of WAF signatures and no retry with another profile.
+
+It applies only to a request sent to the proxy in absolute form. In a `CONNECT` tunnel, which is
+what `curl https://…` and most tools open, the TLS session is the tool's own and the proxy does not
+touch it. With curl, the absolute form is:
+
+```sh
+curl --request-target 'https://target.example/path' http://target.example/
+```
+
+Limits:
+
+- An HTTP/2 fingerprint still shows Go: the SETTINGS values are Chrome's, their order and the order
+  of the pseudo-headers and headers are not. Headers, the `User-Agent` included, are the client's.
+- Over HTTP/2 a target can have up to 6 MiB per request buffered in the proxy (Chrome's window) when
+  the client reads slowly. The proxy container has 256 MiB, so keep parallel large downloads few.
+- These fetches are not recorded by traffic capture. That is so with every value, `off` included.
+- The Kubernetes backend ignores the setting: the chart's admission policy fixes the proxy's
+  environment.
+
 ### Traffic capture of worker commands
 
 With traffic capture on and `ARTEX_CAPTURE_UPSTREAM` set on the runner (the compose files set it to

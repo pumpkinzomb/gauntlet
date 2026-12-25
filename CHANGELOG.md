@@ -13,6 +13,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **The egress proxy can fetch with a browser's TLS hello (`ARTEX_EGRESS_FINGERPRINT`, off by default).** Some in-scope targets answer a Go TLS client differently from a browser. With `chrome` on the runner, the HTTPS requests a task's egress proxy makes itself (`GET https://host/` in absolute form) use the TLS ClientHello of Chrome 133 through uTLS (BSD-3-Clause); `standard` is Go's client as a control. The scope, `ARTEX_NEVER_CIDRS`, block rules, DNS pinning and certificate checks run first and are unchanged, and the audit entry gains a `fingerprint` field. `CONNECT` tunnels, so ordinary `curl https://…`, keep the client's own TLS. HTTP/2 framing is still recognisably Go's. Docker backend only.
+
 ## [0.7.2-gauntlet.2] - 2026-12-25
 
 ### Added

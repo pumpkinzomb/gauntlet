@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"os/signal"
@@ -12,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/Autumn-27/artex/internal/egressfp"
 	"github.com/Autumn-27/artex/sandbox"
 )
 
@@ -22,6 +25,14 @@ func envInt(name string, def int) int {
 		}
 	}
 	return def
+}
+
+// fetchWith adapts a fingerprint fetcher to the proxy's Fetch hook.
+func fetchWith(f egressfp.Fetcher) func(*http.Request, net.Conn) (*http.Response, string, error) {
+	return func(req *http.Request, pinned net.Conn) (*http.Response, string, error) {
+		resp, fp, err := f.Fetch(req, pinned)
+		return resp, fp.String(), err
+	}
 }
 
 func main() {
@@ -75,6 +86,18 @@ func main() {
 		log.Fatalf("[egress-proxy] invalid deny policy: %v", err)
 	}
 	proxy := sandbox.NewEgressProxy(policy)
+	profile, err := sandbox.ParseEgressFingerprint(os.Getenv(sandbox.EnvEgressFingerprint))
+	if err != nil {
+		log.Fatalf("[egress-proxy] %v", err)
+	}
+	if profile != sandbox.FingerprintOff {
+		client, err := egressfp.New(profile)
+		if err != nil {
+			log.Fatalf("[egress-proxy] %v", err)
+		}
+		proxy.Fetch = fetchWith(client)
+		log.Printf("[egress-proxy] task=%s https fetch fingerprint=%s", taskID, profile)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

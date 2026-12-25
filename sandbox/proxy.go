@@ -37,6 +37,14 @@ type EgressProxy struct {
 	// allows through the traffic recording proxy instead of dialling the target
 	// (see CaptureChain). SOCKS5 is never chained.
 	Capture *CaptureChain
+	// Fetch, when set, is the TLS client of the HTTPS fetches this proxy makes
+	// itself: a request in absolute form ("GET https://host/"), not a CONNECT
+	// tunnel, whose TLS session belongs to the client. It is called after
+	// DialPinned with the connection DialPinned opened, so it chooses how the
+	// proxy speaks to a target and never which target. It returns the
+	// fingerprint for the audit entry, with an error too.
+	// nil uses net/http, as before. See internal/egressfp.
+	Fetch func(req *http.Request, pinned net.Conn) (resp *http.Response, fingerprint string, err error)
 	// LogPrefix is put before the protocol of every audit entry; the direct
 	// leg of a chained proxy logs "capture-https-connect" and "capture-http".
 	LogPrefix  string
@@ -311,6 +319,7 @@ func (p *EgressProxy) handlePlainHTTP(w http.ResponseWriter, r *http.Request) {
 
 	var tr *http.Transport
 	var addr netip.Addr
+	var up net.Conn
 	viaCapture := p.Capture != nil && strings.EqualFold(r.URL.Scheme, "http")
 	if viaCapture {
 		// The policy decides first; an allowed request goes to the recording
@@ -325,7 +334,6 @@ func (p *EgressProxy) handlePlainHTTP(w http.ResponseWriter, r *http.Request) {
 			DisableKeepAlives: true,
 		}
 	} else {
-		var up net.Conn
 		if up, addr, err = p.Policy.DialPinned(r.Context(), host, port, p.proto("http")); err != nil {
 			http.Error(w, err.Error(), egressErrorStatus(err))
 			return
@@ -338,7 +346,13 @@ func (p *EgressProxy) handlePlainHTTP(w http.ResponseWriter, r *http.Request) {
 			DisableKeepAlives: true,
 		}
 	}
-	resp, err := tr.RoundTrip(outReq)
+	var resp *http.Response
+	var fingerprint string
+	if p.Fetch != nil && !viaCapture && strings.EqualFold(r.URL.Scheme, "https") {
+		resp, fingerprint, err = p.Fetch(outReq, up)
+	} else {
+		resp, err = tr.RoundTrip(outReq)
+	}
 	if err != nil {
 		decision := EgressDecisionError
 		switch {
@@ -347,7 +361,7 @@ func (p *EgressProxy) handlePlainHTTP(w http.ResponseWriter, r *http.Request) {
 		case viaCapture:
 			decision = EgressDecisionCaptureError
 		}
-		p.Policy.logDecision(host, port, addr.String(), p.proto("http"), decision, 0)
+		p.Policy.logFetch(host, port, addr.String(), p.proto("http"), decision, 0, fingerprint)
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -359,7 +373,7 @@ func (p *EgressProxy) handlePlainHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(resp.StatusCode)
 	n, _ := io.Copy(w, resp.Body)
-	p.Policy.logDecision(host, port, addr.String(), p.proto("http"), "allow", n)
+	p.Policy.logFetch(host, port, addr.String(), p.proto("http"), "allow", n, fingerprint)
 }
 
 // ServeSOCKS5 accepts RFC 1928 SOCKS5 TCP CONNECT connections on ln using the same Policy.

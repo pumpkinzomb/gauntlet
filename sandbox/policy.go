@@ -68,6 +68,9 @@ type EgressLogEntry struct {
 	Protocol   string `json:"protocol"`
 	Decision   string `json:"decision"`
 	Bytes      int64  `json:"bytes"`
+	// Fingerprint names the TLS client of a fetch made with
+	// EnvEgressFingerprint on; absent otherwise.
+	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
 // EgressLogger writes JSONL connection records to stdout and optionally a per-task file.
@@ -1017,15 +1020,21 @@ func (p *EgressPolicy) dialPinnedAddr(ctx context.Context, host string, port int
 }
 
 func (p *EgressPolicy) logDecision(host string, port int, ip, protocol, decision string, n int64) {
+	p.logFetch(host, port, ip, protocol, decision, n, "")
+}
+
+// logFetch is logDecision with the fingerprint a fetch was made with.
+func (p *EgressPolicy) logFetch(host string, port int, ip, protocol, decision string, n int64, fingerprint string) {
 	if p.Logger != nil {
 		p.Logger.Log(EgressLogEntry{
-			TaskID:     p.TaskID,
-			Host:       host,
-			Port:       port,
-			ResolvedIP: ip,
-			Protocol:   protocol,
-			Decision:   decision,
-			Bytes:      n,
+			TaskID:      p.TaskID,
+			Host:        host,
+			Port:        port,
+			ResolvedIP:  ip,
+			Protocol:    protocol,
+			Decision:    decision,
+			Bytes:       n,
+			Fingerprint: fingerprint,
 		})
 	}
 }

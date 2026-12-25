@@ -77,6 +77,13 @@ const (
 	// worker HTTP(S)_PROXY URLs so the egress proxy can forward a per-Bash-call
 	// attribution token to the recording proxy.
 	CallTokenUser = "artex-call"
+	// EnvEgressFingerprint selects the TLS client of the HTTPS fetches the
+	// egress proxy makes itself (EgressProxy.Fetch): "off" (default), "standard"
+	// or "chrome". It has no effect on which targets are reachable.
+	EnvEgressFingerprint = "ARTEX_EGRESS_FINGERPRINT"
+	FingerprintOff       = "off"
+	FingerprintStandard  = "standard"
+	FingerprintChrome    = "chrome"
 	// WorkerCaptureDir holds the recording proxy CA in the worker (read-only).
 	WorkerCaptureDir = "/etc/artex-capture"
 	// MaxCaptureCAPEMBytes bounds ExecCapture.CACertPEM.
@@ -378,4 +385,15 @@ func PanelConfigFromEnv() (PanelConfig, error) {
 // IsUnavailable reports whether err indicates the sandbox runner or Docker cannot be reached.
 func IsUnavailable(err error) bool {
 	return errors.Is(err, ErrRunnerUnavailable) || errors.Is(err, ErrDockerUnavailable)
+}
+
+// ParseEgressFingerprint reads a value of EnvEgressFingerprint. Empty is off.
+func ParseEgressFingerprint(raw string) (string, error) {
+	switch v := strings.ToLower(strings.TrimSpace(raw)); v {
+	case "", FingerprintOff:
+		return FingerprintOff, nil
+	case FingerprintStandard, FingerprintChrome:
+		return v, nil
+	}
+	return FingerprintOff, fmt.Errorf("invalid %s %q (want %s, %s or %s)", EnvEgressFingerprint, raw, FingerprintOff, FingerprintStandard, FingerprintChrome)
 }

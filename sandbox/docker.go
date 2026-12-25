@@ -78,6 +78,9 @@ type DockerConfig struct {
 	// task broker refuse every other device serial. Empty refuses all ADB
 	// protocol traffic on the configured endpoints.
 	ADBSerial string
+	// EgressFingerprint is the EnvEgressFingerprint value handed to each task
+	// egress proxy. Empty or FingerprintOff leaves the variable out.
+	EgressFingerprint string
 	// WorkerKVM hands /dev/kvm to the task worker so an Android emulator runs
 	// with hardware acceleration instead of TCG. Off by default: the device
 	// lets the agent create virtual machines, which widens the sandbox.
@@ -1833,6 +1836,9 @@ func (b *DockerBackend) ensureTaskStateCaptureAdmitted(ctx context.Context, tc *
 		}
 		if b.cfg.ADBSerial != "" {
 			proxyEnv = append(proxyEnv, EnvADBSerial+"="+b.cfg.ADBSerial)
+		}
+		if b.cfg.EgressFingerprint != "" && b.cfg.EgressFingerprint != FingerprintOff {
+			proxyEnv = append(proxyEnv, EnvEgressFingerprint+"="+b.cfg.EgressFingerprint)
 		}
 		if tc.capture {
 			proxyEnv = append(proxyEnv,

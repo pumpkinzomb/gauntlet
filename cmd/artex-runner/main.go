@@ -193,6 +193,10 @@ func buildBackend() (sandbox.Backend, error) {
 		if len(adbEndpoints) > 0 && adbSerial == "" {
 			log.Printf("[runner] %s is not set; ADB protocol traffic on configured endpoints will be refused", sandbox.EnvADBSerial)
 		}
+		fingerprint, err := sandbox.ParseEgressFingerprint(os.Getenv(sandbox.EnvEgressFingerprint))
+		if err != nil {
+			log.Printf("[runner] ignoring %v", err)
+		}
 		captureUpstream := strings.TrimSpace(os.Getenv(sandbox.EnvCaptureUpstream))
 		log.Printf("[runner] backend=docker socket=%s adb_endpoints=%d adb_serial=%t", sock, len(adbEndpoints), adbSerial != "")
 		return sandbox.NewDockerBackend(sandbox.DockerConfig{
@@ -218,8 +222,13 @@ func buildBackend() (sandbox.Backend, error) {
 			WorkerMemoryMiB:   parseWorkerMemoryMiB(os.Getenv(sandbox.EnvWorkerMemoryMiB)),
 			ADBAllowEndpoints: adbEndpoints,
 			ADBSerial:         adbSerial,
+			EgressFingerprint: fingerprint,
 		}), nil
 	case sandbox.BackendKubernetes:
+		if v, err := sandbox.ParseEgressFingerprint(os.Getenv(sandbox.EnvEgressFingerprint)); err != nil || v != sandbox.FingerprintOff {
+			// The chart's admission policy pins the proxy's environment.
+			log.Printf("[runner] ignoring %s: not supported on the kubernetes backend", sandbox.EnvEgressFingerprint)
+		}
 		cfg, err := sandbox.KubeConfigFromEnv()
 		if err != nil {
 			return nil, err

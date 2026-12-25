@@ -234,6 +234,10 @@ services:
       ARTEX_WORKER_MEMORY_MIB: ${ARTEX_WORKER_MEMORY_MIB:-}
       ARTEX_ADB_ENDPOINTS: ${ARTEX_ADB_ENDPOINTS:-}
       ARTEX_ADB_SERIAL: ${ARTEX_ADB_SERIAL:-}
+      # TLS client of the HTTPS fetches a task's egress proxy makes itself: off
+      # (default), standard or chrome. Scope checks are the same. See
+      # docs/SANDBOX.md.
+      ARTEX_EGRESS_FINGERPRINT: ${ARTEX_EGRESS_FINGERPRINT:-}
       # Recording proxy on capture-net. While traffic capture is on, each task's
       # egress proxy joins that network, checks a request against the task scope
       # first, then sends it through here to be recorded. Set to an empty value
