@@ -16,18 +16,20 @@ const (
 )
 
 // How the verification state was reached (findings.confirmation_method). Only
-// "replay" means the effect was reproduced by the server; the others rest on
-// captured traffic the model chose.
+// "replay" means the effect was reproduced by the server. "clean-room" means that
+// a separate model session reported it reproduced and the server saw its request
+// (db/clean_room.go). The others rest on captured traffic the model chose.
 const (
 	ConfirmationQuote      = "quote"
 	ConfirmationReplay     = "replay"
 	ConfirmationCORSHeader = "cors-header"
+	ConfirmationCleanRoom  = "clean-room"
 )
 
 // ValidConfirmationMethod reports whether s is a known confirmation method.
 func ValidConfirmationMethod(s string) bool {
 	switch s {
-	case ConfirmationQuote, ConfirmationReplay, ConfirmationCORSHeader:
+	case ConfirmationQuote, ConfirmationReplay, ConfirmationCORSHeader, ConfirmationCleanRoom:
 		return true
 	}
 	return false

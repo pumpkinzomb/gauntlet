@@ -631,7 +631,7 @@ Requires Node.js >= 20.9 (Node 22 LTS recommended; the frontend uses Next.js 16)
 
 ```bash
 cd web && npm ci && npm run build:static && cd ..
-cp -r web/out server/webui/dist
+rm -rf server/webui/dist && mkdir -p server/webui && cp -r web/out server/webui/dist
 CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 ./start.sh
 ```
@@ -828,8 +828,9 @@ captured request is replaced with a random multiplication, and the same multipli
 delimiters must come back as written. One evaluated probe confirms. The finding is refuted and stays
 `unverified` only when every quoted exchange and every template expression in them was tested and
 none was evaluated; when anything was left untested or undecided, it is `not_assessed`. Other
-vulnerability classes keep the quote check as their only step. `confirmation_method` (`quote`, `replay`, `cors-header`) records what a
-verification rests on.
+vulnerability classes keep the quote check as their only step, unless `ARTEX_CLEAN_ROOM_RETEST=on` has a
+[separate session reproduce](docs/clean-room-retest.md) the high and critical ones. `confirmation_method`
+(`quote`, `replay`, `cors-header`, `clean-room`) records what a verification rests on.
 
 The replay runs only against a host in the task's operator-approved scope, passes the intercept
 rules, the target gate, the task's egress policy and the noise profile, and follows no redirect. It
@@ -1200,7 +1201,7 @@ cp -r <extracted dir>/skills ./ && cp <extracted dir>/artex ./
 ```bash
 git pull
 cd web && npm ci && npm run build:static && cd ..
-cp -r web/out server/webui/dist
+rm -rf server/webui/dist && mkdir -p server/webui && cp -r web/out server/webui/dist
 CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 # restart ./start.sh
 ```

@@ -57,6 +57,12 @@ func (s *sink) Requestheaders(f *mproxy.Flow) {
 				return
 			}
 		}
+		if r != nil {
+			if why := s.t.ownerRefusal(r.taskID, f.Request.URL); why != "" {
+				f.Response = refusal(http.StatusForbidden, why)
+				return
+			}
+		}
 		if r != nil && !r.bypassRewrites && r.taskID != "" && r.bashCallToken != "" {
 			if g := s.t.bashLoopGuardIfSet(); g != nil {
 				if resp := g.PreemptResponse(r.taskID, r.bashCallToken, f.Request.Method, f.Request.URL); resp != nil {
@@ -68,7 +74,9 @@ func (s *sink) Requestheaders(f *mproxy.Flow) {
 		s.t.rememberFingerprintFlow(f)
 		s.t.rememberFlowTask(f)
 	}
-	if otherUpstream(f) {
+	if otherUpstream(f) || hostOverride(f.Request.Raw()) != "" {
+		// The separate client sends the absolute URL to the leg of the
+		// connection, whose credentials carry a Host of its own (legFor).
 		f.UseSeparateClient = true
 	}
 	if _, marked := s.paced.Load(id); marked {

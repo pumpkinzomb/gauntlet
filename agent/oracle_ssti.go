@@ -88,6 +88,11 @@ func (o *sstiOracle) Confirm(ctx context.Context, _ *db.DBFinding, bound BoundRe
 	if o.client == nil {
 		return verdict(false, true, "no replay client"), nil
 	}
+	if otherVirtualHost(bound) {
+		// A replay names the host of the URL, so it would test another virtual
+		// host: neither answer says anything about the captured one.
+		return verdict(false, true, "the captured request named another host in its Host header than in its URL, and a replay cannot repeat that"), nil
+	}
 	untested := "" // why something was left undecided; "" = nothing was
 	if unprobedTemplate(bound) {
 		untested = "the request has template syntax where no probe is put"
@@ -113,6 +118,29 @@ func (o *sstiOracle) Confirm(ctx context.Context, _ *db.DBFinding, bound BoundRe
 		return verdict(false, true, untested), nil
 	}
 	return verdict(false, false, strings.Join(refuted, "; ")), nil
+}
+
+// otherVirtualHost reports a captured Host header that is not the authority of
+// the URL, as `curl -H "Host: app.example" http://203.0.113.10/` sends it.
+func otherVirtualHost(bound BoundRequest) bool {
+	u, err := url.Parse(bound.URL)
+	if err != nil {
+		return true
+	}
+	authority := func(host string) string {
+		v := url.URL{Host: strings.ToLower(strings.TrimSpace(host))}
+		port := v.Port()
+		if port == "" {
+			port = map[string]string{"http": "80", "https": "443"}[strings.ToLower(u.Scheme)]
+		}
+		return strings.TrimSuffix(v.Hostname(), ".") + " " + port
+	}
+	for name, values := range bound.Header {
+		if strings.EqualFold(name, "Host") && slices.ContainsFunc(values, func(v string) bool { return authority(v) != authority(u.Host) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // unprobedTemplate reports template syntax that injectionPoints puts no probe

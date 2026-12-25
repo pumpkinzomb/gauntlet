@@ -7,6 +7,7 @@ import (
 	"html"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -167,6 +168,36 @@ func TestVerificationEngineOnlyForSSTI(t *testing.T) {
 	for _, class := range []string{"", "sqli", "xss", "cors", "Client-Side Template Injection", "template", "injection"} {
 		if VerificationEngineFor(class, plainReplayClient{}) != nil {
 			t.Errorf("%q has an oracle", class)
+		}
+	}
+}
+
+// A replay cannot repeat a Host header that names another virtual host, so it
+// neither refutes nor confirms such an exchange, and sends nothing.
+func TestSSTIOracleDoesNotJudgeAnotherVirtualHost(t *testing.T) {
+	srv, seen := sstiTarget(t, "echo")
+	authority := strings.TrimPrefix(srv.URL, "http://")
+	for host, other := range map[string]bool{
+		"":                  false,
+		authority:           false,
+		"app.example.test":  true,
+		"127.0.0.1":         true, // another port
+		"app.example.test:": true,
+	} {
+		*seen = nil
+		bound := BoundRequest{Method: "GET", URL: srv.URL + "/?name=" + url.QueryEscape("{{7*7}}"), Status: 200, Header: http.Header{}}
+		if host != "" {
+			bound.Header.Set("Host", host)
+		}
+		v, err := (&sstiOracle{client: plainReplayClient{}}).Confirm(t.Context(), nil, bound)
+		if err != nil || other && (!v.Inconclusive || v.Confirmed || len(*seen) != 0 || !strings.Contains(v.Rationale, "Host header")) ||
+			!other && (v.Inconclusive || v.Confirmed || len(*seen) == 0) {
+			t.Errorf("Host %q: %+v %v, %d requests", host, v, err, len(*seen))
+		}
+	}
+	for host, u := range map[string]string{"App.Example.test.": "http://app.example.test/", "app.example.test:443": "https://app.example.test/", "app.example.test": "http://app.example.test:80/", "[::1]:80": "http://[::1]/"} {
+		if otherVirtualHost(BoundRequest{URL: u, Header: http.Header{"Host": {host}}}) {
+			t.Errorf("%s is the host of %s", host, u)
 		}
 	}
 }
