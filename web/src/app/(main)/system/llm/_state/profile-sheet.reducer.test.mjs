@@ -89,16 +89,19 @@ test("the shared catalog holds the production models and well-formed rows", () =
   assert.equal(ids.includes("gpt-6.2-sol"), false);
 });
 
-test("an unset window follows the catalog, and only an unlisted model is assumed", () => {
+test("an unset window is the catalog's up to 256K, and only an unlisted model is assumed", () => {
   const info = (patch) => {
     const { cw, contextK, source, assumed } = profileWindow({ ...form, contextMode: "manual", ...patch });
     return { cw, contextK, source, assumed };
   };
   for (const model of ["glm-5.3", "z-ai/glm-5.3", "deepseek-flash", "gpt-6.2-sol"]) {
-    // The field stays unset, so the profile keeps following the catalog.
-    assert.deepEqual(info({ model }), { cw: "0", contextK: 1000, source: "catalog", assumed: false });
+    // The field stays unset, so 1M is only used once the operator sets it.
+    assert.deepEqual(info({ model }), { cw: "0", contextK: 256, source: "default", assumed: false });
+    assert.equal(info({ model, cw: "1000" }).contextK, 1000);
   }
-  assert.equal(info({ model: "gpt-5.3-codex" }).contextK, 400);
+  assert.equal(info({ model: "gpt-5.3-codex" }).contextK, 256);
+  assert.equal(info({ model: "glm-5.1" }).contextK, 200);
+  assert.equal(profileWindow({ ...form, contextMode: "manual", model: "glm-5.3" }).suggestedK, 1000);
   assert.deepEqual(info({ model: "my-local-model" }), { cw: "0", contextK: 200, source: "assumed", assumed: true });
   for (const model of ["glm-5.3", "my-local-model"]) {
     assert.deepEqual(info({ model, cw: "96" }), { cw: "96", contextK: 96, source: "manual", assumed: false });
@@ -111,8 +114,8 @@ test("an unset window follows the catalog, and only an unlisted model is assumed
 });
 
 test("a saved profile card shows the window the engine uses", () => {
-  assert.deepEqual(effectiveWindow("glm-5.3", 0), { contextK: 1000, source: "catalog" });
-  assert.deepEqual(effectiveWindow("deepseek-flash", 0), { contextK: 1000, source: "catalog" });
+  assert.deepEqual(effectiveWindow("glm-5.3", 0), { contextK: 256, source: "default" });
+  assert.deepEqual(effectiveWindow("deepseek-flash", 0), { contextK: 256, source: "default" });
   assert.deepEqual(effectiveWindow("my-local-model", 0), { contextK: 200, source: "assumed" });
   assert.deepEqual(effectiveWindow("my-local-model", 128), { contextK: 128, source: "manual" });
   assert.deepEqual(effectiveWindow("glm-5.3", 2000), { contextK: 1000, source: "manual" });

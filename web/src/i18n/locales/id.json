@@ -1818,7 +1818,7 @@
   "Rate limit (messages/min)": "Rate limit (pesan/menit)",
   "Rate limit per minute": "Rate limit per menit",
   "Rate limit per second": "Rate limit per detik",
-  "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens), capped at 1000 (i.e. 1M); 0 = the catalog's size for this model, or an assumed 200K if the catalog does not list it. Set it when your endpoint serves a smaller window: too high a value keeps compression from ever triggering.": "Rate limit 0 berarti tidak terbatas, dibagi ke semua agen. Jendela konteks dalam K (ribu token), maksimal 1000 (yaitu 1M); 0 = ukuran dari katalog untuk model ini, atau asumsi 200K jika tidak ada di katalog. Atur jika endpoint Anda menyediakan jendela yang lebih kecil: nilai terlalu tinggi akan mencegah kompresi pernah terpicu.",
+  "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens), capped at 1000 (i.e. 1M); 0 = the catalog's size for this model up to 256K, or an assumed 200K if the catalog does not list it. Set it when your endpoint serves a smaller window: too high a value keeps compression from ever triggering.": "Rate limit 0 berarti tidak terbatas, dibagi ke semua agen. Jendela konteks dalam K (ribu token), maksimal 1000 (yaitu 1M); 0 = ukuran dari katalog untuk model ini hingga 256K, atau asumsi 200K jika tidak ada di katalog. Atur jika endpoint Anda menyediakan jendela yang lebih kecil: nilai terlalu tinggi akan mencegah kompresi pernah terpicu.",
   "Raw": "Mentah",
   "Raw data": "Data mentah",
   "Re-detect": "Deteksi ulang",

@@ -36,8 +36,8 @@ type LLMProfile struct {
 	RatePerSecond      float64 `json:"rate_per_second"`
 	RatePerMinute      float64 `json:"rate_per_minute"`
 	// ContextWindowK is the model's context window in K tokens, used to size
-	// compaction thresholds. 0 = the model catalog's window, or 200K for a
-	// model it does not list; capped at 1000 (1M).
+	// compaction thresholds. 0 = the model catalog's window up to 256K, or
+	// 200K for a model it does not list; capped at 1000 (1M).
 	ContextWindowK int `json:"context_window_k"`
 	// ThinkingType independently controls the thinking "switch" (thinking.type):
 	// "" = do not send (default); "disabled" = explicitly off; "enabled" = on.

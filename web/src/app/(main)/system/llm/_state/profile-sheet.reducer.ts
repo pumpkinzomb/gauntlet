@@ -50,7 +50,7 @@ export type ProfileForm = {
   apiKey: string;
   rps: string;
   rpm: string;
-  /** Context window (K tokens); 0 = the catalog's window, or 200K for an unlisted model. */
+  /** Context window (K tokens); 0 = the catalog's window up to 256K, or 200K for an unlisted model. */
   cw: string;
   /** Existing or manually edited context values always win until explicitly changed. */
   contextMode: "manual" | "detect" | "catalog";

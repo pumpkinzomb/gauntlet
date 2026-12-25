@@ -58,6 +58,8 @@ export function knownContextK(model: string) {
 
 // What the engine assumes for an unlisted model on a profile without a window (defaultWindowK in agent/provider.go).
 const DEFAULT_CONTEXT_K = 200;
+// The most it uses of a listed model's window on such a profile (maxUnsetWindowK there).
+const MAX_UNSET_CONTEXT_K = 256;
 
 /**
  * The window the engine uses for a model and a profile's context_window_k (0 = unset).
@@ -66,12 +68,12 @@ const DEFAULT_CONTEXT_K = 200;
 export function effectiveWindow(
   model: string,
   configuredK: number,
-): { contextK: number; source: "manual" | "catalog" | "assumed" } {
+): { contextK: number; source: "manual" | "default" | "assumed" } {
   if (configuredK > 0) return { contextK: Math.min(1000, configuredK), source: "manual" };
   const knownK = knownContextK(model);
   return knownK === undefined
     ? { contextK: DEFAULT_CONTEXT_K, source: "assumed" }
-    : { contextK: knownK, source: "catalog" };
+    : { contextK: Math.min(MAX_UNSET_CONTEXT_K, knownK), source: "default" };
 }
 
 export function contextLabel(k: number) {

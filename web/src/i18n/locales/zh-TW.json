@@ -1818,7 +1818,7 @@
   "Rate limit (messages/min)": "限流（條/分鐘）",
   "Rate limit per minute": "每分鐘限速",
   "Rate limit per second": "每秒限速",
-  "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens), capped at 1000 (i.e. 1M); 0 = the catalog's size for this model, or an assumed 200K if the catalog does not list it. Set it when your endpoint serves a smaller window: too high a value keeps compression from ever triggering.": "速率限制為 0 表示不限速，由所有 Agent 共享。上下文視窗單位為 K（千 tokens），上限為 1000（即 1M）；0 表示使用模型目錄中該模型的大小，目錄中沒有時假定為 200K。如果您的端點提供的視窗較小，請手動設定：設定過高會導致壓縮始終無法觸發。",
+  "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens), capped at 1000 (i.e. 1M); 0 = the catalog's size for this model up to 256K, or an assumed 200K if the catalog does not list it. Set it when your endpoint serves a smaller window: too high a value keeps compression from ever triggering.": "速率限制為 0 表示不限速，由所有 Agent 共享。上下文視窗單位為 K（千 tokens），上限為 1000（即 1M）；0 表示使用模型目錄中該模型的大小（最多 256K），目錄中沒有時假定為 200K。如果您的端點提供的視窗較小，請手動設定：設定過高會導致壓縮始終無法觸發。",
   "Raw": "原文",
   "Raw data": "原始資料",
   "Re-detect": "重新檢測",

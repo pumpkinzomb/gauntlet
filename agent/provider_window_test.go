@@ -27,16 +27,16 @@ func TestContextWindowTokensDoesNotApplyCompactionFloor(t *testing.T) {
 	}
 }
 
-// An unset window follows the catalog, a model the catalog does not list keeps
-// the assumed 200K, and a window set on the profile wins over both.
-func TestUnsetWindowFollowsTheCatalog(t *testing.T) {
+// An unset window is the catalog's, at most 256K. A model the catalog does not
+// list keeps the assumed 200K, and a window set on the profile, up to 1M, wins.
+func TestUnsetWindowIsTheCatalogUpTo256K(t *testing.T) {
 	for model, want := range map[string]int{
-		"glm-5.3":             1_000_000, // listed as 1,048,576: capped at 1M
-		"z-ai/glm-5.3:free":   1_000_000,
-		"glm-5.3-flash":       1_000_000,
-		"deepseek-v4.1-flash": 1_000_000,
-		"deepseek-flash":      1_000_000,
-		"gpt-5.3-codex":       400_000,
+		"glm-5.3":             256_000, // listed as 1,048,576
+		"z-ai/glm-5.3:free":   256_000,
+		"glm-5.3-flash":       256_000,
+		"deepseek-v4.1-flash": 256_000,
+		"deepseek-flash":      256_000,
+		"gpt-5.3-codex":       256_000,
 		"glm-5.1":             200_000,
 		"never-heard-of-it":   200_000,
 		"":                    200_000,

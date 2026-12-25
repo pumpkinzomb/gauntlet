@@ -1818,7 +1818,7 @@
   "Rate limit (messages/min)": "Limite de débit (messages/min)",
   "Rate limit per minute": "Limite de débit par minute",
   "Rate limit per second": "Limite de débit par seconde",
-  "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens), capped at 1000 (i.e. 1M); 0 = the catalog's size for this model, or an assumed 200K if the catalog does not list it. Set it when your endpoint serves a smaller window: too high a value keeps compression from ever triggering.": "Une limite de débit à 0 signifie illimité, partagée entre tous les agents. La fenêtre de contexte s'exprime en K (milliers de tokens), plafonnée à 1000 (soit 1M) ; 0 = la taille du catalogue pour ce modèle, ou 200K supposés s'il n'y figure pas. Définissez-la si votre endpoint offre une fenêtre plus petite : une valeur trop élevée empêche la compression de se déclencher.",
+  "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens), capped at 1000 (i.e. 1M); 0 = the catalog's size for this model up to 256K, or an assumed 200K if the catalog does not list it. Set it when your endpoint serves a smaller window: too high a value keeps compression from ever triggering.": "Une limite de débit à 0 signifie illimité, partagée entre tous les agents. La fenêtre de contexte s'exprime en K (milliers de tokens), plafonnée à 1000 (soit 1M) ; 0 = la taille du catalogue pour ce modèle, jusqu'à 256K, ou 200K supposés s'il n'y figure pas. Définissez-la si votre endpoint offre une fenêtre plus petite : une valeur trop élevée empêche la compression de se déclencher.",
   "Raw": "Brut",
   "Raw data": "Données brutes",
   "Re-detect": "Redétecter",

@@ -62,8 +62,9 @@ export function ModelCatalog({ onPick }: { onPick: (preset: ModelPreset) => void
 
 export function ProfileWindowHint({ info, onUse }: { info: ReturnType<typeof profileWindow>; onUse: () => void }) {
   const source = info.reported ? t("From API") : t("Catalog");
-  const sources = { manual: t("Manual"), catalog: t("Catalog"), assumed: info.assumed ? t("Assumed") : t("Default") };
-  const current = info.automatic ? source : sources[info.source];
+  const unset = info.assumed ? t("Assumed") : t("Default");
+  const configured = info.source === "manual" ? t("Manual") : unset;
+  const current = info.automatic ? source : configured;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-xs" aria-live="polite">
       <span>
