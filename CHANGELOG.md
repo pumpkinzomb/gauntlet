@@ -8,11 +8,15 @@ All notable changes to this project are documented in this file. The format is b
 
 | GAUNTLET | ARTEX release | Merged up to | Excluded |
 | --- | --- | --- | --- |
-| Unreleased | v0.7.2 | `fbcf8cb44da71d3f8746ddcc95188c3c02a7ab2b` (17 commits after the previous sync) | nothing; #2184 is changed, see Unreleased |
+| Unreleased | v0.7.2 | `ee557691362e6662731412e47f2326b59578148f` (14 commits after the previous sync) | nothing |
 | 0.7.2-gauntlet.2 | v0.7.2 | `637bdd63f65f6c4c6d0471d2c301dec7c15fd626` (19 commits after the previous sync) | nothing |
 | 0.7.2-gauntlet.1 | v0.7.2 | `5f504c424da3886668c925a46ddc41609e8cc1d4` (45 commits after the previous sync) | nothing |
 
 ## [Unreleased]
+
+### Changed
+
+- **Merged ARTEX `ee557691` (14 commits after `fbcf8cb4`).** This takes the upstream fixes for script-tool errors, nmap hostname ingest, MCP session renew, Kubernetes capture, compose env, accessibility labels, CI permissions, Dependabot egress-guard, Dreamer JSON budget, worker architecture fail-closed, and Japanese/Russian docs. GAUNTLET branding, findings layout, and existing compose/Helm settings are kept. Japanese and Russian install, security, and contributing docs are rebranded to GAUNTLET the same way as the Indonesian install doc.
 
 ### Added
 

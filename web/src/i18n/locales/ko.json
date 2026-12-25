@@ -2189,6 +2189,7 @@
   "socks5://user:pass@host:1080 or http://host:port (empty = direct)": "socks5://user:pass@host:1080 또는 http://host:port(비워 두면 직접 연결)",
   "Soft delete": "소프트 삭제",
   "soon": "예정",
+  "Sort findings": "발견 정렬",
   "Sort by {label} descending": "{label} 내림차순 정렬",
   "Source": "출처",
   "Source {source}": "출처 {source}",
