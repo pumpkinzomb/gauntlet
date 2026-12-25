@@ -897,6 +897,13 @@ var builtinSkillVisibility = map[string][]string{
 	"patch-diff":              {"pentest", "worker"},
 	"rea":                     {"pentest", "worker"},
 	"third-party-code-review": {"pentest", "worker"},
+	"active-directory":        {"pentest", "worker"},
+	"cloud-exploitation":      {"pentest", "worker"},
+	"electron-fuses":          {"pentest", "worker"},
+	"homoglyph":               {"pentest", "worker"},
+	"password-cracking":       {"pentest", "worker"},
+	"post-exploitation":       {"pentest", "worker"},
+	"social-engineering":      {"pentest", "worker"},
 }
 
 // seedBuiltinSkillVisibility binds the shipped built-in skills to their default

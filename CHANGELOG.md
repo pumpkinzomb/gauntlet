@@ -28,6 +28,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
+- **Seven shipped skills are now offered to agents.** `active-directory`, `cloud-exploitation`, `password-cracking`, `post-exploitation`, `social-engineering`, `electron-fuses` and `homoglyph` were in `skills/` but had no default visibility, so the Skill tool never listed them. They are now visible to `pentest` and `worker` like the other shipped skills, on existing installs from the next start; a skill already turned off for an agent stays off. `playwright-cli` and `scopesentry` still start hidden. A test now fails when a skill directory has no visibility decision.
+
 - **A rejected key, an empty balance or an unknown model no longer spends the task's run budget.** Outside a profile chain or the failover pool, the engine reran the whole intent twice after a 401 or 403. Each attempt counted as a turn, and the zero-token runs lowered the average worker cost that decides whether another worker is affordable. Such a call now fails once and is not a turn. The task shows one notice naming the profile, its intents stay open, and nothing starts on that profile until its cooldown ends, it is recovered on the LLM page or its configuration changes. A task chain still moves on after three failures in a row, and those three no longer cost turns.
 
 
