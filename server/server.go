@@ -226,6 +226,7 @@ type Server struct {
 	// llmHealthSync flushes that state when ctx is cancelled, before the database closes.
 	llmHealth     *llmpool.Registry
 	llmHealthSync *healthSync
+	llmParks      llmParking // unpooled profiles rejected outright (llm_park.go)
 
 	// Explicit task chains use one task-scoped dynamic provider shared by goals,
 	// planner, workers, and the main agent. Bundles are stable; their runtime reads
@@ -329,6 +330,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		return b.pl, b.wk
 	})
 	s.engine.SetFrontierGateResetter(s.resetTaskFrontierGate)
+	s.engine.llmParked = s.llmParked
 	// Global readiness (Ready()/llm_configured): a global active LLM provider is
 	// installed. Task-level runnability is separate (ReadyFor → the resolver above).
 	s.engine.SetReadiness(func() bool {

@@ -13,6 +13,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- **A rejected key, an empty balance or an unknown model no longer spends the task's run budget.** Outside a profile chain or the failover pool, the engine reran the whole intent twice after a 401 or 403. Each attempt counted as a turn, and the zero-token runs lowered the average worker cost that decides whether another worker is affordable. Such a call now fails once and is not a turn. The task shows one notice naming the profile, its intents stay open, and nothing starts on that profile until its cooldown ends, it is recovered on the LLM page or its configuration changes. A task chain still moves on after three failures in a row, and those three no longer cost turns.
+
+### Changed
+
+- **LLM failures are classified in one place, and the class is stored.** `llm_usage.error_class` (migration 0052) says why a call failed: rate limit, transient, quota, auth, model not found, context overflow, content refusal, invalid request, canceled or unknown. A context overflow or a content refusal no longer reruns the intent unless the task has its own profile chain, and an unknown failure reruns it once. **Upgrade note:** an older build refuses to start on a database that has migration 0052.
+- **A `Retry-After` of up to 30 seconds from the model provider is honored.** Requests on that profile wait for it instead of using only the fixed backoff.
+- **A small model catalog backs the context window default.** A profile without a context window still gets 200K tokens, or less when the catalog knows the model is smaller, and a model the catalog does not list is logged once.
+
 ## [0.7.2-gauntlet.2] - 2026-12-25
 
 ### Added

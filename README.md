@@ -855,7 +855,9 @@ keeps its built-in default (an invalid value does too), and `0` lifts that cap:
 
 Cost is in the unit of the LLM profile prices and counts nothing for a profile without prices. A
 task's spend is counted over its whole life, so resuming a task that already used its budget needs
-a higher value. The planner and workers see the remaining budget in their context. A worker is not
+a higher value. The planner and workers see the remaining budget in their context. A call the
+provider rejects outright (bad key, no balance, unknown model) and that used no tokens is recorded in
+`llm_usage` with its `error_class` but is not a turn. A worker is not
 started when the remaining task budget cannot cover its estimated cost (the average of finished
 workers, else 50,000 tokens and 10 turns). Near the wrap-up reserve (the larger of 5% and 20,000
 tokens, and 2 turns) the task enters a forced wrap-up: the planner writes a summary and final goal

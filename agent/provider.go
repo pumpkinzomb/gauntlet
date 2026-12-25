@@ -21,7 +21,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Autumn-27/artex/llmpolicy"
@@ -195,13 +197,22 @@ func normalizeOllamaBaseURL(raw string) string {
 // usable. Ollama (local server) is keyless; every cloud format needs one.
 func (c Config) NeedsAPIKey() bool { return c.Format != FormatOllama }
 
+// unsetWindowK is the window assumed when the profile sets none: the 200K
+// default, or less when the catalog knows the model is smaller. A larger
+// catalog window is not applied, because compacting later raises the cost of
+// every turn; the operator opts into that on the profile.
+func (c Config) unsetWindowK() int {
+	info, _ := llmpolicy.LookupModel(c.Model)
+	return min(defaultWindowK, info.ContextTokens/1000)
+}
+
 // CompactionWindow returns the model context window in TOKENS for compaction
 // thresholds, resolved from the user-configured size (ContextWindowK). 0/unset →
 // a 200K default; otherwise clamped to [32K, 1M] so compaction stays effective.
 func (c Config) CompactionWindow() int {
 	k := c.ContextWindowK
 	if k <= 0 {
-		k = defaultWindowK
+		k = c.unsetWindowK()
 	}
 	if k < minWindowK {
 		k = minWindowK
@@ -220,7 +231,7 @@ func (c Config) CompactionWindow() int {
 func (c Config) ContextWindowTokens() int {
 	k := c.ContextWindowK
 	if k <= 0 {
-		k = defaultWindowK
+		k = c.unsetWindowK()
 	}
 	if k > maxWindowK {
 		k = maxWindowK
@@ -615,9 +626,73 @@ type quotaAwareTransport struct {
 	// userAgent, when non-empty, is set as the User-Agent header on every request.
 	// Empty leaves the default UA untouched. See Config.UserAgent.
 	userAgent string
+	// retryAfter, when set, delays requests while the provider asked to wait.
+	retryAfter *retryAfterGate
+}
+
+// maxRetryAfterWait bounds how long one request waits for a Retry-After. A
+// longer one is left to the retry ladders and failover, as before.
+const maxRetryAfterWait = 30 * time.Second
+
+// retryAfterGate holds back every request of one provider client until the
+// Retry-After of its last 429 or 503 has passed. Norma's retry loop knows only
+// fixed backoffs, so the wait happens below it.
+type retryAfterGate struct {
+	mu    sync.Mutex
+	until time.Time
+}
+
+func (g *retryAfterGate) wait(ctx context.Context) error {
+	if g == nil {
+		return nil
+	}
+	g.mu.Lock()
+	d := time.Until(g.until)
+	g.mu.Unlock()
+	if d <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func (g *retryAfterGate) note(resp *http.Response) {
+	if g == nil || (resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode != http.StatusServiceUnavailable) {
+		return
+	}
+	raw := strings.TrimSpace(resp.Header.Get("Retry-After"))
+	var d time.Duration
+	if secs, err := strconv.Atoi(raw); err == nil {
+		if secs > int(maxRetryAfterWait/time.Second) {
+			return
+		}
+		d = time.Duration(secs) * time.Second
+	} else if at, err := http.ParseTime(raw); err == nil {
+		d = time.Until(at)
+	}
+	if d <= 0 || d > maxRetryAfterWait {
+		return
+	}
+	g.mu.Lock()
+	if until := time.Now().Add(d); until.After(g.until) {
+		g.until = until
+	}
+	g.mu.Unlock()
 }
 
 func (t quotaAwareTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := t.retryAfter.wait(req.Context()); err != nil {
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
+		return nil, err
+	}
 	// Custom session-id header: name is user-configured, value is THIS run's
 	// session id (norma stashes it on the context via transcript.WithSessionID).
 	// Stable across a session's turns and distinct across sessions — exactly what
@@ -649,6 +724,7 @@ func (t quotaAwareTransport) RoundTrip(req *http.Request) (*http.Response, error
 	resp.Body = capt.TeeResponse(resp.StatusCode, resp.Body)
 
 	if resp.StatusCode != http.StatusTooManyRequests {
+		t.retryAfter.note(resp)
 		return resp, nil
 	}
 	body, readErr := io.ReadAll(resp.Body)
@@ -662,6 +738,7 @@ func (t quotaAwareTransport) RoundTrip(req *http.Request) (*http.Response, error
 		resp.StatusCode = http.StatusPaymentRequired
 		resp.Status = "402 Payment Required"
 	}
+	t.retryAfter.note(resp)
 	return resp, nil
 }
 
@@ -735,6 +812,7 @@ func (c Config) quotaAwareHTTPClient(sessionHeaderKey string) (*http.Client, err
 		base:             newLLMTimeoutTransport(base, header, idle),
 		sessionHeaderKey: strings.TrimSpace(sessionHeaderKey),
 		userAgent:        strings.TrimSpace(c.UserAgent),
+		retryAfter:       &retryAfterGate{},
 	}}, nil
 }
 
