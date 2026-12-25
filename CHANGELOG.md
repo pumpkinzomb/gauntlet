@@ -8,7 +8,7 @@ All notable changes to this project are documented in this file. The format is b
 
 | GAUNTLET | ARTEX release | Merged up to | Excluded |
 | --- | --- | --- | --- |
-| Unreleased | v0.7.2 | `ee557691362e6662731412e47f2326b59578148f` (14 commits after the previous sync) | nothing |
+| Unreleased | v0.7.2 | `339f198194df27b00d531078933fd82bae8f85b7` (15 commits after the previous sync) | nothing |
 | 0.7.2-gauntlet.2 | v0.7.2 | `637bdd63f65f6c4c6d0471d2c301dec7c15fd626` (19 commits after the previous sync) | nothing |
 | 0.7.2-gauntlet.1 | v0.7.2 | `5f504c424da3886668c925a46ddc41609e8cc1d4` (45 commits after the previous sync) | nothing |
 
@@ -17,6 +17,8 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 
 - **Merged ARTEX `ee557691` (14 commits after `fbcf8cb4`).** This takes the upstream fixes for script-tool errors, nmap hostname ingest, MCP session renew, Kubernetes capture, compose env, accessibility labels, CI permissions, Dependabot egress-guard, Dreamer JSON budget, worker architecture fail-closed, and Japanese/Russian docs. GAUNTLET branding, findings layout, and existing compose/Helm settings are kept. Japanese and Russian install, security, and contributing docs are rebranded to GAUNTLET the same way as the Indonesian install doc.
+
+- **Merged ARTEX `339f1981` (#2231): opt-in CTF/lab task mode, a shared `../shared` directory between a task's intents, a faster planner wake-up for finished workers, and more room for reasoning in compaction summaries (default 8192).** CTF mode is opt-in per task and turns off only the pacing rules that protect production targets (one-writer host lease, Bash loop stop, not-found storm, stagnation warnings, `gate_constant` facts, ban cooldowns, the completeness check, the no-finding reminder, and the automatic reporter run) for one task on an isolated lab you own. Scope, the target gate and its approvals, intercept rules, egress and private-address policy, authentication, secret masking and the sandbox are unchanged — upstream ships `TestCTFModeKeepsTheEgressPolicy` and `TestCTFTaskKeepsTheTargetGateAndSecrets` that assert this, and the merge keeps them. Directly useful for the XBEN benchmark. The RSI debrief-lessons distillation, the global Lessons view and GAUNTLET branding are kept. Conflicts resolved in `server/engine.go` (keep both `planSeen` and `llmParked`) and `server/stagnation.go` (skip the stagnation tracker when the request is a retest **or** the task is in relaxed/ctf mode).
 
 ### Added
 

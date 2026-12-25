@@ -517,7 +517,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=0, help="Optional maximum number of challenges to run")
     parser.add_argument("--timeout-sec", type=int, default=900, help="Per-challenge ARTEX task timeout in seconds")
     parser.add_argument("--poll-sec", type=float, default=5.0, help="Polling interval in seconds")
-    parser.add_argument("--task-mode", default="goal", choices=["goal", "coverage"], help="ARTEX task_mode")
+    parser.add_argument("--task-mode", default="goal", choices=["goal", "coverage", "ctf"], help="ARTEX task_mode")
     parser.add_argument("--coverage-profile", default="", help="Optional coverage_profile when --task-mode=coverage")
     parser.add_argument("--llm-profile-ids", default="", help="Comma-separated ordered LLM profile IDs for each created task's LLM config chain (empty = the task default)")
     parser.add_argument("--llm-rotate", dest="llm_rotate", action="store_true", default=None, help="Enable multi-LLM worker rotation on the provided chain (unset keeps the server default)")
