@@ -92,6 +92,35 @@ func (s *Server) taskLessons(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// allLessons returns the whole live lesson library for the global lessons view.
+// Read-only and unscoped: it never extracts and applies no company gate, so it
+// is an operator overview, not a prompt selection. An optional ?kind= filters to
+// positive, negative or caution; ?limit caps the rows (default 200, max 500).
+func (s *Server) allLessons(w http.ResponseWriter, r *http.Request) {
+	kind := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("kind")))
+	limit := 200
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			limit = n
+		}
+	}
+	lessons, err := s.m.PG().AllLessons(r.Context(), kind, limit)
+	if err != nil {
+		if strings.HasPrefix(err.Error(), "unknown lesson kind") {
+			writeErr(w, 400, "invalid kind")
+			return
+		}
+		log.Printf("[rsi] lesson library read failed: %v", err)
+		writeErr(w, 500, "lesson query failed")
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"mode":    rsiLessonsMode(),
+		"lessons": lessons,
+		"count":   len(lessons),
+	})
+}
+
 // extractTaskLessons derives candidate lessons from one task's findings and
 // retests. It is idempotent; call it after the task closes (the manager does
 // this automatically on terminal status) or manually for a backfill.

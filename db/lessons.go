@@ -31,6 +31,11 @@ type Lesson struct {
 	Status     string   `json:"status"`
 	Support    int      `json:"support"`
 	Evidence   []string `json:"evidence"`
+	// CompanyName and CategoryName are filled only by the cross-task AllLessons
+	// view so the global page can label scope by name instead of a bare id. The
+	// per-task TaskLessons path leaves them empty (omitted from JSON).
+	CompanyName  string `json:"company_name,omitempty"`
+	CategoryName string `json:"category_name,omitempty"`
 }
 
 const (
@@ -468,6 +473,65 @@ func (d *DB) TaskLessons(ctx context.Context, taskID int64, limit int) ([]Lesson
 		var evidence []byte
 		if err := rows.Scan(&l.ID, &l.Kind, &l.Cue, &l.Action,
 			&l.CategoryID, &l.CompanyID, &l.Status, &l.Support, &evidence); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(evidence, &l.Evidence); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// AllLessons lists live lessons across every task scope for the global lessons
+// view. Unlike TaskLessons it applies no company/category scope gate: it is a
+// read-only operator view of the whole library, not a selection wired into a
+// prompt. An empty kind means all kinds; a non-empty kind ("positive",
+// "negative", "caution") filters to that kind. Retired lessons are excluded.
+// Company and category names are joined so the page can label scope by name.
+// Order: positive before negative before caution, then support, then recency.
+func (d *DB) AllLessons(ctx context.Context, kind string, limit int) ([]Lesson, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	switch kind {
+	case "", "positive", "negative", "caution":
+	default:
+		return nil, fmt.Errorf("unknown lesson kind %q", kind)
+	}
+	rows, err := d.QueryContext(ctx, `
+		SELECT l.id, l.kind, l.cue, l.action,
+		       COALESCE(l.category_id,0), COALESCE(l.company_id,0), l.status,
+		       COALESCE(c.name,''), COALESCE(tc.name,''),
+		       (SELECT COUNT(*) FROM rsi_lesson_evidence e
+		        WHERE e.lesson_id=l.id AND e.withdrawn_at IS NULL) AS support,
+		       COALESCE((
+		           SELECT jsonb_agg(e.source_kind || ':' || e.source_id::text ||
+		                  CASE WHEN e.detail <> '' THEN ' (' || e.detail || ')' ELSE '' END
+		                  ORDER BY e.source_kind, e.source_id)
+		           FROM rsi_lesson_evidence e
+		           WHERE e.lesson_id=l.id AND e.withdrawn_at IS NULL
+		       ), '[]'::jsonb)
+		FROM rsi_lessons l
+		LEFT JOIN companies c ON c.id=l.company_id
+		LEFT JOIN task_categories tc ON tc.id=l.category_id
+		WHERE l.status <> 'retired'
+		  AND ($1 = '' OR l.kind = $1)
+		ORDER BY CASE l.kind WHEN 'positive' THEN 0 WHEN 'negative' THEN 1 ELSE 2 END,
+		         support DESC, l.id DESC
+		LIMIT $2`, kind, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Lesson{}
+	for rows.Next() {
+		var l Lesson
+		var evidence []byte
+		if err := rows.Scan(&l.ID, &l.Kind, &l.Cue, &l.Action,
+			&l.CategoryID, &l.CompanyID, &l.Status, &l.CompanyName, &l.CategoryName,
+			&l.Support, &evidence); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(evidence, &l.Evidence); err != nil {

@@ -81,6 +81,7 @@ import type {
   LLMRetryOverride,
   LLMRetryPolicy,
   LLMTask,
+  Lesson,
   MCPServer,
   MCPTool,
   MissingSkill,
@@ -1729,6 +1730,20 @@ export const api = {
     get<{ calls: SkillCall[] }>(`/skills/${name}/usage?limit=${limit}`).then((r) => arr(r.calls)),
   missingSkills: (limit = 20) =>
     get<{ missing: MissingSkill[] }>(`/skills/missing?limit=${limit}`).then((r) => arr(r.missing)),
+
+  // ---- lessons (RSI self-learning library) ----
+  // mode reports whether lessons are injected into prompts ("off" | "shadow" | "inject").
+  lessons: (kind?: string, limit?: number) => {
+    const p = new URLSearchParams();
+    if (kind) p.set("kind", kind);
+    if (limit) p.set("limit", String(limit));
+    const query = p.toString();
+    return get<{ mode: string; lessons: Lesson[]; count: number }>(`/lessons${query ? `?${query}` : ""}`).then((r) => ({
+      mode: r.mode ?? "off",
+      lessons: arr(r.lessons),
+      count: r.count ?? 0,
+    }));
+  },
 
   // ---- visibility (MCP resource side) ---- (agent ids are strings per spec)
   resourceVisibility: (kind: string, id: number) =>

@@ -1547,6 +1547,23 @@ export interface MissingSkill {
   last_used?: string;
 }
 
+// ---- Lessons (RSI self-learning library) ----
+// A cross-task lesson the system reuses when planning. kind marks the polarity
+// (confirmed/falsified/caution); evidence lists the live rows that support it.
+export interface Lesson {
+  id: number;
+  kind: "positive" | "negative" | "caution";
+  cue: string; // the trigger/context phrase
+  action: string; // the lesson text itself
+  category_id: number; // 0 = none
+  company_id: number; // 0 = generic/no company
+  status: string; // "candidate" | "adopted" | "retired" (retired never returned)
+  support: number; // count of live evidence rows
+  evidence: string[]; // e.g. ["finding:42 (status=confirmed severity=high)", "debrief:7 (...)"]
+  company_name?: string; // present when company_id != 0
+  category_name?: string; // present when category_id != 0
+}
+
 // ---- Tools (built-in tool catalog) ----
 // key + handler live in Go; only these fields are page-editable. system tools lock
 // the key and the parameter *structure* (name/type/required) — the per-param
