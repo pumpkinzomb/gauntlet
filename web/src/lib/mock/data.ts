@@ -3187,6 +3187,16 @@ export const llmProviders: LLMProvider[] = [
     user_agent: "",
     profile_count: 1,
   },
+  {
+    id: "3",
+    name: "Gateway",
+    format: "openai",
+    base_url: "https://gateway.example/v1",
+    proxy: "",
+    api_key_hint: "…77e0",
+    user_agent: "",
+    profile_count: 2,
+  },
 ];
 
 export const llmProfiles: LLMProfile[] = [
@@ -3228,6 +3238,45 @@ export const llmProfiles: LLMProfile[] = [
     // openai format + reasoning models: the limit goes through max_completion_tokens.
     max_tokens: 8192,
     max_tokens_field: "max_completion_tokens",
+  },
+  // No window set: one model the catalog lists, one it does not.
+  {
+    id: "3",
+    name: "GLM-5.3",
+    provider_id: "3",
+    format: "openai",
+    base_url: "https://gateway.example/v1",
+    model: "glm-5.3",
+    api_key_hint: "…77e0",
+    rate_per_second: 0,
+    rate_per_minute: 0,
+    context_window_k: 0,
+    thinking_type: "",
+    reasoning_effort: "",
+    is_default: false,
+    priority: 0,
+    pool_exclude: true,
+    max_tokens: 0,
+    max_tokens_field: "",
+  },
+  {
+    id: "4",
+    name: "In-house model",
+    provider_id: "3",
+    format: "openai",
+    base_url: "https://gateway.example/v1",
+    model: "acme-chat-70b",
+    api_key_hint: "…77e0",
+    rate_per_second: 0,
+    rate_per_minute: 0,
+    context_window_k: 0,
+    thinking_type: "",
+    reasoning_effort: "",
+    is_default: false,
+    priority: 0,
+    pool_exclude: true,
+    max_tokens: 0,
+    max_tokens_field: "",
   },
 ];
 

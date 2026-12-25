@@ -165,6 +165,26 @@ with sync_playwright() as p:
         expect(sheet.locator('#p-cw')).to_have_value('0')
     run('LLM model catalog before credentials and manual context', model_catalog, mobile=True)
 
+    def profile_windows(page):
+        page.goto(base + '/system/llm', wait_until='domcontentloaded', timeout=120000)
+        def card(name):
+            return page.locator('[data-slot=card][role=button]').filter(has=page.get_by_text(name, exact=True))
+        expect(card('DeepSeek V4')).to_contain_text('Context: 128K')
+        listed, unlisted = card('GLM-5.3'), card('In-house model')
+        expect(listed).to_contain_text('Context: 256K')
+        expect(listed).not_to_contain_text('Assumed')
+        expect(unlisted).to_contain_text('Context: 200K · Assumed')
+        unlisted.click()
+        sheet = page.locator('[data-slot=sheet-content]')
+        expect(sheet.get_by_text('Context: 200K · Assumed')).to_be_visible()
+        expect(sheet.get_by_text('200K is assumed until you set it.', exact=False)).to_be_visible()
+        sheet.locator('#p-model').fill('glm-5.3')
+        expect(sheet.get_by_text('Context: 256K · Default')).to_be_visible()
+        expect(sheet.get_by_text('is assumed until', exact=False)).to_have_count(0)
+        sheet.get_by_role('button', name='Use 1M (Catalog)').click()
+        expect(sheet.get_by_text('Context: 1M · Catalog')).to_be_visible()
+    run('LLM model catalog window on profile cards', profile_windows)
+
     def create_clear(page):
         sheet = open_sheet(page, '/system/llm', 'Create')
         page.locator('#p-name').fill('draft-clear')
