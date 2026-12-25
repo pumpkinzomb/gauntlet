@@ -1,38 +1,75 @@
 package llmpolicy
 
 import (
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
+
+	modelcatalog "github.com/Autumn-27/artex/web/src/lib/model-catalog"
 )
 
 // ModelInfo is what a model supports, as far as routing and compaction care.
 type ModelInfo struct {
 	ContextTokens int
-	Tools         bool
-	Vision        bool
+	// Tools and Vision hold the FallbackModel values unless CapabilitiesKnown.
+	Tools             bool
+	Vision            bool
+	CapabilitiesKnown bool
 }
 
 // FallbackModel is assumed for a model the catalog does not list. It equals the
-// 200K default agent.Config has always used for an unset context window.
+// 200K default agent.Config has always used for an unset context window. It is
+// a guess that keeps such profiles running, not a statement about the model:
+// LookupModel returns false with it.
 var FallbackModel = ModelInfo{ContextTokens: 200_000, Tools: true, Vision: false}
 
-// catalog is keyed by the lowercase model id without its vendor prefix or
-// ":variant" suffix. Values come from the public OpenRouter model list
-// (GET https://openrouter.ai/api/v1/models, read 2026-12-25); a different
-// endpoint may serve the same model with a smaller window, which the profile's
-// own context window setting covers.
-var catalog = map[string]ModelInfo{
-	"glm-5.3":                  {1_048_576, true, false},
-	"glm-5.3-flash":            {1_048_576, true, true},
-	"glm-5.4":                  {1_048_576, true, true},
-	"deepseek-v4.1-flash":      {1_048_576, true, true},
-	"deepseek-v4.1-flash-1017": {1_048_576, true, true},
-	"deepseek-v4.1-flash-1214": {1_048_576, true, true},
-	"deepseek-v4-pro":          {1_048_576, true, false},
-	"gpt-6.2-sol":              {1_050_000, true, true},
+// catalog is keyed by modelKey. The rows are shared with the web UI.
+var catalog = mustParseCatalog(modelcatalog.JSON)
+
+func mustParseCatalog(data []byte) map[string]ModelInfo {
+	models, err := parseCatalog(data)
+	if err != nil {
+		panic("llmpolicy: embedded model catalog: " + err.Error())
+	}
+	return models
 }
 
+// parseCatalog reads the fields the engine uses; the others are for the UI.
+func parseCatalog(data []byte) (map[string]ModelInfo, error) {
+	var rows []struct {
+		ID            string `json:"id"`
+		ContextTokens int    `json:"contextTokens"`
+		Tools         *bool  `json:"tools"`
+		Vision        *bool  `json:"vision"`
+	}
+	if err := json.Unmarshal(data, &rows); err != nil {
+		return nil, err
+	}
+	models := make(map[string]ModelInfo, len(rows))
+	for _, row := range rows {
+		key := modelKey(row.ID)
+		switch _, dup := models[key]; {
+		case key == "" || dup:
+			return nil, fmt.Errorf("empty or duplicate id %q", row.ID)
+		case row.ContextTokens <= 0:
+			return nil, fmt.Errorf("%s has no context window", row.ID)
+		case (row.Tools == nil) != (row.Vision == nil):
+			return nil, fmt.Errorf("%s must set both tools and vision or neither", row.ID)
+		}
+		info := FallbackModel
+		info.ContextTokens = row.ContextTokens
+		if row.Tools != nil {
+			info.Tools, info.Vision, info.CapabilitiesKnown = *row.Tools, *row.Vision, true
+		}
+		models[key] = info
+	}
+	return models, nil
+}
+
+// modelKey is the lowercase model id without its vendor prefix or ":variant"
+// suffix. The web UI normalizes ids the same way.
 func modelKey(model string) string {
 	key := strings.ToLower(strings.TrimSpace(model))
 	key = key[strings.LastIndexByte(key, '/')+1:]
@@ -51,8 +88,8 @@ func LookupModel(model string) (ModelInfo, bool) {
 	}
 	if key != "" {
 		if _, seen := unlistedLogged.LoadOrStore(key, struct{}{}); !seen {
-			slog.Warn("[llm-catalog] model is not listed, using the fallback; set the context window on its profile",
-				"model", model, "context_tokens", FallbackModel.ContextTokens, "tools", FallbackModel.Tools, "vision", FallbackModel.Vision)
+			slog.Warn("[llm-catalog] context window unknown: model is not in the catalog, assuming the default; set the context window on its profile",
+				"model", model, "assumed_context_tokens", FallbackModel.ContextTokens)
 		}
 	}
 	return FallbackModel, false

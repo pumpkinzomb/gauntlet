@@ -62,13 +62,21 @@ export function ModelCatalog({ onPick }: { onPick: (preset: ModelPreset) => void
 
 export function ProfileWindowHint({ info, onUse }: { info: ReturnType<typeof profileWindow>; onUse: () => void }) {
   const source = info.reported ? t("From API") : t("Catalog");
-  const configured = Number(info.cw) > 0 ? t("Manual") : t("Default");
+  const unset = info.assumed ? t("Assumed") : t("Default");
+  const configured = info.source === "manual" ? t("Manual") : unset;
   const current = info.automatic ? source : configured;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-xs" aria-live="polite">
       <span>
         {t("Context: {size}", { size: contextLabel(info.contextK) })} · {current}
       </span>
+      {info.assumed && !info.reported && (
+        <span className="basis-full text-warning">
+          {t("The context window of this model is unknown. {size} is assumed until you set it.", {
+            size: contextLabel(info.contextK),
+          })}
+        </span>
+      )}
       {info.maxOutput != null && (
         <span>{t("Output limit: {tokens}", { tokens: info.maxOutput.toLocaleString(intlLocale) })}</span>
       )}

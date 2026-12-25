@@ -54,7 +54,8 @@ type Config struct {
 	RatePerMinute float64
 	// ContextWindowK is the model's context window in K tokens (user-configured).
 	// CompactionWindow applies a 32K floor for compaction math; ContextWindowTokens
-	// does not, so routing and side-question budgets see the real window. 0 = default.
+	// does not, so routing and side-question budgets see the real window. 0 = the catalog's
+	// window for the model up to 256K, or 200K when the catalog does not know it.
 	ContextWindowK int
 	// ThinkingType independently controls the thinking "on/off" field (thinking.type):
 	//   "" = don't send (default, compatible with models that don't support the field);
@@ -150,9 +151,10 @@ type RetryConfig struct {
 // threshold math (window − summary reserve − buffer) would go non-positive and
 // compaction would fire every turn; above the cap it would never fire.
 const (
-	defaultWindowK = 200  // unset → assume a 200K window (Claude default)
-	minWindowK     = 32   // floor so effectiveWindow stays comfortably positive
-	maxWindowK     = 1000 // cap at 1M tokens (user request)
+	defaultWindowK  = 200  // unset and not in the model catalog → assume 200K
+	maxUnsetWindowK = 256  // unset but in the catalog → its window, at most this
+	minWindowK      = 32   // floor so effectiveWindow stays comfortably positive
+	maxWindowK      = 1000 // cap at 1M tokens (user request)
 )
 
 // FormatOllama marks a LOCAL Ollama server profile. Ollama exposes an
@@ -197,18 +199,22 @@ func normalizeOllamaBaseURL(raw string) string {
 // usable. Ollama (local server) is keyless; every cloud format needs one.
 func (c Config) NeedsAPIKey() bool { return c.Format != FormatOllama }
 
-// unsetWindowK is the window assumed when the profile sets none: the 200K
-// default, or less when the catalog knows the model is smaller. A larger
-// catalog window is not applied, because compacting later raises the cost of
-// every turn; the operator opts into that on the profile.
+// unsetWindowK is the window used when the profile sets none: the size the
+// catalog lists for the model, but at most 256K, or the 200K default for a model
+// it does not know (LookupModel logs that). Compacting later raises the cost of
+// every turn, so a larger window is the operator's choice on the profile. So is
+// a smaller one, when the endpoint serves less than the listed size.
 func (c Config) unsetWindowK() int {
-	info, _ := llmpolicy.LookupModel(c.Model)
-	return min(defaultWindowK, info.ContextTokens/1000)
+	info, ok := llmpolicy.LookupModel(c.Model)
+	if !ok {
+		return defaultWindowK
+	}
+	return min(maxUnsetWindowK, info.ContextTokens/1000)
 }
 
 // CompactionWindow returns the model context window in TOKENS for compaction
 // thresholds, resolved from the user-configured size (ContextWindowK). 0/unset →
-// a 200K default; otherwise clamped to [32K, 1M] so compaction stays effective.
+// see unsetWindowK; always clamped to [32K, 1M] so compaction stays effective.
 func (c Config) CompactionWindow() int {
 	k := c.ContextWindowK
 	if k <= 0 {
@@ -224,7 +230,7 @@ func (c Config) CompactionWindow() int {
 }
 
 // ContextWindowTokens returns the model's actual configured context window in
-// tokens (0/unset → 200K, capped at 1M) without the 32K compaction-math floor.
+// tokens (0/unset → see unsetWindowK, capped at 1M) without the 32K compaction-math floor.
 // llmpool pre-filtering and sidequestion budgets use this so an 8K/16K profile
 // is not treated as 32K — that leak lets an oversize request hit the small
 // model, 400, and never fail over (shouldFailover ignores 400s).

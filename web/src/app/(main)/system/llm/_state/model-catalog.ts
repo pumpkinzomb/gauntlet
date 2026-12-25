@@ -1,3 +1,4 @@
+import catalog from "@/lib/model-catalog/catalog.json";
 import type { LLMModelLimits } from "@/lib/types";
 
 import type { ProfileForm } from "./profile-sheet.reducer";
@@ -14,98 +15,66 @@ export type ModelPreset = {
   suggestedBaseUrl?: string;
 };
 
+// A row of the catalog shared with the Go engine; see catalog.go next to the JSON.
+type CatalogRow = Partial<Omit<ModelPreset, "id" | "contextK">> & { id: string; contextTokens: number };
+
+const rows = catalog as readonly CatalogRow[];
+
+function rowContextK(row: CatalogRow) {
+  return Math.min(1000, Math.floor(row.contextTokens / 1000));
+}
+
 // Versioned choices, not a list of endpoints. Provider aliases (e.g. deepseek-flash)
 // can move. A model list from the configured endpoint takes precedence.
-export const MODEL_CATALOG: readonly ModelPreset[] = [
-  { name: "Claude Opus 5.5", id: "claude-opus-5-5", format: "anthropic", contextK: 1000, maxOutput: 128000 },
-  { name: "Claude Sonnet 5.5", id: "claude-sonnet-5-5", format: "anthropic", contextK: 1000, maxOutput: 128000 },
-  { name: "GPT-6.3 Astra", id: "gpt-6.3-astra", format: "openai-responses", contextK: 1000, maxOutput: 128000 },
-  { name: "GPT-5.5", id: "gpt-5.5-2026-04-23", format: "openai-responses", contextK: 1000, maxOutput: 128000 },
-  {
-    name: "GPT-5.3 Codex",
-    id: "gpt-5.3-codex",
-    format: "openai-responses",
-    contextK: 400,
-    maxOutput: 128000,
-    deprecated: true,
-  },
-  {
-    name: "Gemini 4 Carbon",
-    id: "gemini-4-carbon",
-    format: "compatible",
-    contextK: 1000,
-    maxOutput: 65536,
-    suggestedBaseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-  },
-  {
-    name: "Gemini 4 Neon",
-    id: "gemini-4-neon",
-    format: "compatible",
-    contextK: 1000,
-    maxOutput: 65536,
-    suggestedBaseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-  },
-  {
-    name: "Kimi K3.1 Pro",
-    id: "kimi-k3.1-pro",
-    format: "compatible",
-    contextK: 1000,
-    suggestedBaseUrl: "https://api.moonshot.ai/v1",
-  },
-  {
-    name: "DeepSeek V4.1 Flash",
-    id: "deepseek-flash",
-    format: "compatible",
-    contextK: 1000,
-    maxOutput: 393216,
-    suggestedBaseUrl: "https://api.deepseek.com/v1",
-  },
-  {
-    name: "DeepSeek V4 Pro",
-    id: "deepseek-v4-pro",
-    format: "compatible",
-    contextK: 1000,
-    maxOutput: 393216,
-    suggestedBaseUrl: "https://api.deepseek.com/v1",
-  },
-  {
-    name: "Qwen 3.6 Plus",
-    id: "qwen3.6-plus",
-    format: "compatible",
-    contextK: 1000,
-    maxOutput: 64000,
-    suggestedBaseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-  },
-  {
-    name: "Grok 4.7",
-    id: "grok-4.7",
-    format: "compatible",
-    contextK: 500,
-    suggestedBaseUrl: "https://api.x.ai/v1",
-  },
-  {
-    name: "Mistral Large 4",
-    id: "mistral-large-4-0",
-    format: "compatible",
-    contextK: 1000,
-    suggestedBaseUrl: "https://api.mistral.ai/v1",
-  },
-  {
-    name: "GLM-5.1",
-    id: "glm-5.1",
-    format: "compatible",
-    contextK: 200,
-    maxOutput: 128000,
-    suggestedBaseUrl: "https://api.z.ai/api/paas/v4",
-  },
-  {
-    name: "MiniMax M4",
-    id: "MiniMax-M4",
-    format: "compatible",
-    contextK: 1000,
-    suggestedBaseUrl: "https://api.minimax.io/v1",
-  },
-];
+// Rows without a name are known to lookups but not offered as a choice.
+export const MODEL_CATALOG: readonly ModelPreset[] = rows.flatMap((row) =>
+  row.name && row.format
+    ? [
+        {
+          name: row.name,
+          id: row.id,
+          format: row.format,
+          contextK: rowContextK(row),
+          maxOutput: row.maxOutput,
+          deprecated: row.deprecated,
+          suggestedBaseUrl: row.suggestedBaseUrl,
+        },
+      ]
+    : [],
+);
+
+// Same normalization as modelKey in llmpolicy/catalog.go: no vendor prefix, no ":variant".
+function modelKey(model: string) {
+  const key = model.trim().toLowerCase();
+  return key.slice(key.lastIndexOf("/") + 1).split(":")[0];
+}
+
+const contextKByKey = new Map(rows.map((row) => [modelKey(row.id), rowContextK(row)]));
+
+/** The catalog's window for a model, or undefined when the catalog does not know it. */
+export function knownContextK(model: string) {
+  return contextKByKey.get(modelKey(model));
+}
+
+// What the engine assumes for an unlisted model on a profile without a window (defaultWindowK in agent/provider.go).
+const DEFAULT_CONTEXT_K = 200;
+// The most it uses of a listed model's window on such a profile (maxUnsetWindowK there).
+const MAX_UNSET_CONTEXT_K = 256;
+
+/**
+ * The window the engine uses for a model and a profile's context_window_k (0 = unset).
+ * "assumed" means that nobody knows the real size; contextK is then only the default.
+ */
+export function effectiveWindow(
+  model: string,
+  configuredK: number,
+): { contextK: number; source: "manual" | "default" | "assumed" } {
+  if (configuredK > 0) return { contextK: Math.min(1000, configuredK), source: "manual" };
+  const knownK = knownContextK(model);
+  return knownK === undefined
+    ? { contextK: DEFAULT_CONTEXT_K, source: "assumed" }
+    : { contextK: Math.min(MAX_UNSET_CONTEXT_K, knownK), source: "default" };
+}
 
 export function contextLabel(k: number) {
   return k === 1000 ? "1M" : `${k}K`;
@@ -127,18 +96,23 @@ export function suggestedBaseUrlFor(form: Pick<ProfileForm, "model" | "format" |
   return preset?.format === "compatible" ? preset.suggestedBaseUrl : undefined;
 }
 
-// Only explicit catalogue selections use the published size automatically.
-// A local deployment or a gateway alias may have a much smaller window.
+// The field stays unset unless the operator types a window or accepts suggestedK, and
+// the engine then resolves it (effectiveWindow). The one size filled in unasked is what
+// the endpoint reports, up to the 256K the engine would use by itself: a larger window
+// costs more per turn, so it is only ever suggested.
 export function profileWindow(form: Pick<ProfileForm, "cw" | "contextMode" | "model" | "limits">) {
   const preset = MODEL_CATALOG.find((p) => p.id === form.model.trim());
   const reported = form.limits?.context_window;
   const suggestedK = reported == null ? preset?.contextK : Math.min(1000, Math.floor(reported / 1000));
   const automatic =
-    !!suggestedK && (form.contextMode === "catalog" || (form.contextMode === "detect" && reported != null));
+    form.contextMode === "detect" && reported != null && !!suggestedK && suggestedK <= MAX_UNSET_CONTEXT_K;
   const cw = automatic ? String(suggestedK) : form.cw;
+  const { contextK, source } = effectiveWindow(form.model, Number(cw) || 0);
   return {
     cw,
-    contextK: Math.min(1000, Number(cw) || 200),
+    contextK,
+    source,
+    assumed: source === "assumed" && form.model.trim() !== "",
     suggestedK,
     automatic,
     reported: reported != null,

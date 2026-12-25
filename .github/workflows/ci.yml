@@ -20,7 +20,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      go: ${{ steps.filter.outputs.go }}
+      go: ${{ steps.filter.outputs.catalog == 'true' && 'true' || steps.filter.outputs.go }}
       web: ${{ steps.filter.outputs.web }}
       python: ${{ steps.filter.outputs.python }}
       shell: ${{ steps.filter.outputs.shell }}
@@ -46,6 +46,9 @@ jobs:
               - '!scripts/benchmark/**'
               - '!scripts/posture_check*'
               - '!*.md'
+            # Lives under web/ but is embedded in the Go binary.
+            catalog:
+              - 'web/src/lib/model-catalog/**'
             web:
               - 'web/**'
               - 'extension/**'

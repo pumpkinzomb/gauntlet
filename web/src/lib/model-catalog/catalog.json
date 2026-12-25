@@ -1,0 +1,171 @@
+[
+  {
+    "id": "claude-opus-5-5",
+    "contextTokens": 1000000,
+    "name": "Claude Opus 5.5",
+    "format": "anthropic",
+    "maxOutput": 128000
+  },
+  {
+    "id": "claude-sonnet-5-5",
+    "contextTokens": 1000000,
+    "name": "Claude Sonnet 5.5",
+    "format": "anthropic",
+    "maxOutput": 128000
+  },
+  {
+    "id": "gpt-6.3-astra",
+    "contextTokens": 1000000,
+    "name": "GPT-6.3 Astra",
+    "format": "openai-responses",
+    "maxOutput": 128000
+  },
+  {
+    "id": "gpt-5.5-2026-04-23",
+    "contextTokens": 1000000,
+    "name": "GPT-5.5",
+    "format": "openai-responses",
+    "maxOutput": 128000
+  },
+  {
+    "id": "gpt-5.3-codex",
+    "contextTokens": 400000,
+    "name": "GPT-5.3 Codex",
+    "format": "openai-responses",
+    "maxOutput": 128000,
+    "deprecated": true
+  },
+  {
+    "id": "gemini-4-carbon",
+    "contextTokens": 1000000,
+    "name": "Gemini 4 Carbon",
+    "format": "compatible",
+    "maxOutput": 65536,
+    "suggestedBaseUrl": "https://generativelanguage.googleapis.com/v1beta/openai"
+  },
+  {
+    "id": "gemini-4-neon",
+    "contextTokens": 1000000,
+    "name": "Gemini 4 Neon",
+    "format": "compatible",
+    "maxOutput": 65536,
+    "suggestedBaseUrl": "https://generativelanguage.googleapis.com/v1beta/openai"
+  },
+  {
+    "id": "kimi-k3.1-pro",
+    "contextTokens": 1000000,
+    "name": "Kimi K3.1 Pro",
+    "format": "compatible",
+    "suggestedBaseUrl": "https://api.moonshot.ai/v1"
+  },
+  {
+    "id": "deepseek-v4.1-flash",
+    "contextTokens": 1048576,
+    "tools": true,
+    "vision": true,
+    "name": "DeepSeek V4.1 Flash (gateway)",
+    "format": "compatible",
+    "maxOutput": 393216
+  },
+  {
+    "id": "deepseek-flash",
+    "contextTokens": 1048576,
+    "tools": true,
+    "vision": true,
+    "name": "DeepSeek V4.1 Flash",
+    "format": "compatible",
+    "maxOutput": 393216,
+    "suggestedBaseUrl": "https://api.deepseek.com/v1"
+  },
+  {
+    "id": "deepseek-v4-pro",
+    "contextTokens": 1048576,
+    "tools": true,
+    "vision": false,
+    "name": "DeepSeek V4 Pro",
+    "format": "compatible",
+    "maxOutput": 393216,
+    "suggestedBaseUrl": "https://api.deepseek.com/v1"
+  },
+  {
+    "id": "qwen3.6-plus",
+    "contextTokens": 1000000,
+    "name": "Qwen 3.6 Plus",
+    "format": "compatible",
+    "maxOutput": 64000,
+    "suggestedBaseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+  },
+  {
+    "id": "grok-4.7",
+    "contextTokens": 500000,
+    "name": "Grok 4.7",
+    "format": "compatible",
+    "suggestedBaseUrl": "https://api.x.ai/v1"
+  },
+  {
+    "id": "mistral-large-4-0",
+    "contextTokens": 1000000,
+    "name": "Mistral Large 4",
+    "format": "compatible",
+    "suggestedBaseUrl": "https://api.mistral.ai/v1"
+  },
+  {
+    "id": "glm-5.3",
+    "contextTokens": 1048576,
+    "tools": true,
+    "vision": false,
+    "name": "GLM-5.3",
+    "format": "compatible",
+    "maxOutput": 128000,
+    "suggestedBaseUrl": "https://api.z.ai/api/paas/v4"
+  },
+  {
+    "id": "glm-5.3-flash",
+    "contextTokens": 1048576,
+    "tools": true,
+    "vision": true,
+    "name": "GLM-5.3 Flash",
+    "format": "compatible",
+    "maxOutput": 128000,
+    "suggestedBaseUrl": "https://api.z.ai/api/paas/v4"
+  },
+  {
+    "id": "glm-5.1",
+    "contextTokens": 200000,
+    "name": "GLM-5.1",
+    "format": "compatible",
+    "maxOutput": 128000,
+    "suggestedBaseUrl": "https://api.z.ai/api/paas/v4"
+  },
+  {
+    "id": "MiniMax-M4",
+    "contextTokens": 1000000,
+    "name": "MiniMax M4",
+    "format": "compatible",
+    "suggestedBaseUrl": "https://api.minimax.io/v1"
+  },
+  {
+    "id": "glm-5.4",
+    "contextTokens": 1048576,
+    "tools": true,
+    "vision": true
+  },
+  {
+    "id": "deepseek-v4.1-flash-1017",
+    "contextTokens": 1048576,
+    "tools": true,
+    "vision": true
+  },
+  {
+    "id": "deepseek-v4.1-flash-1214",
+    "contextTokens": 1048576,
+    "tools": true,
+    "vision": true
+  },
+  {
+    "id": "gpt-6.2-sol",
+    "contextTokens": 1050000,
+    "tools": true,
+    "vision": true
+  }
+]
