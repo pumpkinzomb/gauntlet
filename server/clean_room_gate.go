@@ -166,9 +166,9 @@ func (s *Server) guardCleanRoom(ctx context.Context, cancel context.CancelCauseF
 		l.retestTasks.Store(owner, room.taskID)
 	}
 	done, watched := make(chan struct{}), make(chan struct{})
+	tick := time.NewTicker(cleanRoomPoll)
 	go func() {
 		defer close(watched)
-		tick := time.NewTicker(cleanRoomPoll)
 		defer tick.Stop()
 		for {
 			select {
