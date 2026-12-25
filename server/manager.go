@@ -2346,6 +2346,15 @@ func (m *Manager) extractLessons(taskID int64) {
 	if _, err := m.pg.ExtractLessonsForTask(context.Background(), taskID); err != nil {
 		log.Printf("[rsi] lesson extraction failed for task %d: %v", taskID, err)
 	}
+	// Also distill cross-task knowledge from worker debriefs (falsified claims),
+	// which finding-only extraction never captured. Best-effort and idempotent:
+	// a failure here must never fail the status update.
+	if pt, err := m.pg.GetTask(taskID); err == nil && pt != nil {
+		store := m.pg.Exploration(pt.ExplorationID)
+		if _, err := agent.DistillDebriefLessonsForTask(context.Background(), m.pg, store, taskID); err != nil {
+			log.Printf("[rsi] debrief lesson distillation failed for task %d: %v", taskID, err)
+		}
+	}
 }
 
 // DeleteTask removes a task and optionally its related global data. Traffic has
