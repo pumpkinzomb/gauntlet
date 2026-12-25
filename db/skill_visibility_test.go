@@ -210,8 +210,8 @@ func TestGreyboxSourceSkillVisibilitySeedAndToggleOff(t *testing.T) {
 // (ad-network-audit, binary-security-review, cloud-k8s-audit) came later with
 // the same {pentest, worker} binding, and so did the five Decepticon-derived
 // skills (active-directory, cloud-exploitation, password-cracking,
-// post-exploitation, social-engineering), electron-fuses and homoglyph, which
-// shipped without a map entry.
+// post-exploitation, social-engineering) and electron-fuses, which shipped
+// without a map entry.
 var recentlyAddedPentestWorkerSkills = []string{
 	"ad-network-audit",
 	"ai-app-security",
@@ -230,15 +230,16 @@ var recentlyAddedPentestWorkerSkills = []string{
 	"active-directory",
 	"cloud-exploitation",
 	"electron-fuses",
-	"homoglyph",
 	"password-cracking",
 	"post-exploitation",
 	"social-engineering",
 }
 
-// gatedInfraSkills ship without a default visibility binding on purpose; see
+// gatedInfraSkills ship without a default visibility binding on purpose:
+// playwright-cli and scopesentry wait for infrastructure, homoglyph is
+// operator-initiated by its own SKILL.md. See
 // TestBuiltinSkillVisibilityOmitsGatedInfraSkills.
-var gatedInfraSkills = []string{"playwright-cli", "scopesentry"}
+var gatedInfraSkills = []string{"playwright-cli", "scopesentry", "homoglyph"}
 
 // TestNewlySeededSkillsAppearInVisibilityTable proves, for every skill added to
 // the library after builtinSkillVisibility was last touched, that seeding binds
@@ -272,14 +273,16 @@ func TestBuiltinSkillVisibilityIncludesNewSkills(t *testing.T) {
 	}
 }
 
-// TestBuiltinSkillVisibilityOmitsGatedInfraSkills pins that playwright-cli and
-// scopesentry stay out of the default map on purpose: both gate on
+// TestBuiltinSkillVisibilityOmitsGatedInfraSkills pins that playwright-cli,
+// scopesentry and homoglyph stay out of the default map on purpose. homoglyph
+// needs no infrastructure: its SKILL.md declares it opt-in and operator-initiated
+// only, so offering it to agents by default would contradict the skill itself.
+// playwright-cli and scopesentry gate on
 // infrastructure that ships disabled/unconfigured (the browser MCP is seeded
 // with enabled=false; scopesentry needs an operator-configured external
 // ScopeSentry deployment before its MCP can even be enabled), so making the
-// skill visible by default would be a dead end with nothing behind it. This is
-// the pre-existing documented behavior (see the builtinSkillVisibility comment,
-// present since the initial commit) — not something this fix changes.
+// skill visible by default would be a dead end with nothing behind it. See the
+// builtinSkillVisibility comment.
 func TestBuiltinSkillVisibilityOmitsGatedInfraSkills(t *testing.T) {
 	for _, skill := range gatedInfraSkills {
 		if agents, ok := builtinSkillVisibility[skill]; ok {
@@ -291,7 +294,8 @@ func TestBuiltinSkillVisibilityOmitsGatedInfraSkills(t *testing.T) {
 // TestEveryShippedSkillHasAVisibilityDecision pins the map to the skills/
 // directory in both directions. A skill copied into skills/ without a map entry
 // has no visibility rows, so the Skill tool never offers it and nothing else
-// fails; a map entry without a directory seeds a skill that does not exist.
+// fails; a map entry without a directory seeds a skill that does not exist. A
+// directory may be absent from the map only if it is listed in gatedInfraSkills.
 func TestEveryShippedSkillHasAVisibilityDecision(t *testing.T) {
 	root := filepath.Join("..", "skills")
 	entries, err := os.ReadDir(root)
@@ -306,7 +310,7 @@ func TestEveryShippedSkillHasAVisibilityDecision(t *testing.T) {
 		name := e.Name()
 		shipped[name] = true
 		if _, mapped := builtinSkillVisibility[name]; !mapped && !slices.Contains(gatedInfraSkills, name) {
-			t.Errorf("skills/%s has no builtinSkillVisibility entry and is not a gated infra skill: no agent would ever be offered it", name)
+			t.Errorf("skills/%s has no builtinSkillVisibility entry and is not in gatedInfraSkills: no agent would ever be offered it", name)
 		}
 	}
 	for name := range builtinSkillVisibility {

@@ -858,14 +858,16 @@ ON CONFLICT DO NOTHING`, r.kind, r.pattern, r.note); err != nil {
 // builtinSkillVisibility maps a shipped skill's directory name → the built-in
 // agent keys that should see it by default. The skill FILES themselves live on the
 // filesystem (SkillDir, loaded by norma at runtime); DB only carries this visibility
-// binding. Skills omitted here (playwright-cli, scopesentry) ship invisible by
-// default — the user turns them on per-agent when needed. Both gate on
-// infrastructure that is off until the operator opts in: playwright-cli's
+// binding. Skills omitted here (playwright-cli, scopesentry, homoglyph) ship
+// invisible by default — the user turns them on per-agent when needed. The first
+// two gate on infrastructure that is off until the operator opts in: playwright-cli's
 // `browser` MCP is seeded disabled (migrateStockBrowserMCP/syncBrowserMCPProxy),
 // and scopesentry declares `mcps: ScopeSentry`, which needs an external
 // ScopeSentry deployment + API key configured by hand (its own SKILL.md §1)
 // before the MCP is even enabled — showing the skill earlier would just be
-// dead-end noise for installs that haven't set either up.
+// dead-end noise for installs that haven't set either up. homoglyph needs no
+// infrastructure; it is omitted because its own SKILL.md declares it opt-in and
+// operator-initiated only, so agents must not be offered it by default.
 //
 // Every other shipped skill defaults to {"pentest", "worker"}: those are the
 // two agent keys that actually execute recon/exploitation/analysis work
@@ -900,7 +902,6 @@ var builtinSkillVisibility = map[string][]string{
 	"active-directory":        {"pentest", "worker"},
 	"cloud-exploitation":      {"pentest", "worker"},
 	"electron-fuses":          {"pentest", "worker"},
-	"homoglyph":               {"pentest", "worker"},
 	"password-cracking":       {"pentest", "worker"},
 	"post-exploitation":       {"pentest", "worker"},
 	"social-engineering":      {"pentest", "worker"},
