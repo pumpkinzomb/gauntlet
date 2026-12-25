@@ -36,7 +36,7 @@ Never branch on target names or fixed paths. Classify each candidate surface int
 
 The wordlists are ordered escalation ladders, not grab bags. Consume them in file order:
 
-1. Pick the family matching the surface (`sqli-*` for SQL surfaces, `ssti-*` for template surfaces, `nosql-query` for NoSQL, `traversal-include`/`pickle-file-variant` for upload/include surfaces).
+1. Pick the family matching the surface (`sqli-*` for SQL surfaces, `ssti-*` for template surfaces, `nosql-query` for NoSQL, `traversal-include` for path/include surfaces, `pickle-file-variant` for deserialization reached through upload/include surfaces).
 2. Fire one row at a time and **record the attempt signature** (surface, family, row, response class) in the attempt ledger.
 3. A row that produces a transition (see Phase 3) promotes the family; a family that produces nothing after its full ladder is closed — do not restart it later in the same state.
 
@@ -61,6 +61,8 @@ Every finding is reported in exactly one of three states, and the terms below ar
 | **Lead** | Readout evidence only — no extraction attempted or completed yet |
 
 The final report must contain: the authorized scope as executed, the attempt-ledger summary (families tried, families closed, attempts recorded), each finding with its state and evidence reference, and the open items that remain. Leads are labeled as leads; they are never mixed into findings.
+
+Every saved request/response exchange masks credentials, session cookies, and personal data; evidence is kept operator-only and purged when the engagement ends (see `references/doctrine.md` §6 for the full evidence-handling rules).
 
 ## Wordlist index
 
