@@ -14,6 +14,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/report"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -556,6 +557,9 @@ func (s *Server) toolUpdateFindingReport() actool.CoreTool {
 			if err := s.findingReportWritableByCaller(ctx, finding); err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
+			if err := report.UnsupportedClaim(a.Report); err != nil {
+				return actool.Errorf("report not saved: " + err.Error()), nil
+			}
 			n, err := s.m.pg.SetFindingReportVersionByNodeID(ctx, nodeID, a.Report, a.EvidenceVersion)
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
@@ -565,30 +569,22 @@ func (s *Server) toolUpdateFindingReport() actool.CoreTool {
 			}
 			// The report is saved above; verification only decides the status. A
 			// downgrade is recorded and reported, never used to drop the report.
-			// The state is stored only for the evidence it was computed from, and
-			// not at all when the call was cancelled on the way.
-			const unrecorded = "report saved, but verification not recorded: "
-			assessed, err := s.m.pg.GetFinding(findingID)
-			if err != nil || assessed == nil {
-				return actool.Errorf(unrecorded + "the finding cannot be read"), nil
-			}
-			status, note, method := s.assessFindingVerification(ctx, findingID, poe, a.EvidenceQuotes)
-			if ctx.Err() != nil {
-				return actool.Errorf(unrecorded + "the call was cancelled"), nil
-			}
-			current, err := s.m.pg.SetFindingVerificationAt(findingID, assessed.EvidenceVersion, status, poe, note, method)
+			rec, err := s.saveReportVerification(ctx, findingID, poe, a.EvidenceQuotes)
 			if err != nil {
-				return actool.Errorf(unrecorded + err.Error()), nil
+				return actool.Errorf("report saved, but verification not recorded: " + err.Error()), nil
 			}
-			if !current {
-				return actool.Errorf(unrecorded + "the bound evidence changed while it was checked; call update_finding_report again"), nil
-			}
+			status, note := rec.status, rec.note
 			msg := fmt.Sprintf("finding %d report updated (%d chars)\nverification: %s", nodeID, len(a.Report), status)
 			if status == db.VerificationVerified {
-				msg += fmt.Sprintf(" (POE L%d), confirmation: %s", poe, method)
+				msg += fmt.Sprintf(" (POE L%d), confirmation: %s", poe, rec.method)
 				if note != "" {
 					msg += " - " + note
 				}
+			} else if rec.start != nil {
+				rec.start()
+				msg += " - " + note + cleanRoomHeldNote
+			} else if rec.held {
+				msg += " - " + note + cleanRoomHeldNote
 			} else {
 				advice := "To reach verified, declare poe_level 3 or 4 and pass exact quotes copied from a bound proof/verification response body."
 				switch {

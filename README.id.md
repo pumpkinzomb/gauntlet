@@ -630,7 +630,7 @@ memeriksa versi Node di awal.
 
 ```bash
 cd web && npm ci && npm run build:static && cd ..
-cp -r web/out server/webui/dist
+rm -rf server/webui/dist && mkdir -p server/webui && cp -r web/out server/webui/dist
 CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 ./start.sh
 ```
@@ -805,7 +805,9 @@ tertangkap diganti dengan perkalian acak, dan perkalian yang sama tanpa delimite
 adanya. Satu probe yang dievaluasi sudah mengonfirmasi. Temuan dibantah dan tetap `unverified` hanya
 jika setiap exchange yang dikutip dan setiap ekspresi template di dalamnya sudah diuji dan tidak ada
 yang dievaluasi; jika ada yang belum diuji atau tidak bisa diputuskan, temuan menjadi `not_assessed`.
-Kelas kerentanan lain tetap hanya memakai pemeriksaan kutipan. `confirmation_method` (`quote`, `replay`, `cors-header`) mencatat
+Kelas kerentanan lain tetap hanya memakai pemeriksaan kutipan, kecuali `ARTEX_CLEAN_ROOM_RETEST=on`
+meminta [sesi terpisah mereproduksi](docs/clean-room-retest.md) temuan high dan critical.
+`confirmation_method` (`quote`, `replay`, `cors-header`, `clean-room`) mencatat
 dasar verifikasinya.
 
 Replay hanya berjalan ke host dalam scope tugas yang disetujui operator, melewati aturan intercept,
@@ -1170,7 +1172,7 @@ cp -r <extracted dir>/skills ./ && cp <extracted dir>/artex ./
 ```bash
 git pull
 cd web && npm ci && npm run build:static && cd ..
-cp -r web/out server/webui/dist
+rm -rf server/webui/dist && mkdir -p server/webui && cp -r web/out server/webui/dist
 CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 # restart ./start.sh
 ```

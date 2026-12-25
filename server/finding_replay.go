@@ -365,13 +365,21 @@ type gatedReplayClient struct {
 	sent   int         // requests of this replay
 }
 
-func (c *gatedReplayClient) open(task *Task) error {
+// bind sets the task whose gates apply.
+func (c *gatedReplayClient) bind(task *Task) error {
 	c.task = task
 	if agent.SandboxRequired() {
 		ctx := agent.WithSandboxRunInfo(context.Background(), taskSandboxRunInfo(c.s.m.pg, c.s.m.dir, task.ID))
 		if c.policy = agent.SandboxEgressPolicy(ctx); c.policy == nil {
 			return errors.New("missing task egress policy")
 		}
+	}
+	return nil
+}
+
+func (c *gatedReplayClient) open(task *Task) error {
+	if err := c.bind(task); err != nil {
+		return err
 	}
 	transport := c.s.targetTransport(replayToolName, task.ID, c.policy, false)
 	c.close = transport.CloseIdleConnections

@@ -51,6 +51,8 @@ type stagnationLink struct {
 	auditStop    chan struct{}
 	auditWG      sync.WaitGroup
 
+	retestTasks sync.Map // "retest-<conversation id>" -> id of the task whose host health its traffic counts for
+
 	banResets map[string]uint64 // auditLoop only: resumes seen per banned task
 	banScans  int
 }
@@ -253,10 +255,22 @@ func (l *stagnationLink) queueHealthLocked(hev traffic.TargetHealthEvent) {
 	l.signalLocked()
 }
 
+// ownerTask returns the task that the traffic of owner counts for. A clean-room
+// session records under a name of its own, but it is the same client for the
+// target: a ban it runs into is a ban of the task.
+func (l *stagnationLink) ownerTask(owner string) (taskID string, retest bool) {
+	if v, ok := l.retestTasks.Load(owner); ok {
+		return v.(string), true
+	}
+	return owner, false
+}
+
 func (l *stagnationLink) observed(o traffic.Observed) {
 	if l == nil || o.TaskID == "" {
 		return
 	}
+	var retest bool
+	o.TaskID, retest = l.ownerTask(o.TaskID)
 	if _, err := strconv.ParseInt(o.TaskID, 10, 64); err != nil {
 		return
 	}
@@ -272,12 +286,15 @@ func (l *stagnationLink) observed(o traffic.Observed) {
 		l.mu.Unlock()
 		return
 	}
-	ev := l.tracker.Observe(traffic.StagnationSample{
-		TaskID: o.TaskID, IntentID: o.IntentID, Host: host, Method: o.Method, Template: o.Template,
-		ExchangeID: o.ID, StatusCode: o.Status, Skeleton: sh.Skeleton, HeaderFP: sh.HeaderFP,
-		ContentType: contentType, Body: o.RespBody, BodyTruncated: o.RespBodyTruncated,
-		DurationMS: o.DurationMS,
-	})
+	var ev traffic.StagnationEvent
+	if !retest { // a retest repeats one request on purpose
+		ev = l.tracker.Observe(traffic.StagnationSample{
+			TaskID: o.TaskID, IntentID: o.IntentID, Host: host, Method: o.Method, Template: o.Template,
+			ExchangeID: o.ID, StatusCode: o.Status, Skeleton: sh.Skeleton, HeaderFP: sh.HeaderFP,
+			ContentType: contentType, Body: o.RespBody, BodyTruncated: o.RespBodyTruncated,
+			DurationMS: o.DurationMS,
+		})
+	}
 	if ev.Warn {
 		evCopy := ev
 		l.wg.Add(1)
@@ -308,6 +325,7 @@ func (l *stagnationLink) observedTransport(o traffic.Observed) {
 	if l == nil || o.TaskID == "" || l.health == nil {
 		return
 	}
+	o.TaskID, _ = l.ownerTask(o.TaskID)
 	if _, err := strconv.ParseInt(o.TaskID, 10, 64); err != nil {
 		return
 	}

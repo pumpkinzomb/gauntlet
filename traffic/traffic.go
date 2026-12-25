@@ -382,7 +382,8 @@ type Traffic struct {
 	// logins keeps predefined accounts from being locked (login_guard.go), and
 	// loginFlows the login each proxied flow carries.
 	logins     atomic.Pointer[loginGuard]
-	loginFlows sync.Map // flowKey -> *loginAttempt
+	ownerGate  atomic.Pointer[func(owner string, u *url.URL) string] // SetOwnerGate
+	loginFlows sync.Map                                              // flowKey -> *loginAttempt
 	// recon and backoff read the answers of the target (recon.go).
 	recon   *reconTracker
 	backoff *egress.Backoff
@@ -498,7 +499,7 @@ func Open(dir, addr string) (*Traffic, error) {
 			return nil, err
 		}
 		if route.leg != nil {
-			return route.leg, nil
+			return route.legFor(req), nil
 		}
 		return t.upstream.Load(), nil
 	})

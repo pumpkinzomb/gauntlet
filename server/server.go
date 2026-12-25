@@ -62,6 +62,7 @@ type Server struct {
 
 	proxyChecks sync.Map // ids of the proxy pool entries being checked
 	replayMemos sync.Map // finding id -> *replayMemo (finding_replay.go)
+	cleanRooms  sync.Map // "retest-<conversation id>" -> *cleanRoomRun of a running session (clean_room_gate.go)
 
 	skillDir string // root directory for skill subdirectories
 	jwtKey   []byte // HS256 signing key loaded from / generated into keyDir/jwt.key
