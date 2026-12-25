@@ -92,6 +92,7 @@ function sdkTool(key: string, description: string): Tool {
 const SDK_EXEC: Tool[] = [
   sdkTool("Bash", t("Execute commands in a shell")),
   sdkTool("WebFetch", t("Make HTTP/HTTPS requests (with proxy support)")),
+  sdkTool("ScopedFetch", t("Make HTTP/HTTPS requests (with proxy support)")),
   sdkTool("web_search", t("Web search")),
   sdkTool("shell_open", t("Open a persistent PTY interactive session")),
   sdkTool("shell_send", t("Send input to an interactive session")),

@@ -485,10 +485,14 @@ func (i *Interceptor) SetCompleter(c Completer) {
 	i.mu.Unlock()
 }
 
+// ScopedFetchTool is the worker tool whose request the task's egress proxy makes
+// (agent/scoped_fetch.go).
+const ScopedFetchTool = "ScopedFetch"
+
 // defaultEnabledTools is the hard-coded set of tools that enter the intercept
 // rule system when no intercept_enabled_tools setting has been saved.
 var defaultEnabledTools = []string{
-	"Bash", "WebFetch", "web_search",
+	"Bash", "WebFetch", ScopedFetchTool, "web_search",
 	"shell_open", "shell_send",
 	"Write", "Edit", "MultiEdit",
 	// ExecuteExtraTool dispatches MCP and deferred tools, and Monitor starts a

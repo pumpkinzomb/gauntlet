@@ -124,6 +124,7 @@ func findingBindingOffToolNote(toolName string) string {
 var reporterForbiddenTools = map[string]bool{
 	"Bash":        true,
 	"WebFetch":    true,
+	"ScopedFetch": true,
 	"WebSearch":   true,
 	"web_search":  true,
 	"shell_open":  true,

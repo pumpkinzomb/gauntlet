@@ -19,6 +19,7 @@ export function approvalTitle(row: ApprovalPresentationRow | null | undefined, f
     case "Monitor":
       return "Review shell command";
     case "WebFetch":
+    case "ScopedFetch":
       return "Review HTTP request";
     default:
       return tool ? `Review ${tool} request` : "Review agent request";
