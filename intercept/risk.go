@@ -140,7 +140,7 @@ func ScoreRisk(tool string, input json.RawMessage) RiskReport {
 			reasons = append(reasons, "sensitive path (system, credential or shell startup file)")
 		}
 		return riskReport(score, reasons)
-	case "WebFetch", "web_search":
+	case "WebFetch", ScopedFetchTool, "web_search":
 		method := strings.ToUpper(str("method"))
 		switch method {
 		case "POST", "PUT", "PATCH", "DELETE":

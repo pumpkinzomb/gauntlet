@@ -375,7 +375,7 @@ verified, redirects are not followed, and the audit entry has a `fingerprint` fi
 
 It applies only to a request sent to the proxy in absolute form. In a `CONNECT` tunnel, which is
 what `curl https://…` and most tools open, the TLS session is the tool's own and the proxy does not
-touch it. With curl, the absolute form is:
+touch it. Workers use the `ScopedFetch` tool for it (below). With curl, the absolute form is:
 
 ```sh
 curl --request-target 'https://target.example/path' http://target.example/
@@ -390,6 +390,38 @@ Limits:
 - These fetches are not recorded by traffic capture. That is so with every value, `off` included.
 - The Kubernetes backend ignores the setting: the chart's admission policy fixes the proxy's
   environment.
+
+### `ScopedFetch`: a request the egress proxy makes
+
+Workers have this tool in `ARTEX_SANDBOX=required` mode. It sends one request in absolute form to the
+task's egress proxy, so the setting above applies to it:
+
+```json
+{"method": "POST", "url": "https://target.example/api", "headers": [{"name": "Content-Type", "value": "application/json"}],
+ "body": "{}", "follow_redirects": false, "max_bytes": 65536, "timeout_ms": 30000}
+```
+
+Only `url` is required. Before each request, redirect hops included:
+
+1. The panel checks that the run is still active (a pause ends it), then the target gate, the task's
+   egress policy, the login guard and the per-host lease.
+2. A fixed `curl` command in the worker hands the request to the proxy. The proxy checks the scope,
+   `ARTEX_NEVER_CIDRS`, block rules and address, pins the DNS answer, dials, verifies the certificate
+   and writes the audit entry. The panel does not send the request itself, because it does not know
+   the runner's `ARTEX_NEVER_CIDRS`.
+
+Limits:
+
+- Redirects are followed only with `follow_redirects`, at most 5. To another origin only `Accept*` and
+  `User-Agent` go along, and a redirect that would carry the body there is not followed.
+- The request body is at most 64 KiB of text, the answer 512 KiB. `Host`, framing and `Proxy-*`
+  headers are refused; `RawHTTP` is for those.
+- An `https` answer is not recorded and has no exchange id: it comes from the worker's container, which
+  is not a trusted source of evidence. The login guard and the ban detection do learn from it. A
+  plain-HTTP request goes through traffic capture as usual.
+- A host that banned this client is not blocked for this tool, as it is not for `curl`: the worker
+  gets the `[Target health]` notice and the engine starts no new intent there.
+- There is no retry with another fingerprint and nothing is learned from one task for another.
 
 ### Traffic capture of worker commands
 

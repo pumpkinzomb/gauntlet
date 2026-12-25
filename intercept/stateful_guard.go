@@ -3484,6 +3484,19 @@ func classifyHTTPActionOther(toolName string, input json.RawMessage, renderedTex
 		return hosts, isMutatingHTTPMethod(explicitMethod)
 	}
 
+	if toolName == ScopedFetchTool && len(input) > 0 {
+		// Only the url is contacted: a host in the headers or the body is data.
+		var in struct {
+			URL    string `json:"url"`
+			Method string `json:"method"`
+		}
+		_ = json.Unmarshal(input, &in)
+		if t, ok := NormalizeTarget(in.URL); ok {
+			addHost(t.Host)
+		}
+		return hosts, isMutatingHTTPMethod(in.Method)
+	}
+
 	if toolName == "WebFetch" {
 		if len(input) > 0 {
 			for _, t := range ExtractTargets(toolName, input) {

@@ -321,12 +321,31 @@ func (p *EgressProxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	pol.logDecision(host, port, addr.String(), p.proto("https-connect"), "allow", n)
 }
 
+// EgressRefusalHeader marks an answer to a plain-HTTP proxy request (absolute
+// form, https URLs included) that this proxy wrote itself, so that its 403 is not
+// read as the target's. The proxy removes the header from the answers of targets.
+const (
+	EgressRefusalHeader = "X-Artex-Egress-Refusal"
+	EgressRefusalDenied = "denied" // the policy refused the target; nothing was sent
+	EgressRefusalFailed = "failed" // any other failure
+)
+
+func refusePlainHTTP(w http.ResponseWriter, msg string, code int) {
+	kind := EgressRefusalFailed
+	if code == http.StatusForbidden {
+		kind = EgressRefusalDenied
+	}
+	w.Header().Set(EgressRefusalHeader, kind)
+	http.Error(w, msg, code)
+}
+
 // handlePlainHTTP forwards one plain-HTTP request. override is the Host the
 // client sent when it is not the host of the URL. The target gets it unchanged;
 // the policy, the pinned address and the audit log only know the host of the URL.
 func (p *EgressProxy) handlePlainHTTP(w http.ResponseWriter, r *http.Request, override string) {
+	fail := func(msg string, code int) { refusePlainHTTP(w, msg, code) }
 	if r.URL == nil || r.URL.Host == "" {
-		http.Error(w, "absolute URL required for proxy", http.StatusBadRequest)
+		fail("absolute URL required for proxy", http.StatusBadRequest)
 		return
 	}
 	defaultPort := 80
@@ -335,15 +354,14 @@ func (p *EgressProxy) handlePlainHTTP(w http.ResponseWriter, r *http.Request, ov
 	}
 	host, port, err := splitHostPortDefault(r.URL.Host, defaultPort)
 	if err != nil {
-		http.Error(w, "bad target host", http.StatusBadRequest)
+		fail("bad target host", http.StatusBadRequest)
 		return
 	}
 	if proxyguard.EchoMethod(r.Method) {
-		http.Error(w, "this proxy does not forward "+r.Method+": the answer would echo the request's credentials", http.StatusMethodNotAllowed)
+		fail("this proxy does not forward "+r.Method+": the answer would echo the request's credentials", http.StatusMethodNotAllowed)
 		return
 	}
 	callToken := extractCallToken(r.Header.Get("Proxy-Authorization"))
-	fail := func(msg string, code int) { http.Error(w, msg, code) }
 	if p.FromRecorder {
 		if h := recorderHost(r.Header.Get("Proxy-Authorization")); h != "" {
 			override = h
@@ -420,6 +438,7 @@ func (p *EgressProxy) handlePlainHTTP(w http.ResponseWriter, r *http.Request, ov
 	if w.Header().Get("Connection") == "close" {
 		resp.Header.Del("Connection")
 	}
+	resp.Header.Del(EgressRefusalHeader) // only this proxy may say so
 	for k, vals := range resp.Header {
 		for _, v := range vals {
 			w.Header().Add(k, v)

@@ -175,6 +175,36 @@ VALUES(?,?,?,?,?,?,?)`,
 	return id, nil
 }
 
+// ObserveUnrecorded passes an answer on to the login guard and to the observers
+// added with AddObserver (stagnation, target health and bans) without storing it.
+// It is for an exchange the panel only knows from the worker's container: good
+// enough to hold requests back, not to serve as evidence.
+func (t *Traffic) ObserveUnrecorded(w WireExchange) {
+	if t == nil {
+		return
+	}
+	if g := t.logins.Load(); g != nil {
+		g.observe(g.wireAttempt(w), w.Status)
+	}
+	u, err := url.Parse(w.URL)
+	if err != nil || u.Host == "" || strings.TrimSpace(w.TaskID) == "" {
+		return
+	}
+	reqHeader, respHeader := rawHeadHeader(w.RequestHead), rawHeadHeader(w.ResponseHead)
+	respBody, truncated := observedBodyWithTruncation(respHeader, w.ResponseBody)
+	t.observerMu.Lock()
+	observers := append([]func(Observed){}, t.extraObservers...)
+	t.observerMu.Unlock()
+	for _, fn := range observers {
+		fn(Observed{
+			ID: "unrecorded", TaskID: strings.TrimSpace(w.TaskID), IntentID: w.IntentID, Method: w.Method, URL: u.String(),
+			Host: u.Host, Template: db.TemplatePath(u.EscapedPath()), Status: w.Status, DurationMS: w.DurationMS,
+			ReqHost: u.Host, At: time.Now(), ReqHeader: reqHeader.Clone(), ReqBody: observedBody(reqHeader, w.RequestBody),
+			RespHeader: respHeader.Clone(), RespBody: bytes.Clone(respBody), RespBodyTruncated: truncated,
+		})
+	}
+}
+
 // wireChunked reports whether the final transfer coding is chunked.
 func wireChunked(header http.Header) bool {
 	last := ""
