@@ -874,7 +874,11 @@ export default function FindingsPage() {
               dispatch({ type: "filterChanged", patch: { reportState: v as "all" | FindingReportState } })
             }
           >
-            <SelectTrigger size="sm" className="max-w-48 max-sm:max-w-none max-sm:flex-1" aria-label={t("Report stage")}>
+            <SelectTrigger
+              size="sm"
+              className="max-w-48 max-sm:max-w-none max-sm:flex-1"
+              aria-label={t("Report stage")}
+            >
               <SelectValue placeholder={t("Report stage")} />
             </SelectTrigger>
             <SelectContent>
@@ -893,7 +897,11 @@ export default function FindingsPage() {
               dispatch({ type: "filterChanged", patch: { verificationStatus: v as "all" | VerificationStatus } })
             }
           >
-            <SelectTrigger size="sm" className="max-w-48 max-sm:max-w-none max-sm:flex-1" aria-label={t("Verification")}>
+            <SelectTrigger
+              size="sm"
+              className="max-w-48 max-sm:max-w-none max-sm:flex-1"
+              aria-label={t("Verification")}
+            >
               <SelectValue placeholder={t("Verification")} />
             </SelectTrigger>
             <SelectContent>
@@ -907,7 +915,11 @@ export default function FindingsPage() {
           </Select>
 
           <Select value={vulnclass} onValueChange={(v) => dispatch({ type: "filterChanged", patch: { vulnclass: v } })}>
-            <SelectTrigger size="sm" className="max-w-48 max-sm:max-w-none max-sm:flex-1" aria-label={t("Vulnerability type")}>
+            <SelectTrigger
+              size="sm"
+              className="max-w-48 max-sm:max-w-none max-sm:flex-1"
+              aria-label={t("Vulnerability type")}
+            >
               <SelectValue placeholder={t("Vulnerability type")} />
             </SelectTrigger>
             <SelectContent>
@@ -959,7 +971,11 @@ export default function FindingsPage() {
             value={sort}
             onValueChange={(v) => dispatch({ type: "filterChanged", patch: { sort: v as "severity" | "time" } })}
           >
-            <SelectTrigger size="sm" className="max-w-48 max-sm:max-w-none max-sm:flex-1" aria-label={t("Sort findings")}>
+            <SelectTrigger
+              size="sm"
+              className="max-w-48 max-sm:max-w-none max-sm:flex-1"
+              aria-label={t("Sort findings")}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
