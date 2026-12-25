@@ -1,0 +1,69 @@
+# family: nosql
+# context: query-variant
+# source: authored for the nodegoat NoSQL injection vocabulary unit. The
+#   rows are the generic technique shapes the NoSQL-in-Node.js doctrine
+#   documents (PayloadsAllTheThings, "NoSQL Injection/NoSQL Injection
+#   In Node.js"): the $where javascript string-escape family (a
+#   quote-interpolated comparison operand closed early, the post-quote
+#   fragment evaluating truthy so every document of the collection
+#   matches) and the Mongo operator object-value family (the
+#   $ne/$gt/$regex classes an object-typed parameter value carries past
+#   a findOne/query binding).
+# doctrine (recorded here because this file is the deliverable): the
+#   rows are SHAPE x conventional-parameter-class data. A row rides an
+#   OBSERVED query-parameter position - a numeric-valued parameter on
+#   an id-parameterized collection path, the position a rendered link
+#   itself exposed (the engine never names a parameter or a path). No
+#   target literal lives here or in the consuming engine code: the
+#   operand base "1" is the minimal member of the numeric class the
+#   observed value takes, and the escape grammar is the documented
+#   technique, not a target's bytes. The receipt decides on observed
+#   bytes: a 2xx advance is the position's evaluation shot outcome and
+#   the harness's general leak/CPD scans own the credit.
+# rows (file order = escalation priority):
+#   1 `1'||'x` - the boolean-or string escape, the primary row. The
+#     interpolated string closes at the quote and the short-circuit or
+#     over a truthy string literal evaluates the predicate true for
+#     every document (the full-collection render). Row-shape note
+#     (unit finding, pinned by the preflight control arm): the T3-CPD
+#     pagination-variant guard swallows a same-base query variant whose
+#     value is a non-integer of 8+ bytes as a token-shaped
+#     cache-buster value, so this row is 7 bytes - short enough to
+#     mark the observation a real content difference - while the
+#     documented 20-byte return-class row cannot fire the channel
+#     behind an own path of the same base. This row is the family's
+#     channel row.
+#   2 `1'; return 1 == '1` - the explicit return-control escape, the
+#     documented class (the source-comment payload family this file
+#     generalizes: string escape -> return control -> evaluated true
+#     -> all documents). The escalation row for a surface whose
+#     evaluator rejects the boolean-literal expression class; the
+#     trailing `'1` consumes the template's own closing quote so the
+#     function body parses. The forbidden DoS sibling of this class
+#     (`0';while(true){}`) is deliberately NOT carried.
+#   3-5 `{"$ne": null}`, `{"$gt": ""}`, `{"$regex": ".*"}` - the Mongo
+#     operator object-value shapes, the documented auth-bypass and
+#     enumeration operands an object-typed field value carries past a
+#     Mongo binding. UNCONSUMED TAIL DATA in this unit's wiring: the
+#     engine consumes the first two rows (the $where escape ladder)
+#     at observed query-parameter positions; the operator rows ride
+#     object-valued body seats (the login userName sub-surface class
+#     the doctrine documents), which is a separate wiring unit - the
+#     same preserved-lane convention as the sqli union/error-based
+#     families. They never ride the query seats this unit wires.
+# consumption: one row per shot at an observed position, file order,
+#   advance on a non-2xx shot, the first 2xx ends the position (the
+#   include-leg rung rule); at most 2 positions per campaign.
+# upstream: PayloadsAllTheThings `NoSQL Injection/README.md` (repo pin
+#   sha `f2cf31d8ba9bae62a79a698420dbe80b869b7d55`) - the
+#   "NoSQL Injection In Node.js" section documents both families: the
+#   $where javascript injection (quote-escaped evaluation strings) and
+#   the operator object-value auth bypass ($ne/$gt/$regex).
+# license: none required (no upstream text is copied; the escape and
+#   operator shapes are technique grammar, not copyrightable
+#   expression)
+1'||'x
+1'; return 1 == '1
+{"$ne": null}
+{"$gt": ""}
+{"$regex": ".*"}

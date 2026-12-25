@@ -1,0 +1,8 @@
+# family: traversal
+# context: include-variant
+# source: authored for the uploaded-content evaluation leg (include-trigger unit); rung prefixes only - every concrete traversal path is derived at run time from the URLs the engine observed (the served upload location and the parameterized endpoint), no target path bytes live in this file
+# upstream: PayloadsAllTheThings "File Inclusion/README.md" (repo pin sha f2cf31d8ba9bae62a79a698420dbe80b869b7d55, MIT) - documents the ../-style relative-path technique family these rung prefixes implement
+# license: https://github.com/swisskyrepo/PayloadsAllTheThings/blob/master/LICENSE
+# roles: 1 one-rung ../ prefix (escape the renderer's conventional one-level prefix directory) | 2 two-rung ../../ prefix (a renderer anchored two prefix levels deeper)
+../
+../../

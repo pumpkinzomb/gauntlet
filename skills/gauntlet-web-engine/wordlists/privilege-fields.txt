@@ -1,0 +1,20 @@
+# family: massassign
+# context: privilege-fields
+# source: authored for this unit (privilege-field name family; no upstream corpus import)
+# upstream: OWASP "Mass Assignment" cheat sheet / OWASP API Security Top-10 2023 API6:2023
+#   (Broken Function Level Authorization, account-privilege fields) — standard
+#   account-privilege field vocabulary, field-name family only
+# roles: one privilege-field name per line, matched case-insensitively by exact
+#   field name; order is irrelevant (presence is the family membership test)
+is_admin
+admin
+is_superuser
+superuser
+is_staff
+role
+user_role
+roles
+account_type
+user_type
+privilege
+permissions

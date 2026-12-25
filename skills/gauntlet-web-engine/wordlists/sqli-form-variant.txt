@@ -1,0 +1,11 @@
+# family: sqli
+# context: form-variant
+# source: migrated byte-identical from internal/lab/engine_attacker.go inline vocabulary (vocab migration unit)
+# upstream: PayloadsAllTheThings "SQL Injection/README.md" sha f2cf31d8ba9bae62a79a698420dbe80b869b7d55 (MIT)
+# license: https://github.com/swisskyrepo/PayloadsAllTheThings/blob/master/LICENSE
+# roles: 1 break quote | 2 text-family false | 3 text-family true (also numeric-family alt-true) | 4 numeric-family false suffix (base-composed by code) | 5 numeric-family true suffix (base-composed by code, also text-family alt-true suffix)
+'
+' OR '1'='2
+' OR '1'='1
+ OR 1=2
+ OR 1=1

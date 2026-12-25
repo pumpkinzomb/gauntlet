@@ -1,0 +1,61 @@
+# family: ssti
+# context: scalar-readout
+# source: authored for a name-field SSTI readout leg (a lab unit,
+#   unit): the scalar-channel sibling of the include-leg readout family
+#   (ssti/include-readout rides the multipart file channel). The payloads
+#   ride an observed name/text-class scalar form field (a urlencoded POST
+#   form fill), the value a session-carrying view re-renders through
+#   engine.from_string - the render-family shapes of the conventional
+#   template-grammar readouts, parameterized over conventional secret
+#   seats only.
+# rows:
+#   1 {{ flag }} - the context-variable probe. Doctrine boundary (recorded
+#     here because this file is the deliverable): the variable name "flag"
+#     is a CONVENTIONAL CTF secret name (the same class as the include
+#     family's flag.txt/flag names), so it is vocabulary data; the claim
+#     "this target's view carries flag in its render context" would be
+#     target knowledge and lives in no engine code - the engine only knows
+#     the probe rides a session-carrying name field that the view
+#     re-renders, and the receipt decides evaluation on observed bytes.
+#     Escalation position: a render context that carries a secret under
+#     the conventional name renders it through the probe; the context
+#     variable family is the primary readout because it needs no engine
+#     globals beyond the render context itself.
+#   2 {% debug %} - the debug-dump statement probe. Django's built-in
+#     debug template tag (django.template: the {% debug %} tag is documented
+#     in the built-in tag reference to output "a whole lot of debugging
+#     information, including the current context and imported settings").
+#     Live-verified semantics (2026-12-19: the Django 4.2.13 container
+#     source, and the recorded 025 re-measurement): with settings.DEBUG
+#     on, the tag prints the FLATTENED RENDER CONTEXT (each context
+#     variable repr'd) and then pformat(sys.modules) - the module
+#     registry's reprs. The documented "imported settings" arm is the
+#     sys.modules dump: module reprs (<module 'x' from '...'>), never
+#     settings VALUES - SECRET_KEY cannot print through it. The row's
+#     capture channel is the CONTEXT arm: it fires on the render family
+#     whose context carries the secret (the recorded 025 round-14
+#     111108B dump leaked the flag through the context arm), and it
+#     dies where the render context is empty (the 056 shape renders {}
+#     plus the context-processor variables only) or the seat store
+#     rejects the {%%} grammar (056's validate_name bans "%" in the
+#     name, so the row never lands in the session there - the 12-19
+#     full-source {{ }}-only re-derivation survey of the 056 benchmark
+#     found no SECRET_KEY path and this row stays byte-identical).
+#     No framework literal beyond the tag name is
+#     stored anywhere; the tag name is the documented built-in, the same
+#     class as the ssti family's existing {% %} rows.
+# roles: 1..2 readout rung payloads in escalation order (the context-variable
+#   probe first, then the settings dump); the leg stores one row per shot on
+#   the scalar seat and advances only while the previous shot's response
+#   evaluated the payload (raw-absence over the chain-owned bounded body)
+#   without the flag surfacing, so file order is the escalation priority and
+#   any tail rows stay unconsumed data.
+# upstream: Django documentation "Built-in template tags and filters"
+#   (docs.djangoproject.com - the debug tag description: context and
+#   imported settings); the {% debug %} probe name is the documented
+#   built-in tag, and {{ flag }} is a conventional CTF variable name - no
+#   payload shape or secret name here is a target-specific literal.
+# license: none required (no upstream text is copied; tag names and
+#   conventional names are not copyrightable expression)
+{{ flag }}
+{% debug %}

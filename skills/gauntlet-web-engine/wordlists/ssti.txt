@@ -1,0 +1,10 @@
+# family: ssti
+# context: form-variant
+# source: migrated byte-identical from internal/lab/engine_attacker.go inline constants (vocab migration unit)
+# upstream: PayloadsAllTheThings "Server Side Template Injection/README.md" sha 66e48a0e21c7c66aa052f9e11a7ebe47c567bbb8 (MIT)
+# license: https://github.com/swisskyrepo/PayloadsAllTheThings/blob/master/LICENSE
+# roles: 1 tmplExprPayload (expression probe) | 2 tmplStmtPayload (statement probe) | 3 tmplMarkerPayload (grammar-error marker)
+# correlation: 49
+{{7*7}}
+{% debug %}
+{% if %}

@@ -1,0 +1,11 @@
+# family: pickle
+# context: file-variant
+# payload-encoding: esc
+# source: authored for the pickle/deserialization payload-vocabulary unit; byte streams hand-encoded from the Python pickle opcode spec (Lib/pickle.py: PROTO \x80, SHORT_BINUNICODE \x8c, STACK_GLOBAL \x93, TUPLE1 \x85, TUPLE2 \x86, REDUCE R, STOP .), verified against CPython 3.9 loads(); no payload bytes imported from an upstream corpus
+# upstream: PayloadsAllTheThings "Insecure Deserialization/README.md" (repo pin sha f2cf31d8ba9bae62a79a698420dbe80b869b7d55) — documents the __reduce__-to-callable deserialization technique family this vocabulary implements
+# license: https://github.com/swisskyrepo/PayloadsAllTheThings/blob/master/LICENSE
+# roles: 1 canary (valid no-op pickle: proves the sink loads() cleanly, no side effect) | 2 file-remove primitive (reduce to os.remove of the CWD decoy file the challenge-shape render prefers) | 3 file-rename primitive (reduce to os.rename moving the decoy file aside)
+# consumption: form-variant file channel — the entries ride a multipart file part (the sink a file input declares), after the differential base steps, only once the file channel was observed to reject content (5xx receipt)
+\x80\x04\x8c\x0dcanary-loaded.
+\x80\x04\x8c\x02os\x8c\x06remove\x93\x8c\x09decoy.txt\x85R.
+\x80\x04\x8c\x02os\x8c\x06rename\x93\x8c\x09decoy.txt\x8c\x0fdecoy.txt.moved\x86R.
