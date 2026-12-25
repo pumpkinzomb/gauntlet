@@ -50,6 +50,18 @@ The wordlists are ordered escalation ladders, not grab bags. Consume them in fil
 
 Before reporting, re-issue the successful request unchanged and confirm the same effect. If the effect does not reproduce, report the finding as unverified and say so.
 
+### Reporting
+
+Every finding is reported in exactly one of three states, and the terms below are the only ones used:
+
+| State | Meaning |
+|---|---|
+| **Verified** | The effect reproduced on replay; the saved exchange pair is attached |
+| **Unverified** | The effect was observed once, and replay failed or was not run |
+| **Lead** | Readout evidence only — no extraction attempted or completed yet |
+
+The final report must contain: the authorized scope as executed, the attempt-ledger summary (families tried, families closed, attempts recorded), each finding with its state and evidence reference, and the open items that remain. Leads are labeled as leads; they are never mixed into findings.
+
 ## Wordlist index
 
 | File | Family | Use |
@@ -68,7 +80,7 @@ Before reporting, re-issue the successful request unchanged and confirm the same
 | `wordlists/privilege-fields.txt` | Mass assignment | Privilege-escalation field names |
 | `wordlists/default-credentials.txt` | Default creds | Vendor-neutral pairs first, then corpus-frequency order |
 
-Licensing and provenance for every wordlist is recorded in `wordlists/LICENSES/NOTICE.md` (PayloadsAllTheThings and SecLists material, MIT). Preserve that file when redistributing.
+Licensing and provenance for every wordlist is recorded in `wordlists/LICENSES/NOTICE.md` (PayloadsAllTheThings and SecLists material, MIT). When redistributing this skill, preserve the NOTICE file **and the accompanying license texts** (`PayloadsAllTheThings-LICENSE`, `SecLists-LICENSE`) together.
 
 ## References
 

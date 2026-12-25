@@ -1,9 +1,9 @@
 # Gauntlet web engine doctrine
 
-The operating doctrine distilled from the gauntlet engine's lab-proven
-slices. The skill's SKILL.md implements this as a process; this file
-records the reasoning so an agent can apply the same discipline when
-the situation does not match a listed phase exactly.
+The operating doctrine distilled from the gauntlet engine's lab work.
+The skill's SKILL.md implements this as a process; this file records
+the reasoning so an agent can apply the same discipline when the
+situation does not match a listed phase exactly.
 
 ## 1. The ledger comes first
 
@@ -64,10 +64,10 @@ claiming.
 Classify every surface by its shape (API spec, auth form, identifier
 resource, hidden field, staged workflow) and follow that shape's
 playbook. Branching on target names or fixed paths produces target-
-specific code paths that do not transfer. The engine that scored best
-on unfamiliar targets had no target names in its strategy layer at
-all — the shape is the unit of knowledge, the vocabulary is the unit
-of execution.
+specific code paths that do not transfer. In the engine's lab
+measurements, the strategy layers that carried no target names
+handled unfamiliar targets consistently — the shape is the unit of
+knowledge, the vocabulary is the unit of execution.
 
 ## 5. Vocabulary is an escalation ladder, not a pile
 
@@ -85,9 +85,21 @@ and the file's order is the escalation priority — respect it.
   finding.
 - Re-issue the successful request before reporting (replay
   verification); report honestly when it does not reproduce.
+- **Evidence hygiene.** Stored exchanges may contain credentials,
+  session tokens, or personal data captured from the target. Mask
+  authentication headers, cookies, and credential fields in stored
+  evidence unless the raw bytes are required to verify the claim;
+  keep evidence in the engagement's evidence store, visible to the
+  operator only; retain it for the engagement's lifetime and purge
+  with the engagement.
 - The honest report includes the attempt ledger summary: what was
   tried, what was closed, and what remains open — not only the wins.
   Unverified leads are labeled as leads.
+
+Findings are reported in exactly three states — **verified** (effect
+reproduced on replay), **unverified** (effect observed once; replay
+failed or not run), **lead** (readout evidence only). The wording is
+fixed; do not blur the tiers.
 
 ## 7. Honesty about the receipt
 
