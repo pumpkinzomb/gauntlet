@@ -1,4 +1,11 @@
-import { catalogNeedsBaseUrl, MODEL_CATALOG, profileWindow, suggestedBaseUrlFor } from "./model-catalog.ts";
+import catalog from "../../../../../lib/model-catalog/catalog.json" with { type: "json" };
+import {
+  catalogNeedsBaseUrl,
+  knownContextK,
+  MODEL_CATALOG,
+  profileWindow,
+  suggestedBaseUrlFor,
+} from "./model-catalog.ts";
 import {
   createProfileSheetState,
   profileAffinityModes,
@@ -51,7 +58,7 @@ const loaded = {
 };
 
 test("catalog IDs are unique, versioned choices with no baked endpoints", () => {
-  assert.equal(new Set(MODEL_CATALOG.map((m) => m.id)).size, 15);
+  assert.equal(new Set(MODEL_CATALOG.map((m) => m.id)).size, 18);
   for (const model of MODEL_CATALOG) {
     const state = reduce([{ ...pick, preset: model }]);
     assert.equal(state.form.model, model.id);
@@ -61,6 +68,40 @@ test("catalog IDs are unique, versioned choices with no baked endpoints", () => 
     assert.equal(profileWindow(state.form).cw, String(model.contextK));
     assert.ok(model.contextK > 0 && model.contextK <= 1000);
   }
+});
+
+test("the shared catalog holds the production models and well-formed rows", () => {
+  const ids = MODEL_CATALOG.map((m) => m.id);
+  for (const id of ["glm-5.3", "glm-5.3-flash", "deepseek-v4.1-flash", "deepseek-flash", "deepseek-v4-pro"]) {
+    assert.ok(ids.includes(id), `${id} is not offered`);
+    assert.equal(knownContextK(id), 1000);
+  }
+  const fields = "id contextTokens tools vision name format maxOutput suggestedBaseUrl deprecated".split(" ");
+  for (const row of catalog) {
+    for (const key of Object.keys(row)) assert.ok(fields.includes(key), `${row.id}: unknown field ${key}`);
+    assert.equal(!row.name, !row.format, `${row.id}: a preset needs both name and format`);
+    if (row.format) assert.ok(["anthropic", "openai-responses", "compatible"].includes(row.format), row.id);
+  }
+  // Looked up like the engine does, also for rows that are not presets.
+  assert.equal(knownContextK("z-ai/GLM-5.3:free"), 1000);
+  assert.equal(knownContextK("gpt-6.2-sol"), 1000);
+  assert.equal(ids.includes("gpt-6.2-sol"), false);
+});
+
+test("an unset window of an unlisted model is marked as assumed, not as known", () => {
+  const info = (patch) => profileWindow({ ...form, contextMode: "manual", ...patch });
+  const unknown = info({ model: "my-local-model" });
+  assert.equal(unknown.assumed, true);
+  assert.equal(unknown.contextK, 200);
+  assert.equal(unknown.suggestedK, undefined);
+  assert.equal(unknown.cw, "0");
+  assert.equal(info({ model: "my-local-model", cw: "128" }).assumed, false);
+  assert.equal(info({ model: "my-local-model", limits: { context_window: 65536 } }).assumed, false);
+  assert.equal(info({ model: " " }).assumed, false);
+  // Known to the engine, which still keeps the 200K default until a window is set.
+  const listed = info({ model: "z-ai/glm-5.3" });
+  assert.equal(listed.assumed, false);
+  assert.equal(listed.contextK, 200);
 });
 
 test("detected context wins over a preset, rounds down, and never changes the output cap", () => {
@@ -100,7 +141,8 @@ test("compatible catalog presets offer an optional official base URL only when b
     const state = reduce([{ ...pick, preset: model }]);
     assert.equal(state.form.baseUrl, "");
     const suggested = suggestedBaseUrlFor(state.form);
-    if (model.format === "compatible") {
+    // DeepSeek's own API does not list this id, only gateways do.
+    if (model.format === "compatible" && model.id !== "deepseek-v4.1-flash") {
       assert.ok(suggested?.startsWith("https://"), `missing suggestedBaseUrl for ${model.id}`);
       const applied = reduce([{ type: "formFieldChanged", patch: { baseUrl: suggested } }], state);
       assert.equal(applied.form.baseUrl, suggested);

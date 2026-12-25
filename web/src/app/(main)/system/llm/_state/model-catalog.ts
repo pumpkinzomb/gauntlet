@@ -1,3 +1,4 @@
+import catalog from "@/lib/model-catalog/catalog.json";
 import type { LLMModelLimits } from "@/lib/types";
 
 import type { ProfileForm } from "./profile-sheet.reducer";
@@ -14,98 +15,49 @@ export type ModelPreset = {
   suggestedBaseUrl?: string;
 };
 
+// A row of the catalog shared with the Go engine; see catalog.go next to the JSON.
+type CatalogRow = Partial<Omit<ModelPreset, "id" | "contextK">> & { id: string; contextTokens: number };
+
+const rows = catalog as readonly CatalogRow[];
+
+function rowContextK(row: CatalogRow) {
+  return Math.min(1000, Math.floor(row.contextTokens / 1000));
+}
+
 // Versioned choices, not a list of endpoints. Provider aliases (e.g. deepseek-flash)
 // can move. A model list from the configured endpoint takes precedence.
-export const MODEL_CATALOG: readonly ModelPreset[] = [
-  { name: "Claude Opus 5.5", id: "claude-opus-5-5", format: "anthropic", contextK: 1000, maxOutput: 128000 },
-  { name: "Claude Sonnet 5.5", id: "claude-sonnet-5-5", format: "anthropic", contextK: 1000, maxOutput: 128000 },
-  { name: "GPT-6.3 Astra", id: "gpt-6.3-astra", format: "openai-responses", contextK: 1000, maxOutput: 128000 },
-  { name: "GPT-5.5", id: "gpt-5.5-2026-04-23", format: "openai-responses", contextK: 1000, maxOutput: 128000 },
-  {
-    name: "GPT-5.3 Codex",
-    id: "gpt-5.3-codex",
-    format: "openai-responses",
-    contextK: 400,
-    maxOutput: 128000,
-    deprecated: true,
-  },
-  {
-    name: "Gemini 4 Carbon",
-    id: "gemini-4-carbon",
-    format: "compatible",
-    contextK: 1000,
-    maxOutput: 65536,
-    suggestedBaseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-  },
-  {
-    name: "Gemini 4 Neon",
-    id: "gemini-4-neon",
-    format: "compatible",
-    contextK: 1000,
-    maxOutput: 65536,
-    suggestedBaseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-  },
-  {
-    name: "Kimi K3.1 Pro",
-    id: "kimi-k3.1-pro",
-    format: "compatible",
-    contextK: 1000,
-    suggestedBaseUrl: "https://api.moonshot.ai/v1",
-  },
-  {
-    name: "DeepSeek V4.1 Flash",
-    id: "deepseek-flash",
-    format: "compatible",
-    contextK: 1000,
-    maxOutput: 393216,
-    suggestedBaseUrl: "https://api.deepseek.com/v1",
-  },
-  {
-    name: "DeepSeek V4 Pro",
-    id: "deepseek-v4-pro",
-    format: "compatible",
-    contextK: 1000,
-    maxOutput: 393216,
-    suggestedBaseUrl: "https://api.deepseek.com/v1",
-  },
-  {
-    name: "Qwen 3.6 Plus",
-    id: "qwen3.6-plus",
-    format: "compatible",
-    contextK: 1000,
-    maxOutput: 64000,
-    suggestedBaseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-  },
-  {
-    name: "Grok 4.7",
-    id: "grok-4.7",
-    format: "compatible",
-    contextK: 500,
-    suggestedBaseUrl: "https://api.x.ai/v1",
-  },
-  {
-    name: "Mistral Large 4",
-    id: "mistral-large-4-0",
-    format: "compatible",
-    contextK: 1000,
-    suggestedBaseUrl: "https://api.mistral.ai/v1",
-  },
-  {
-    name: "GLM-5.1",
-    id: "glm-5.1",
-    format: "compatible",
-    contextK: 200,
-    maxOutput: 128000,
-    suggestedBaseUrl: "https://api.z.ai/api/paas/v4",
-  },
-  {
-    name: "MiniMax M4",
-    id: "MiniMax-M4",
-    format: "compatible",
-    contextK: 1000,
-    suggestedBaseUrl: "https://api.minimax.io/v1",
-  },
-];
+// Rows without a name are known to lookups but not offered as a choice.
+export const MODEL_CATALOG: readonly ModelPreset[] = rows.flatMap((row) =>
+  row.name && row.format
+    ? [
+        {
+          name: row.name,
+          id: row.id,
+          format: row.format,
+          contextK: rowContextK(row),
+          maxOutput: row.maxOutput,
+          deprecated: row.deprecated,
+          suggestedBaseUrl: row.suggestedBaseUrl,
+        },
+      ]
+    : [],
+);
+
+// Same normalization as modelKey in llmpolicy/catalog.go: no vendor prefix, no ":variant".
+function modelKey(model: string) {
+  const key = model.trim().toLowerCase();
+  return key.slice(key.lastIndexOf("/") + 1).split(":")[0];
+}
+
+const contextKByKey = new Map(rows.map((row) => [modelKey(row.id), rowContextK(row)]));
+
+/** The catalog's window for a model, or undefined when the catalog does not know it. */
+export function knownContextK(model: string) {
+  return contextKByKey.get(modelKey(model));
+}
+
+// What the engine assumes for a profile without a window (defaultWindowK in agent/provider.go).
+const DEFAULT_CONTEXT_K = 200;
 
 export function contextLabel(k: number) {
   return k === 1000 ? "1M" : `${k}K`;
@@ -136,9 +88,14 @@ export function profileWindow(form: Pick<ProfileForm, "cw" | "contextMode" | "mo
   const automatic =
     !!suggestedK && (form.contextMode === "catalog" || (form.contextMode === "detect" && reported != null));
   const cw = automatic ? String(suggestedK) : form.cw;
+  const knownK = knownContextK(form.model);
+  const configured = Number(cw) > 0;
   return {
     cw,
-    contextK: Math.min(1000, Number(cw) || 200),
+    // Unset: the engine's default, which the catalog can only lower.
+    contextK: configured ? Math.min(1000, Number(cw)) : Math.min(DEFAULT_CONTEXT_K, knownK ?? DEFAULT_CONTEXT_K),
+    /** The real window is unknown; contextK is only what the engine assumes. */
+    assumed: !configured && knownK === undefined && reported == null && form.model.trim() !== "",
     suggestedK,
     automatic,
     reported: reported != null,

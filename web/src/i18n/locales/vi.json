@@ -2931,6 +2931,8 @@
   "Catalog": "Danh mục",
   "Deprecated": "Sắp ngừng hỗ trợ",
   "From API": "Từ API",
+  "Assumed": "Giả định",
+  "The context window of this model is unknown. {size} is assumed until you set it.": "Không rõ cửa sổ ngữ cảnh của mô hình này. Tạm giả định {size} cho đến khi bạn thiết lập.",
   "Context: {size}": "Ngữ cảnh: {size}",
   "Output limit: {tokens}": "Giới hạn đầu ra: {tokens}",
   "Use {size} ({source})": "Dùng {size} ({source})",

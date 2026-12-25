@@ -2931,6 +2931,8 @@
   "Catalog": "Katalog",
   "Deprecated": "Usang",
   "From API": "Dari API",
+  "Assumed": "Diasumsikan",
+  "The context window of this model is unknown. {size} is assumed until you set it.": "Jendela konteks model ini tidak diketahui. {size} diasumsikan sampai Anda mengaturnya.",
   "Context: {size}": "Konteks: {size}",
   "Output limit: {tokens}": "Batas output: {tokens}",
   "Use {size} ({source})": "Gunakan {size} ({source})",

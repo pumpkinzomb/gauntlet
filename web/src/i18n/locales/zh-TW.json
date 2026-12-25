@@ -2931,6 +2931,8 @@
   "Catalog": "模型目錄",
   "Deprecated": "即將停用",
   "From API": "API 回傳",
+  "Assumed": "假定",
+  "The context window of this model is unknown. {size} is assumed until you set it.": "此模型的上下文視窗未知。在您設定之前，假定為 {size}。",
   "Context: {size}": "上下文：{size}",
   "Output limit: {tokens}": "輸出上限：{tokens}",
   "Use {size} ({source})": "使用 {size}（{source}）",
