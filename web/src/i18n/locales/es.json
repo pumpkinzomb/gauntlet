@@ -1818,7 +1818,7 @@
   "Rate limit (messages/min)": "Límite de tasa (mensajes/min)",
   "Rate limit per minute": "Límite de velocidad por minuto",
   "Rate limit per second": "Límite de velocidad por segundo",
-  "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens); 0 = the 200K default, capped at 1000 (i.e. 1M). Setting it too high keeps compression from ever triggering.": "Los límites de tasa en 0 significan ilimitados y se comparten entre todos los agentes. La ventana de contexto está en K (miles de tokens); 0 = el valor predeterminado de 200K, con un máximo de 1000 (es decir, 1M). Si se ajusta demasiado alto, la compresión nunca se activará.",
+  "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens), capped at 1000 (i.e. 1M); 0 = the catalog's size for this model, or an assumed 200K if the catalog does not list it. Set it when your endpoint serves a smaller window: too high a value keeps compression from ever triggering.": "Los límites de tasa en 0 significan ilimitados y se comparten entre todos los agentes. La ventana de contexto está en K (miles de tokens), con un máximo de 1000 (es decir, 1M); 0 = el tamaño del catálogo para este modelo, o 200K supuestos si el catálogo no lo incluye. Configúrala si tu endpoint ofrece una ventana menor: con un valor demasiado alto la compresión nunca se activará.",
   "Raw": "Original",
   "Raw data": "Datos sin procesar",
   "Re-detect": "Volver a detectar",

@@ -56,8 +56,23 @@ export function knownContextK(model: string) {
   return contextKByKey.get(modelKey(model));
 }
 
-// What the engine assumes for a profile without a window (defaultWindowK in agent/provider.go).
+// What the engine assumes for an unlisted model on a profile without a window (defaultWindowK in agent/provider.go).
 const DEFAULT_CONTEXT_K = 200;
+
+/**
+ * The window the engine uses for a model and a profile's context_window_k (0 = unset).
+ * "assumed" means that nobody knows the real size; contextK is then only the default.
+ */
+export function effectiveWindow(
+  model: string,
+  configuredK: number,
+): { contextK: number; source: "manual" | "catalog" | "assumed" } {
+  if (configuredK > 0) return { contextK: Math.min(1000, configuredK), source: "manual" };
+  const knownK = knownContextK(model);
+  return knownK === undefined
+    ? { contextK: DEFAULT_CONTEXT_K, source: "assumed" }
+    : { contextK: knownK, source: "catalog" };
+}
 
 export function contextLabel(k: number) {
   return k === 1000 ? "1M" : `${k}K`;
@@ -79,8 +94,9 @@ export function suggestedBaseUrlFor(form: Pick<ProfileForm, "model" | "format" |
   return preset?.format === "compatible" ? preset.suggestedBaseUrl : undefined;
 }
 
-// Only explicit catalogue selections use the published size automatically.
-// A local deployment or a gateway alias may have a much smaller window.
+// Only explicit catalogue selections store the published size on the profile.
+// Otherwise the field stays unset and the engine resolves it (effectiveWindow), so
+// an endpoint that serves a listed model with a smaller window needs it typed in.
 export function profileWindow(form: Pick<ProfileForm, "cw" | "contextMode" | "model" | "limits">) {
   const preset = MODEL_CATALOG.find((p) => p.id === form.model.trim());
   const reported = form.limits?.context_window;
@@ -88,14 +104,12 @@ export function profileWindow(form: Pick<ProfileForm, "cw" | "contextMode" | "mo
   const automatic =
     !!suggestedK && (form.contextMode === "catalog" || (form.contextMode === "detect" && reported != null));
   const cw = automatic ? String(suggestedK) : form.cw;
-  const knownK = knownContextK(form.model);
-  const configured = Number(cw) > 0;
+  const { contextK, source } = effectiveWindow(form.model, Number(cw) || 0);
   return {
     cw,
-    // Unset: the engine's default, which the catalog can only lower.
-    contextK: configured ? Math.min(1000, Number(cw)) : Math.min(DEFAULT_CONTEXT_K, knownK ?? DEFAULT_CONTEXT_K),
-    /** The real window is unknown; contextK is only what the engine assumes. */
-    assumed: !configured && knownK === undefined && reported == null && form.model.trim() !== "",
+    contextK,
+    source,
+    assumed: source === "assumed" && form.model.trim() !== "",
     suggestedK,
     automatic,
     reported: reported != null,

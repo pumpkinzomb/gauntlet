@@ -27,15 +27,32 @@ func TestContextWindowTokensDoesNotApplyCompactionFloor(t *testing.T) {
 	}
 }
 
-// The catalog may lower the default window but never raises it, and a model it
-// does not list keeps the 200K that existing profiles rely on.
-func TestUnsetWindowNeverExceedsTheDefault(t *testing.T) {
-	for _, model := range []string{"", "never-heard-of-it", "glm-5.3", "glm-5.3-flash", "deepseek-v4.1-flash", "deepseek-flash", "deepseek-v4-pro", "claude-opus-5-5", "glm-5.1"} {
-		if got := (Config{Model: model}).CompactionWindow(); got != 200_000 {
-			t.Errorf("%q: CompactionWindow()=%d, want 200000", model, got)
+// An unset window follows the catalog, a model the catalog does not list keeps
+// the assumed 200K, and a window set on the profile wins over both.
+func TestUnsetWindowFollowsTheCatalog(t *testing.T) {
+	for model, want := range map[string]int{
+		"glm-5.3":             1_000_000, // listed as 1,048,576: capped at 1M
+		"z-ai/glm-5.3:free":   1_000_000,
+		"glm-5.3-flash":       1_000_000,
+		"deepseek-v4.1-flash": 1_000_000,
+		"deepseek-flash":      1_000_000,
+		"gpt-5.3-codex":       400_000,
+		"glm-5.1":             200_000,
+		"never-heard-of-it":   200_000,
+		"":                    200_000,
+	} {
+		unset := Config{Model: model}
+		if got := unset.CompactionWindow(); got != want {
+			t.Errorf("%q unset: CompactionWindow()=%d, want %d", model, got, want)
 		}
-		if got := (Config{Model: model, ContextWindowK: 1000}).CompactionWindow(); got != 1_000_000 {
-			t.Errorf("%q with its own window: CompactionWindow()=%d, want 1000000", model, got)
+		if got := unset.ContextWindowTokens(); got != want {
+			t.Errorf("%q unset: ContextWindowTokens()=%d, want %d", model, got, want)
+		}
+		for _, k := range []int{96, 1000} {
+			set := Config{Model: model, ContextWindowK: k}
+			if got := set.CompactionWindow(); got != k*1000 {
+				t.Errorf("%q set to %dK: CompactionWindow()=%d", model, k, got)
+			}
 		}
 	}
 }

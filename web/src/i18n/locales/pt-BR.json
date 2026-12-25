@@ -1818,7 +1818,7 @@
   "Rate limit (messages/min)": "Limite de taxa (mensagens/min)",
   "Rate limit per minute": "Limite de taxa por minuto",
   "Rate limit per second": "Limite de taxa por segundo",
-  "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens); 0 = the 200K default, capped at 1000 (i.e. 1M). Setting it too high keeps compression from ever triggering.": "Limites de taxa iguais a 0 significam ilimitados, compartilhados entre todos os agentes. A janela de contexto está em K (mil tokens); 0 = o padrão de 200K, limitado a 1000 (ou seja, 1M). Defini-la muito alta impede que a compactação seja acionada.",
+  "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens), capped at 1000 (i.e. 1M); 0 = the catalog's size for this model, or an assumed 200K if the catalog does not list it. Set it when your endpoint serves a smaller window: too high a value keeps compression from ever triggering.": "Limites de taxas iguais a 0 significam ilimitados, compartilhados entre todos os agentes. A janela de contexto está em K (mil tokens), limitada a 1000 (ou seja, 1M); 0 = o tamanho do catálogo para este modelo, ou 200K presumidos se ele não estiver no catálogo. Defina-a se o seu endpoint oferecer uma janela menor: um valor muito alto impede que a compactação seja acionada.",
   "Raw": "Bruto",
   "Raw data": "Dados brutos",
   "Re-detect": "Detectar novamente",

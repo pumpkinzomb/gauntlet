@@ -1,6 +1,7 @@
 import catalog from "../../../../../lib/model-catalog/catalog.json" with { type: "json" };
 import {
   catalogNeedsBaseUrl,
+  effectiveWindow,
   knownContextK,
   MODEL_CATALOG,
   profileWindow,
@@ -88,20 +89,33 @@ test("the shared catalog holds the production models and well-formed rows", () =
   assert.equal(ids.includes("gpt-6.2-sol"), false);
 });
 
-test("an unset window of an unlisted model is marked as assumed, not as known", () => {
-  const info = (patch) => profileWindow({ ...form, contextMode: "manual", ...patch });
-  const unknown = info({ model: "my-local-model" });
-  assert.equal(unknown.assumed, true);
-  assert.equal(unknown.contextK, 200);
-  assert.equal(unknown.suggestedK, undefined);
-  assert.equal(unknown.cw, "0");
-  assert.equal(info({ model: "my-local-model", cw: "128" }).assumed, false);
-  assert.equal(info({ model: "my-local-model", limits: { context_window: 65536 } }).assumed, false);
+test("an unset window follows the catalog, and only an unlisted model is assumed", () => {
+  const info = (patch) => {
+    const { cw, contextK, source, assumed } = profileWindow({ ...form, contextMode: "manual", ...patch });
+    return { cw, contextK, source, assumed };
+  };
+  for (const model of ["glm-5.3", "z-ai/glm-5.3", "deepseek-flash", "gpt-6.2-sol"]) {
+    // The field stays unset, so the profile keeps following the catalog.
+    assert.deepEqual(info({ model }), { cw: "0", contextK: 1000, source: "catalog", assumed: false });
+  }
+  assert.equal(info({ model: "gpt-5.3-codex" }).contextK, 400);
+  assert.deepEqual(info({ model: "my-local-model" }), { cw: "0", contextK: 200, source: "assumed", assumed: true });
+  for (const model of ["glm-5.3", "my-local-model"]) {
+    assert.deepEqual(info({ model, cw: "96" }), { cw: "96", contextK: 96, source: "manual", assumed: false });
+  }
+  // The engine does not see a size the endpoint reported until the profile stores it.
+  const limits = { context_window: 65536 };
+  assert.equal(info({ model: "my-local-model", limits }).assumed, true);
+  assert.equal(info({ model: "my-local-model", limits, contextMode: "detect" }).source, "manual");
   assert.equal(info({ model: " " }).assumed, false);
-  // Known to the engine, which still keeps the 200K default until a window is set.
-  const listed = info({ model: "z-ai/glm-5.3" });
-  assert.equal(listed.assumed, false);
-  assert.equal(listed.contextK, 200);
+});
+
+test("a saved profile card shows the window the engine uses", () => {
+  assert.deepEqual(effectiveWindow("glm-5.3", 0), { contextK: 1000, source: "catalog" });
+  assert.deepEqual(effectiveWindow("deepseek-flash", 0), { contextK: 1000, source: "catalog" });
+  assert.deepEqual(effectiveWindow("my-local-model", 0), { contextK: 200, source: "assumed" });
+  assert.deepEqual(effectiveWindow("my-local-model", 128), { contextK: 128, source: "manual" });
+  assert.deepEqual(effectiveWindow("glm-5.3", 2000), { contextK: 1000, source: "manual" });
 });
 
 test("detected context wins over a preset, rounds down, and never changes the output cap", () => {
@@ -159,7 +173,7 @@ test("compatible catalog presets offer an optional official base URL only when b
   }
 });
 
-test("local and Bedrock deployments only use a public context when explicitly accepted", () => {
+test("local and Bedrock deployments only store a public context when explicitly accepted", () => {
   for (const format of ["ollama", "bedrock-gateway"]) {
     const change = { type: "formFieldChanged", patch: { format } };
     for (const state of [reduce([pick, change]), reduce([change, pick])]) {

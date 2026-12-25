@@ -1818,7 +1818,7 @@
   "Rate limit (messages/min)": "Giới hạn tốc độ (tin nhắn/phút)",
   "Rate limit per minute": "Giới hạn tốc độ mỗi phút",
   "Rate limit per second": "Giới hạn tốc độ mỗi giây",
-  "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens); 0 = the 200K default, capped at 1000 (i.e. 1M). Setting it too high keeps compression from ever triggering.": "Giới hạn tốc độ 0 nghĩa là không giới hạn, dùng chung cho mọi agent. Cửa sổ ngữ cảnh tính theo K (nghìn token); 0 = mặc định 200K, trần 1000 (tức 1M). Đặt quá cao khiến việc nén không bao giờ được kích hoạt.",
+  "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens), capped at 1000 (i.e. 1M); 0 = the catalog's size for this model, or an assumed 200K if the catalog does not list it. Set it when your endpoint serves a smaller window: too high a value keeps compression from ever triggering.": "Giới hạn tốc độ 0 nghĩa là không giới hạn, dùng chung cho mọi agent. Cửa sổ ngữ cảnh tính theo K (nghìn token), trần 1000 (tức 1M); 0 = kích thước trong danh mục của mô hình này, hoặc giả định 200K nếu danh mục không có. Hãy đặt giá trị nếu endpoint của bạn có cửa sổ nhỏ hơn: đặt quá cao khiến việc nén không bao giờ được kích hoạt.",
   "Raw": "Thô",
   "Raw data": "Dữ liệu thô",
   "Re-detect": "Phát hiện lại",

@@ -1993,7 +1993,7 @@ func (s *Server) setLLM(w http.ResponseWriter, r *http.Request) {
 	cfg.ThinkingType = req.ThinkingType
 	cfg.ReasoningEffort = req.ReasoningEffort
 	cfg.CustomHeaders = req.CustomHeaders
-	if k := req.ContextWindowK; k > 0 { // 0 = keep default (200K); cap at 1M
+	if k := req.ContextWindowK; k > 0 { // 0 = keep default (catalog window, else 200K); cap at 1M
 		if k > 1000 {
 			k = 1000
 		}

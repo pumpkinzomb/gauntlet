@@ -1818,7 +1818,7 @@
   "Rate limit (messages/min)": "Hız sınırı (mesaj/dk)",
   "Rate limit per minute": "Dakika başına hız sınırı",
   "Rate limit per second": "Saniye başına hız sınırı",
-  "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens); 0 = the 200K default, capped at 1000 (i.e. 1M). Setting it too high keeps compression from ever triggering.": "0 hız sınırı sınırsız demektir; sınırlar tüm ajanlar arasında paylaşılır. Bağlam penceresi K (bin token) cinsindendir; 0 = varsayılan 200K, üst sınır 1000 (yani 1M). Çok yüksek ayarlamak sıkıştırmanın hiç tetiklenmemesine yol açar.",
+  "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens), capped at 1000 (i.e. 1M); 0 = the catalog's size for this model, or an assumed 200K if the catalog does not list it. Set it when your endpoint serves a smaller window: too high a value keeps compression from ever triggering.": "0 hız sınırı sınırsız demektir; sınırlar tüm ajanlar arasında paylaşılır. Bağlam penceresi K (bin token) cinsindendir, üst sınır 1000 (yani 1M); 0 = bu modelin katalogdaki boyutu, katalogda yoksa varsayılan 200K. Uç noktanız daha küçük bir pencere sunuyorsa değeri ayarlayın: çok yüksek bir değer sıkıştırmanın hiç tetiklenmemesine yol açar.",
   "Raw": "Ham",
   "Raw data": "Ham veri",
   "Re-detect": "Yeniden algıla",

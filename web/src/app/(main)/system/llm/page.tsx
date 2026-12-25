@@ -61,7 +61,13 @@ import { ModelCatalog, ProfileWindowHint } from "./_components/model-catalog";
 import { FormatItems, ProvidersPanel } from "./_components/providers";
 import { ProfileRetryFields, RetryPolicyPanel, ZERO_OVERRIDE } from "./_components/retry";
 import { initialLLMPageState, llmPageReducer } from "./_state/llm-page.reducer";
-import { catalogNeedsBaseUrl, profileWindow, suggestedBaseUrlFor } from "./_state/model-catalog";
+import {
+  catalogNeedsBaseUrl,
+  contextLabel,
+  effectiveWindow,
+  profileWindow,
+  suggestedBaseUrlFor,
+} from "./_state/model-catalog";
 import {
   createProfileSheetState,
   type ProfileForm,
@@ -1047,13 +1053,13 @@ function ProfileSheet({
                 max={1000}
                 value={cw}
                 onChange={(e) => dispatch({ type: "formFieldChanged", patch: { cw: e.target.value } })}
-                placeholder="200"
+                placeholder={String(windowInfo.contextK)}
               />
             </div>
           </div>
           <p className="-mt-2 text-muted-foreground text-xs">
             {t(
-              "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens); 0 = the 200K default, capped at 1000 (i.e. 1M). Setting it too high keeps compression from ever triggering.",
+              "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens), capped at 1000 (i.e. 1M); 0 = the catalog's size for this model, or an assumed 200K if the catalog does not list it. Set it when your endpoint serves a smaller window: too high a value keeps compression from ever triggering.",
             )}
           </p>
 
@@ -1634,6 +1640,7 @@ export default function LLMPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {profiles.map((p) => {
               const h = healthOf(p, health.get(p.id));
+              const contextWindow = effectiveWindow(p.model, p.context_window_k ?? 0);
               return (
                 // biome-ignore lint/a11y/useSemanticElements: the card contains its own action buttons; a native <button> would nest buttons (invalid HTML)
                 <Card
@@ -1682,6 +1689,10 @@ export default function LLMPage() {
                       )}
                       {p.api_key_hint && <span>{p.api_key_hint}</span>}
                       <span>{t("{rps}/s · {rpm}/min", { rps: p.rate_per_second, rpm: p.rate_per_minute })}</span>
+                      <span>
+                        {t("Context: {size}", { size: contextLabel(contextWindow.contextK) })}
+                        {contextWindow.source === "assumed" && <span className="text-warning"> · {t("Assumed")}</span>}
+                      </span>
                       {p.proxy && <span className="truncate">{t("Proxy {proxy}", { proxy: p.proxy })}</span>}
                       {p.reasoning_effort && (
                         <span>

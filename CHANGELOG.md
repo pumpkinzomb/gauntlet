@@ -16,7 +16,9 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Added
 
-- **One model catalog for the engine and the LLM page, and unknown context windows are shown as unknown.** Both now read `web/src/lib/model-catalog/catalog.json`; before, each had its own list and `glm-5.3`, `glm-5.3-flash` and `deepseek-v4.1-flash` were missing from the page. For a model outside the catalog with no context window set, the profile form says that 200K is assumed, and the server logs `context window unknown` once per model. Nothing changes at run time: such profiles keep 200K, and the catalog can lower that default but only the profile's own setting raises it.
+- **One model catalog for the engine and the LLM page, and unknown context windows are shown as unknown.** Both now read `web/src/lib/model-catalog/catalog.json`; before, each had its own list and `glm-5.3`, `glm-5.3-flash` and `deepseek-v4.1-flash` were missing from the page. For a model outside the catalog with no context window set, the profile form says that 200K is assumed, and the server logs `context window unknown` once per model. The profile cards now show the window in use, with the same mark.
+
+- **A profile without a context window uses the size the catalog lists for its model.** Until now the catalog could only lower the 200K default, so `glm-5.3` and other 1M models were compacted at 200K unless the operator typed a window. They now get their listed size, capped at 1M; a model outside the catalog keeps the assumed 200K, and a window set on the profile still wins. **Upgrade note:** existing profiles with the window at 0 and a listed model compact later, so single turns can carry more tokens and cost more. Set the window on the profile to keep 200K, or when the endpoint serves the model with a smaller window.
 
 - **The egress proxy can fetch with a browser's TLS hello (`ARTEX_EGRESS_FINGERPRINT`, off by default).** Some in-scope targets answer a Go TLS client differently from a browser. With `chrome` on the runner, the HTTPS requests a task's egress proxy makes itself (`GET https://host/` in absolute form) use the TLS ClientHello of Chrome 133 through uTLS (BSD-3-Clause); `standard` is Go's client as a control. The scope, `ARTEX_NEVER_CIDRS`, block rules, DNS pinning and certificate checks run first and are unchanged, and the audit entry gains a `fingerprint` field. `CONNECT` tunnels, so ordinary `curl https://…`, keep the client's own TLS. HTTP/2 framing is still recognisably Go's. Docker backend only.
 
@@ -44,7 +46,7 @@ All notable changes to this project are documented in this file. The format is b
 
 - **LLM failures are classified in one place, and the class is stored.** `llm_usage.error_class` (migration 0052) says why a call failed: rate limit, transient, quota, auth, model not found, context overflow, content refusal, invalid request, canceled or unknown. A context overflow or a content refusal no longer reruns the intent unless the task has its own profile chain, and an unknown failure reruns it once. **Upgrade note:** an older build refuses to start on a database that has migration 0052.
 - **A `Retry-After` of up to 30 seconds from the model provider is honored.** Requests on that profile wait for it instead of using only the fixed backoff.
-- **A small model catalog backs the context window default.** A profile without a context window still gets 200K tokens, or less when the catalog knows the model is smaller, and a model the catalog does not list is logged once.
+- **A small model catalog backs the context window default.** It fills in the window of a profile that sets none (see the entry on that above), and a model the catalog does not list is logged once.
 
 ## [0.7.2-gauntlet.2] - 2026-12-25
 
