@@ -487,19 +487,27 @@ func (d *DB) TaskLessons(ctx context.Context, taskID int64, limit int) ([]Lesson
 // view. Unlike TaskLessons it applies no company/category scope gate: it is a
 // read-only operator view of the whole library, not a selection wired into a
 // prompt. An empty kind means all kinds; a non-empty kind ("positive",
-// "negative", "caution") filters to that kind. Retired lessons are excluded.
-// Company and category names are joined so the page can label scope by name.
-// Order: positive before negative before caution, then support, then recency.
-func (d *DB) AllLessons(ctx context.Context, kind string, limit int) ([]Lesson, error) {
+// "negative", "caution") filters to that kind. q is a case-insensitive
+// substring matched against the cue, action, company, and category. Retired
+// lessons are excluded. Company and category names are joined so the page can
+// label scope by name. Order: positive before negative before caution, then
+// support, then recency. It also returns the total count of rows matching
+// kind+q (before offset/limit) so the UI can paginate.
+func (d *DB) AllLessons(ctx context.Context, kind, q string, offset, limit int) ([]Lesson, int, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 200
+	}
+	if offset < 0 {
+		offset = 0
 	}
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	switch kind {
 	case "", "positive", "negative", "caution":
 	default:
-		return nil, fmt.Errorf("unknown lesson kind %q", kind)
+		return nil, 0, fmt.Errorf("unknown lesson kind %q", kind)
 	}
+	q = strings.TrimSpace(q)
+	like := "%" + q + "%"
 	rows, err := d.QueryContext(ctx, `
 		SELECT l.id, l.kind, l.cue, l.action,
 		       COALESCE(l.category_id,0), COALESCE(l.company_id,0), l.status,
@@ -512,34 +520,38 @@ func (d *DB) AllLessons(ctx context.Context, kind string, limit int) ([]Lesson, 
 		                  ORDER BY e.source_kind, e.source_id)
 		           FROM rsi_lesson_evidence e
 		           WHERE e.lesson_id=l.id AND e.withdrawn_at IS NULL
-		       ), '[]'::jsonb)
+		       ), '[]'::jsonb),
+		       COUNT(*) OVER() AS total
 		FROM rsi_lessons l
 		LEFT JOIN companies c ON c.id=l.company_id
 		LEFT JOIN task_categories tc ON tc.id=l.category_id
 		WHERE l.status <> 'retired'
 		  AND ($1 = '' OR l.kind = $1)
+		  AND ($2 = '' OR l.cue ILIKE $3 OR l.action ILIKE $3
+		       OR c.name ILIKE $3 OR tc.name ILIKE $3)
 		ORDER BY CASE l.kind WHEN 'positive' THEN 0 WHEN 'negative' THEN 1 ELSE 2 END,
 		         support DESC, l.id DESC
-		LIMIT $2`, kind, limit)
+		LIMIT $4 OFFSET $5`, kind, q, like, limit, offset)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 	out := []Lesson{}
+	total := 0
 	for rows.Next() {
 		var l Lesson
 		var evidence []byte
 		if err := rows.Scan(&l.ID, &l.Kind, &l.Cue, &l.Action,
 			&l.CategoryID, &l.CompanyID, &l.Status, &l.CompanyName, &l.CategoryName,
-			&l.Support, &evidence); err != nil {
-			return nil, err
+			&l.Support, &evidence, &total); err != nil {
+			return nil, 0, err
 		}
 		if err := json.Unmarshal(evidence, &l.Evidence); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		out = append(out, l)
 	}
-	return out, rows.Err()
+	return out, total, rows.Err()
 }
 
 // LogLessonUsage records that these lessons were considered for a task in the

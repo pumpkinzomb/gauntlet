@@ -71,5 +71,6 @@ export const queryKeys = {
   skillUsage: (name: string, limit: number) => ["skillUsage", name, limit] as const,
   readSkillFile: (name: string, file: string) => ["readSkillFile", name, file] as const,
   taskJepa: (taskId: string) => ["taskJepa", taskId] as const,
-  lessons: (kind?: string) => ["lessons", kind] as const,
+  lessons: (opts?: { kind?: string; q?: string; offset?: number }) =>
+    ["lessons", opts?.kind, opts?.q, opts?.offset] as const,
 };

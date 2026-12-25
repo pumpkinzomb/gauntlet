@@ -1733,15 +1733,22 @@ export const api = {
 
   // ---- lessons (RSI self-learning library) ----
   // mode reports whether lessons are injected into prompts ("off" | "shadow" | "inject").
-  lessons: (kind?: string, limit?: number) => {
+  lessons: (opts?: { kind?: string; q?: string; offset?: number; limit?: number }) => {
     const p = new URLSearchParams();
-    if (kind) p.set("kind", kind);
-    if (limit) p.set("limit", String(limit));
+    if (opts?.kind) p.set("kind", opts.kind);
+    if (opts?.q) p.set("q", opts.q);
+    if (opts?.offset) p.set("offset", String(opts.offset));
+    if (opts?.limit) p.set("limit", String(opts.limit));
     const query = p.toString();
-    return get<{ mode: string; lessons: Lesson[]; count: number }>(`/lessons${query ? `?${query}` : ""}`).then((r) => ({
+    return get<{ mode: string; lessons: Lesson[]; count: number; total: number; offset: number; limit: number }>(
+      `/lessons${query ? `?${query}` : ""}`,
+    ).then((r) => ({
       mode: r.mode ?? "off",
       lessons: arr(r.lessons),
       count: r.count ?? 0,
+      total: r.total ?? 0,
+      offset: r.offset ?? 0,
+      limit: r.limit ?? 0,
     }));
   },
 

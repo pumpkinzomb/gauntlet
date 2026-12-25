@@ -98,13 +98,20 @@ func (s *Server) taskLessons(w http.ResponseWriter, r *http.Request) {
 // positive, negative or caution; ?limit caps the rows (default 200, max 500).
 func (s *Server) allLessons(w http.ResponseWriter, r *http.Request) {
 	kind := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("kind")))
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	limit := 200
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
 			limit = n
 		}
 	}
-	lessons, err := s.m.PG().AllLessons(r.Context(), kind, limit)
+	offset := 0
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			offset = n
+		}
+	}
+	lessons, total, err := s.m.PG().AllLessons(r.Context(), kind, q, offset, limit)
 	if err != nil {
 		if strings.HasPrefix(err.Error(), "unknown lesson kind") {
 			writeErr(w, 400, "invalid kind")
@@ -118,6 +125,9 @@ func (s *Server) allLessons(w http.ResponseWriter, r *http.Request) {
 		"mode":    rsiLessonsMode(),
 		"lessons": lessons,
 		"count":   len(lessons),
+		"total":   total,
+		"offset":  offset,
+		"limit":   limit,
 	})
 }
 

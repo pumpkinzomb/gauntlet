@@ -3086,5 +3086,21 @@
   "Could not check for pending approvals. Agents may be waiting for a decision.": "대기 중인 승인을 확인하지 못했습니다. 에이전트가 결정을 기다리고 있을 수 있습니다.",
   "{count} findings to triage": "분류할 발견 사항 {count}개",
   "Nothing needs a decision right now.": "지금 결정이 필요한 항목이 없습니다.",
-  "In {input} · Out {output}": "입력 {input} · 출력 {output}"
+  "In {input} · Out {output}": "입력 {input} · 출력 {output}",
+  "Lessons": "교훈",
+  "Cross-task evidence the system reuses when planning": "계획 수립 시 시스템이 재사용하는 작업 간 증거",
+  "Shadow — logged only": "섀도 — 기록만",
+  "Injected into prompts": "프롬프트에 주입됨",
+  "Off — not used": "꺼짐 — 사용 안 함",
+  "Positive": "긍정",
+  "Negative": "부정",
+  "Caution": "주의",
+  "Falsified": "반증됨",
+  "{count} evidence": "증거 {count}개",
+  "Generic": "일반",
+  "No lessons yet": "아직 교훈이 없습니다",
+  "They appear once tasks confirm findings or workers file debriefs.": "작업이 발견 사항을 확인하거나 워커가 디브리프를 제출하면 나타납니다.",
+  "Filter by {label}": "{label} 기준 필터링",
+  "Kind": "유형",
+  "Search cue / action / company / category": "단서 / 조치 / 회사 / 카테고리 검색"
 }
