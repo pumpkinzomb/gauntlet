@@ -1,7 +1,7 @@
 import { openAICompatiblePresetSelected } from "@/lib/openai-compatible";
 import type { LLMModelLimits, LLMProfile, LLMProvider, LLMRetryOverride } from "@/lib/types";
 
-import { type ModelPreset, modelLimitsFor } from "./model-catalog";
+import { type ModelPreset, modelLimitsFor, profileWindow } from "./model-catalog";
 
 export function profileTimeoutInput(profile: Partial<LLMProfile> | null): string {
   return String(profile?.request_timeout_seconds ?? 0);
@@ -52,8 +52,11 @@ export type ProfileForm = {
   rpm: string;
   /** Context window (K tokens); 0 = the catalog's window up to 256K, or 200K for an unlisted model. */
   cw: string;
-  /** Existing or manually edited context values always win until explicitly changed. */
-  contextMode: "manual" | "detect" | "catalog";
+  /**
+   * "manual": a stored or typed value, kept until explicitly changed. "accepted": a suggested size the
+   * operator took for this model; another model or format drops it. "detect": unset, see profileWindow.
+   */
+  contextMode: "manual" | "detect" | "accepted";
   limits?: LLMModelLimits;
   catalogFormat?: ModelPreset["format"];
   /** EUR per 1M tokens; "0" = unset. */
@@ -117,6 +120,12 @@ export type ProfileSheetAction =
 
 const CLOSED_PICKER: ModelPicker = { items: [], open: false, query: "" };
 
+// A size accepted for one model says nothing about the next one.
+function dropAcceptedWindow(form: ProfileForm, previous: ProfileForm): ProfileForm {
+  const kept = form.contextMode !== "accepted" || (form.model === previous.model && form.format === previous.format);
+  return kept ? form : { ...form, contextMode: "detect", cw: "0" };
+}
+
 export function createProfileSheetState(form: ProfileForm): ProfileSheetState {
   return { form, models: CLOSED_PICKER };
 }
@@ -139,8 +148,7 @@ export function profileSheetReducer(state: ProfileSheetState, action: ProfileShe
         customHeaders: "",
         limits: undefined,
       };
-      if (form.contextMode === "catalog" && form.format !== state.form.format) form.contextMode = "detect";
-      return { ...state, form, models: CLOSED_PICKER };
+      return { ...state, form: dropAcceptedWindow(form, state.form), models: CLOSED_PICKER };
     }
     case "providersRefreshed": {
       const { form } = state;
@@ -166,9 +174,6 @@ export function profileSheetReducer(state: ProfileSheetState, action: ProfileShe
       const form = { ...state.form, ...patch };
       if (patch.cw !== undefined) form.contextMode = "manual";
       if (form.model !== state.form.model) form.catalogFormat = undefined;
-      if (form.contextMode === "catalog" && (form.model !== state.form.model || form.format !== state.form.format)) {
-        form.contextMode = "detect";
-      }
       const routeChanged =
         form.format !== state.form.format ||
         form.baseUrl !== state.form.baseUrl ||
@@ -176,7 +181,7 @@ export function profileSheetReducer(state: ProfileSheetState, action: ProfileShe
         form.apiKey !== state.form.apiKey;
       const models = routeChanged ? CLOSED_PICKER : state.models;
       if (routeChanged || form.model !== state.form.model) form.limits = modelLimitsFor(models.limits, form.model);
-      return { ...state, form, models };
+      return { ...state, form: dropAcceptedWindow(form, state.form), models };
     }
     case "modelsLoadStarted":
       return { ...state, models: { ...CLOSED_PICKER, open: state.models.open } };
@@ -198,8 +203,13 @@ export function profileSheetReducer(state: ProfileSheetState, action: ProfileShe
       };
     case "modelQueryChanged":
       return { ...state, models: { ...state.models, query: action.query } };
-    case "useSuggestedContext":
-      return { ...state, form: { ...state.form, contextMode: "catalog", cw: "0" } };
+    case "useSuggestedContext": {
+      // Store the size that was offered: a later model list must not change what the operator accepted.
+      const { suggestedK } = profileWindow(state.form);
+      return suggestedK
+        ? { ...state, form: { ...state.form, contextMode: "accepted", cw: String(suggestedK) } }
+        : state;
+    }
     case "catalogPicked": {
       const { form } = state;
       const { id, format } = action.preset;
@@ -213,33 +223,35 @@ export function profileSheetReducer(state: ProfileSheetState, action: ProfileShe
         !form.customHeaders &&
         !separateDeployment;
       const compatible = format === "compatible";
-      const defaultMode = separateDeployment ? "detect" : "catalog";
       const models = setFormat ? CLOSED_PICKER : state.models;
       return {
         ...state,
-        form: {
-          ...form,
-          model: id,
-          catalogFormat: format,
-          ...(setFormat && { format: compatible ? "openai" : format, compatPreset: compatible }),
-          contextMode: form.contextMode === "manual" ? "manual" : defaultMode,
-          limits: modelLimitsFor(models.limits, id),
-        },
+        form: dropAcceptedWindow(
+          {
+            ...form,
+            model: id,
+            catalogFormat: format,
+            ...(setFormat && { format: compatible ? "openai" : format, compatPreset: compatible }),
+            limits: modelLimitsFor(models.limits, id),
+          },
+          form,
+        ),
         models,
       };
     }
     case "modelPicked": {
       const changed = state.form.model !== action.model;
-      const contextMode = changed && state.form.contextMode === "catalog" ? "detect" : state.form.contextMode;
       return {
         ...state,
-        form: {
-          ...state.form,
-          model: action.model,
-          contextMode,
-          catalogFormat: changed ? undefined : state.form.catalogFormat,
-          limits: modelLimitsFor(state.models.limits, action.model),
-        },
+        form: dropAcceptedWindow(
+          {
+            ...state.form,
+            model: action.model,
+            catalogFormat: changed ? undefined : state.form.catalogFormat,
+            limits: modelLimitsFor(state.models.limits, action.model),
+          },
+          state.form,
+        ),
         models: { ...state.models, open: false },
       };
     }

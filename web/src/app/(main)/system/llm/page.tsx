@@ -779,7 +779,7 @@ function ProfileSheet({
     onError: (e) => toast.error(t("Save failed: {error}", { error: e.message })),
   });
   const saving = savingForms.includes(target);
-  const resolvingWindow = form.contextMode !== "manual" && (testing || loadingModels);
+  const resolvingWindow = form.contextMode === "detect" && (testing || loadingModels);
   const saveDisabled = saving || resolvingWindow || (!!profile && !ready);
 
   function save() {
@@ -1059,7 +1059,7 @@ function ProfileSheet({
           </div>
           <p className="-mt-2 text-muted-foreground text-xs">
             {t(
-              "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens), capped at 1000 (i.e. 1M); 0 = the catalog's size for this model up to 256K, or an assumed 200K if the catalog does not list it. Set it when your endpoint serves a smaller window: too high a value keeps compression from ever triggering.",
+              "Rate limits of 0 mean unlimited, shared across all agents. The context window is in K (thousand tokens), capped at 1000 (i.e. 1M); 0 = the catalog's size for this model up to 256K, or an assumed 200K if the catalog does not list it. Picking a model does not raise it above 256K; type a value to use more, or when your endpoint serves a smaller window. Too high a value keeps compression from ever triggering.",
             )}
           </p>
 

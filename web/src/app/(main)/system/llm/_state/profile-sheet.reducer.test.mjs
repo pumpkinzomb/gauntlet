@@ -66,7 +66,11 @@ test("catalog IDs are unique, versioned choices with no baked endpoints", () => 
     assert.equal(state.form.baseUrl, "");
     assert.equal(state.form.apiKey, "");
     assert.equal(state.form.maxTokens, "0");
-    assert.equal(profileWindow(state.form).cw, String(model.contextK));
+    // A pick never stores the published size; anything above the default is offered instead.
+    const window = profileWindow(state.form);
+    assert.equal(window.cw, "0");
+    assert.equal(window.contextK, Math.min(256, model.contextK));
+    assert.equal(window.suggestedK, model.contextK);
     assert.ok(model.contextK > 0 && model.contextK <= 1000);
   }
 });
@@ -128,12 +132,62 @@ test("detected context wins over a preset, rounds down, and never changes the ou
   assert.equal(profileWindow(state.form).cw, "65");
   assert.equal(profileWindow(state.form).maxOutput, 8192);
   assert.equal(state.form.maxTokens, "0");
-  assert.equal(profileWindow({ ...state.form, limits: { context_window: 1048576 } }).cw, "1000");
   assert.equal(profileWindow({ ...state.form, limits: { context_window: 512 } }).cw, "0");
 });
 
+test("a reported window above 256K is offered, never filled in", () => {
+  const report = (model, context_window) => ({
+    type: "modelsLoaded",
+    models: [model],
+    limits: { [model]: { context_window } },
+    silent: true,
+  });
+  const typed = (model) => ({ type: "formFieldChanged", patch: { model } });
+  assert.equal(profileWindow(reduce([pick, report(preset.id, 256_000)]).form).cw, "256");
+  const listed = reduce([pick, report(preset.id, 1_048_576)]);
+  const window = profileWindow(listed.form);
+  assert.equal(window.cw, "0");
+  assert.equal(window.contextK, 256);
+  assert.equal(window.suggestedK, 1000);
+  assert.equal(window.automatic, false);
+  assert.equal(profileWindow(reduce([{ type: "useSuggestedContext" }], listed).form).cw, "1000");
+  assert.equal(profileWindow(reduce([pick, report(preset.id, 262_144)]).form).cw, "0");
+  // The engine cannot know the size reported for an unlisted model, so it still assumes 200K.
+  const unlisted = profileWindow(reduce([typed("my-local-model"), report("my-local-model", 1_000_000)]).form);
+  assert.equal(unlisted.cw, "0");
+  assert.equal(unlisted.contextK, 200);
+  assert.equal(unlisted.assumed, true);
+  assert.equal(unlisted.suggestedK, 1000);
+});
+
+test("an accepted size is stored as offered and belongs to its model and format", () => {
+  const accepted = reduce([
+    pick,
+    loaded,
+    { type: "formFieldChanged", patch: { cw: "0" } },
+    { type: "useSuggestedContext" },
+  ]);
+  assert.equal(profileWindow(accepted.form).cw, "65");
+  // Losing the reported size with the route must not turn 65K into the catalog's 1M.
+  const rerouted = reduce([{ type: "formFieldChanged", patch: { baseUrl: "https://example.test" } }], accepted);
+  assert.equal(rerouted.form.limits, undefined);
+  assert.equal(profileWindow(rerouted.form).cw, "65");
+  const other = MODEL_CATALOG.find((p) => p.id === "glm-5.3");
+  for (const action of [
+    { type: "modelPicked", model: "glm-5.3" },
+    { ...pick, preset: other },
+    { type: "formFieldChanged", patch: { model: "glm-5.3" } },
+    { type: "formFieldChanged", patch: { format: "anthropic" } },
+  ]) {
+    assert.equal(profileWindow(reduce([action], accepted).form).cw, "0");
+  }
+  // A typed value stays, as before.
+  const manual = reduce([pick, { type: "formFieldChanged", patch: { cw: "1000" } }, { ...pick, preset: other }]);
+  assert.equal(profileWindow(manual.form).cw, "1000");
+});
+
 test("saved profiles and manual edits including zero are never silently resized", () => {
-  for (const cw of ["0", "96"]) {
+  for (const cw of ["0", "96", "1000"]) {
     const saved = { ...form, contextMode: "manual", cw, format: "openai", model: preset.id };
     const edit = reduce([{ type: "opened", form: saved }, { ...pick, isNew: false }, loaded]);
     assert.equal(profileWindow(edit.form).cw, cw);

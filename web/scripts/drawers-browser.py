@@ -137,7 +137,8 @@ with sync_playwright() as p:
         search.press('Enter')
         expect(sheet.locator('#p-model')).to_have_value('gpt-5.3-codex')
         expect(sheet.locator('#p-format')).to_have_text('OpenAI (Responses API)')
-        expect(sheet.get_by_text('Context: 400K', exact=False)).to_be_visible()
+        expect(sheet.get_by_text('Context: 256K · Default')).to_be_visible()
+        expect(sheet.get_by_role('button', name='Use 400K (Catalog)')).to_be_visible()
         catalog.click()
         page.get_by_role('option', name=re.compile('DeepSeek V4 Pro')).click()
         expect(sheet.locator('#p-model')).to_have_value('deepseek-v4-pro')
@@ -149,7 +150,7 @@ with sync_playwright() as p:
         expect(page.get_by_text('A custom endpoint needs a base URL')).to_be_visible()
         advanced = sheet.get_by_role('button', name='Advanced settings', exact=True)
         advanced.click()
-        expect(sheet.locator('#p-cw')).to_have_value('1000')
+        expect(sheet.locator('#p-cw')).to_have_value('0')
         sheet.locator('#p-cw').fill('96')
         advanced.click()
         catalog.click()
@@ -182,7 +183,7 @@ with sync_playwright() as p:
         expect(sheet.get_by_text('Context: 256K · Default')).to_be_visible()
         expect(sheet.get_by_text('is assumed until', exact=False)).to_have_count(0)
         sheet.get_by_role('button', name='Use 1M (Catalog)').click()
-        expect(sheet.get_by_text('Context: 1M · Catalog')).to_be_visible()
+        expect(sheet.get_by_text('Context: 1M · Manual')).to_be_visible()
     run('LLM model catalog window on profile cards', profile_windows)
 
     def create_clear(page):

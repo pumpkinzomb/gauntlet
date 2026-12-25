@@ -96,15 +96,16 @@ export function suggestedBaseUrlFor(form: Pick<ProfileForm, "model" | "format" |
   return preset?.format === "compatible" ? preset.suggestedBaseUrl : undefined;
 }
 
-// Only explicit catalogue selections store the published size on the profile.
-// Otherwise the field stays unset and the engine resolves it (effectiveWindow), so
-// an endpoint that serves a listed model with a smaller window needs it typed in.
+// The field stays unset unless the operator types a window or accepts suggestedK, and
+// the engine then resolves it (effectiveWindow). The one size filled in unasked is what
+// the endpoint reports, up to the 256K the engine would use by itself: a larger window
+// costs more per turn, so it is only ever suggested.
 export function profileWindow(form: Pick<ProfileForm, "cw" | "contextMode" | "model" | "limits">) {
   const preset = MODEL_CATALOG.find((p) => p.id === form.model.trim());
   const reported = form.limits?.context_window;
   const suggestedK = reported == null ? preset?.contextK : Math.min(1000, Math.floor(reported / 1000));
   const automatic =
-    !!suggestedK && (form.contextMode === "catalog" || (form.contextMode === "detect" && reported != null));
+    form.contextMode === "detect" && reported != null && !!suggestedK && suggestedK <= MAX_UNSET_CONTEXT_K;
   const cw = automatic ? String(suggestedK) : form.cw;
   const { contextK, source } = effectiveWindow(form.model, Number(cw) || 0);
   return {
