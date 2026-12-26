@@ -429,12 +429,33 @@ func retireLessonsIfEmptyQ(ctx context.Context, q sqlExecQuerier, ids []int64) e
 // any category inside that company filter. Scope matches rank first, then
 // positive before negative before caution, then support.
 func (d *DB) TaskLessons(ctx context.Context, taskID int64, limit int) ([]Lesson, error) {
+	return d.TaskLessonsForContext(ctx, taskID, limit, "")
+}
+
+// TaskLessonsForContext is TaskLessons with task-context relevance ranking.
+// When contextText carries significant tokens (e.g. the detected target
+// technology gathered from the task goal and facts), it over-fetches a wider
+// candidate pool under the same scope and base ordering, then re-ranks the
+// candidates by how well each lesson's cue/action matches that context and
+// returns the top `limit`. With an empty contextText it is identical to the
+// plain scope-ordered selection, so existing callers are unaffected.
+func (d *DB) TaskLessonsForContext(ctx context.Context, taskID int64, limit int, contextText string) ([]Lesson, error) {
 	categoryID, companyIDs, err := taskLessonScope(ctx, d, taskID)
 	if err != nil {
 		return nil, err
 	}
 	if limit <= 0 {
 		limit = 8
+	}
+	// With a relevance context, over-fetch so the re-rank has candidates to
+	// promote into the top `limit`; otherwise fetch exactly `limit` as before.
+	relevant := len(relevanceTokens(contextText)) > 0
+	pool := limit
+	if relevant {
+		pool = limit * 5
+		if pool > 50 {
+			pool = 50
+		}
 	}
 	// A separate flag, not CARDINALITY of the array: an empty company list can
 	// arrive as SQL NULL, and CARDINALITY(NULL) is NULL.
@@ -462,7 +483,7 @@ func (d *DB) TaskLessons(ctx context.Context, taskID int64, limit int) ([]Lesson
 		         (l.category_id IS NOT NULL AND l.category_id=$2) DESC,
 		         CASE l.kind WHEN 'positive' THEN 0 WHEN 'negative' THEN 1 ELSE 2 END,
 		         support DESC, l.id DESC
-		LIMIT $4`, companyIDs, categoryID, unscoped, limit)
+		LIMIT $4`, companyIDs, categoryID, unscoped, pool)
 	if err != nil {
 		return nil, err
 	}
@@ -480,7 +501,16 @@ func (d *DB) TaskLessons(ctx context.Context, taskID int64, limit int) ([]Lesson
 		}
 		out = append(out, l)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if relevant {
+		out = rankLessonsByRelevance(out, contextText)
+		if len(out) > limit {
+			out = out[:limit]
+		}
+	}
+	return out, nil
 }
 
 // AllLessons lists live lessons across every task scope for the global lessons

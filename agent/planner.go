@@ -53,6 +53,12 @@ type Planner struct {
 	// with a per-run data envelope (field=lessons) and appends it after the
 	// rendered system prompt. The server renders the text from outcome records.
 	lessonsBlock string
+	// lessonsProvider, when set, re-selects the lessons block each planning
+	// round against the planner's current context (goal + discovered overview)
+	// so lessons matching the detected target technology are promoted as the
+	// task learns what it is attacking. nil = use the static lessonsBlock. It
+	// returns "" to fall back to that block for the round.
+	lessonsProvider func(taskID int64, contextText string) string
 
 	// egressDenials reports the hosts the sandbox egress proxy refused (nil = off).
 	egressDenials func(taskID int64) []EgressDeniedHost
@@ -146,6 +152,13 @@ func (p *Planner) SetConstraintInject(fn func() bool) { p.injectConstraints = fn
 // frames it as data. The server renders it from outcome records; it is never
 // editable through the prompt UI.
 func (p *Planner) SetLessonsBlock(block string) { p.lessonsBlock = block }
+
+// SetLessonsProvider installs a per-round relevance selector for the lessons
+// block. When set, Plan() calls it each round with the task id and the current
+// context text; a non-empty return replaces the static block for that round.
+func (p *Planner) SetLessonsProvider(fn func(taskID int64, contextText string) string) {
+	p.lessonsProvider = fn
+}
 
 // wantConstraints reports whether constraint injection is enabled (default yes).
 func (p *Planner) wantConstraints() bool { return p.injectConstraints == nil || p.injectConstraints() }
@@ -894,7 +907,13 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 		sysBody += constraints // inject the operation constraints (if any) into the system prompt, bounding exploration
 	}
 	system, boundary := deferredSystem(sysBody, def)
-	if lessons := frameLessonsBlock(p.lessonsBlock); lessons != "" {
+	lessonsBlock := p.lessonsBlock
+	if p.lessonsProvider != nil && taskID > 0 {
+		if fresh := p.lessonsProvider(taskID, goal+"\n"+situational); fresh != "" {
+			lessonsBlock = fresh
+		}
+	}
+	if lessons := frameLessonsBlock(lessonsBlock); lessons != "" {
 		system = append(system, strings.TrimPrefix(lessons, "\n\n"))
 	}
 	// The planner has no wall-clock budget of its own; when a deadline exists, clamp
