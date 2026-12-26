@@ -187,6 +187,8 @@ OBSERVED_DELTAS:
 	for _, tc := range []struct {
 		text, secret, keep string
 	}{
+		{`DEBRIEF leaked flag: flag{7e1a9c2d-4f3b-11ee-be56-0242ac120002}; next step: report`, "flag{7e1a9c2d-4f3b-11ee-be56-0242ac120002}", "; next step: report"},
+		{`win_condition value FLAG{abc} captured`, "FLAG{abc}", "captured"},
 		{`Authorization: Digest username="admin", nonce="n0nc3val", response="SECRETRESP"`, "SECRETRESP", ""},
 		{`curl -H 'Authorization: Bearer examplevalue'|jq .`, "examplevalue", "|jq ."},
 		{`curl -H "Authorization: Bearer "abc\ SECRETTAIL https://target/api`, "SECRETTAIL", "https://target/api"},

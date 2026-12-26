@@ -102,6 +102,7 @@ var (
 	debriefBearerRe           = regexp.MustCompile(`(?i)\b(?:bearer|basic|digest)\s+[A-Za-z0-9._~+/=-]{8,}`)
 	debriefUserinfoRe         = regexp.MustCompile(`[^\s/?#@:]+:[^\s/?#@]+@`)
 	debriefLongHexRe          = regexp.MustCompile(`\b[0-9a-fA-F]{32,}\b`)
+	debriefFlagRe             = regexp.MustCompile(`(?i)\bflag\{[^}]*\}`)
 )
 
 func isDebriefEmptyMarker(s string) bool {
@@ -288,6 +289,7 @@ func redactDebriefText(s string) string {
 		s = re.ReplaceAllString(s, "${1}[redacted]")
 	}
 	for _, re := range []*regexp.Regexp{
+		debriefFlagRe,
 		debriefJWTRe,
 		debriefAPIKeyRe,
 		debriefBearerRe,
