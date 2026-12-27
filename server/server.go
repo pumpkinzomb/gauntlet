@@ -3037,7 +3037,22 @@ func (s *Server) taskScopeList(w http.ResponseWriter, r *http.Request) {
 	if grants == nil {
 		grants = []db.ScopeEgress{}
 	}
-	writeJSON(w, 200, map[string]any{"scope": rows, "egress": grants})
+	// Advisory per-row egress risk hint (safe|caution|danger) so the approval UI
+	// can flag what an operator is about to allow. Purely informational: it never
+	// blocks and the sandbox deny/Never guards are unaffected.
+	risk := make(map[string]map[string]string, len(rows))
+	for _, rr := range rows {
+		host := rr.Domain
+		if host == "" {
+			host = rr.Value
+		}
+		if strings.TrimSpace(host) == "" {
+			continue
+		}
+		tier, reason := ClassifyScopeEgressRisk(host)
+		risk[strconv.FormatInt(rr.ID, 10)] = map[string]string{"tier": tier, "reason": reason}
+	}
+	writeJSON(w, 200, map[string]any{"scope": rows, "egress": grants, "risk": risk})
 }
 
 func (s *Server) taskScopeAdd(w http.ResponseWriter, r *http.Request) {
