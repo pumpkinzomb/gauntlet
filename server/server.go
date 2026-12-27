@@ -6105,7 +6105,7 @@ const lessonDistillerProfileEnv = "ARTEX_LESSON_DISTILLER_PROFILE"
 
 // lessonAbstractMaxTokens bounds the distiller's JSON output; a task yields only
 // a handful of lessons, so this is ample.
-const lessonAbstractMaxTokens = 2048
+const lessonAbstractMaxTokens = 4096
 
 // wireLessonAbstractor opts the manager into LLM lesson generalization when a
 // distiller profile is configured. The abstraction is fail-safe (originals kept
@@ -6127,9 +6127,41 @@ func (s *Server) wireLessonAbstractor() {
 			log.Printf("[rsi] lesson distiller profile %d unavailable; storing mechanical lessons", pid)
 			return lessons
 		}
-		return agent.AbstractDebriefLessons(ctx, func(ctx context.Context, system, user string) (string, error) {
-			return streamCollectText(ctx, prov, system, user, lessonAbstractMaxTokens)
+		out := agent.AbstractDebriefLessons(ctx, func(ctx context.Context, system, user string) (string, error) {
+			text, err := streamCollectPlain(ctx, prov, system, user, lessonAbstractMaxTokens)
+			if err != nil {
+				log.Printf("[rsi] lesson distiller call failed (keeping mechanical lessons): %v", err)
+			}
+			return text, err
 		}, lessons)
+		return out
 	})
 	log.Printf("[rsi] lesson distiller enabled: profile %d", pid)
+}
+
+// streamCollectPlain runs one bounded, non-streaming-style completion and
+// returns the concatenated assistant text, inheriting the provider's thinking
+// and temperature defaults. It differs from streamCollectText, which forces
+// thinking "disabled" and temperature 0 — a pair some Anthropic models reject
+// as invalid_request, because they refuse "disabled" and the SDK then re-enables
+// thinking, where temperature 0 is illegal. The lesson distiller profile may be
+// such a model, so it uses this instead. NoAutoCache keeps a one-shot prompt out
+// of the write-premium cache.
+func streamCollectPlain(ctx context.Context, prov llm.Provider, system, user string, maxTokens int) (string, error) {
+	req := llm.CompletionRequest{
+		System:      []string{system},
+		Messages:    []llm.Message{llm.UserText(user)},
+		MaxTokens:   maxTokens,
+		NoAutoCache: true,
+	}
+	var sb strings.Builder
+	for ev, err := range prov.Stream(ctx, req) {
+		if err != nil {
+			return "", err
+		}
+		if ev.Type == llm.SETextDelta {
+			sb.WriteString(ev.Text)
+		}
+	}
+	return sb.String(), nil
 }
