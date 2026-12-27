@@ -28,6 +28,8 @@ import type {
   TaskArchive,
   TaskAssetMutation,
   TaskAssetScopeMutation,
+  TaskBudget,
+  TaskBudgetUpdate,
   TaskCategory,
   TaskLLMResolution,
   TaskScopeRow,
@@ -248,6 +250,7 @@ const mockTaskArchives: MockTaskArchive[] = [];
 let nextMockTaskArchiveID = 1;
 const mockTaskAssetIDs = new Map(D.tasks.map((task, index) => [task.id, index + 1]));
 const mockTaskScopes = new Map<string, TaskScopeRow[]>();
+const mockTaskBudgets = new Map<string, Required<TaskBudgetUpdate>>();
 const mockDreamerSettings = new Map<string, { enabled: boolean; revision: string }>();
 type MockTaskAssetSource = Pick<Asset, "task_source" | "task_source_summary" | "task_source_node_id">;
 const mockTaskAssetSources = new Map<string, MockTaskAssetSource>();
@@ -974,6 +977,34 @@ function sendMockWorkerMessage(
   };
 }
 
+function mockTaskBudget(task: Task, update?: TaskBudgetUpdate): TaskBudget {
+  const caps = { tokens: 5_000_000, turns: 300, cost_usd: 0, ...mockTaskBudgets.get(task.id), ...update };
+  if (update) mockTaskBudgets.set(task.id, caps);
+  const micros = Math.round(caps.cost_usd * 1_000_000);
+  const cap = (value: number) => (value > 0 ? value : null);
+  const budget: TaskBudget = {
+    id: task.id,
+    tokens: cap(caps.tokens),
+    turns: cap(caps.turns),
+    cost_micros: cap(micros),
+    cost_usd: cap(caps.cost_usd),
+  };
+  if (task.status !== "running") return budget;
+  const tokens = task.tokens ? task.tokens.input_tokens + task.tokens.output_tokens : 0;
+  const spent = { tokens, turns: 252, cost: 0 };
+  const left = (cap: number, used: number) => (cap ? Math.max(cap - used, 0) : null);
+  return {
+    ...budget,
+    spent_tokens: spent.tokens,
+    spent_turns: spent.turns,
+    spent_cost_micros: spent.cost,
+    remaining_tokens: left(caps.tokens, spent.tokens),
+    remaining_turns: left(caps.turns, spent.turns),
+    remaining_cost_micros: left(micros, spent.cost),
+    hard_exhausted: left(caps.tokens, spent.tokens) === 0 || left(caps.turns, spent.turns) === 0,
+  };
+}
+
 function controlMockTask(id: string, action: "pause" | "resume"): BatchControlItem {
   const task = mockTasks.find((item) => item.id === id);
   if (!task) return { id, ok: false, error: "task not found" };
@@ -1564,6 +1595,14 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       accepted: true,
       request_id: result.requestId ?? "",
     };
+  }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "budget" && (m === "GET" || m === "POST")) {
+    const task = mockTasks.find((item) => item.id === seg[1]);
+    if (!task) throw new ApiError("task not found", 404);
+    if (m === "GET") return mockTaskBudget(task);
+    if (["done", "failed", "timeout"].includes(task.status))
+      throw new ApiError("cannot change the budget of a terminal task", 409);
+    return mockTaskBudget(task, b as TaskBudgetUpdate);
   }
   if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "control" && m === "POST") {
     const action = b.action === "resume" ? "resume" : "pause";

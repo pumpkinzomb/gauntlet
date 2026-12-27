@@ -54,6 +54,7 @@ import { setVisibleInterval } from "@/lib/polling";
 import type { LLMProfile, Task } from "@/lib/types";
 
 import { ScopeApprovalBanner } from "./_components/scope-approval-banner";
+import { TaskBudgetControl } from "./_components/task-budget-control";
 import { initialTaskDetailState, taskDetailReducer } from "./_state/task-detail.reducer";
 import { initTaskLLMControlState, type TaskLLMDraft, taskLLMControlReducer } from "./_state/task-llm-control.reducer";
 import { AssetsTab } from "./_tabs/assets-tab";
@@ -396,14 +397,16 @@ function TaskDetailInner() {
     }
   }
 
-  async function extendTaskTimeout(seconds: number) {
-    if (!task || ["done", "failed", "timeout"].includes(task.status)) return;
+  async function extendTaskTimeout(seconds: number): Promise<boolean> {
+    if (!task || ["done", "failed", "timeout"].includes(task.status)) return false;
     try {
       await api.extendTask(id, seconds);
       toast.success(t("Task extended by +{minutes}m", { minutes: Math.round(seconds / 60) }));
       load();
+      return true;
     } catch (e) {
       toast.error(t("Extend failed: {error}", { error: (e as Error).message }));
+      return false;
     }
   }
 
@@ -564,6 +567,7 @@ function TaskDetailInner() {
               <TooltipContent>{archiveDisabledReason}</TooltipContent>
             </Tooltip>
           )}
+          <TaskBudgetControl key={id} taskId={id} terminal={terminal} onExtend={extendTaskTimeout} onUpdated={load} />
           <Button
             size="sm"
             variant="outline"

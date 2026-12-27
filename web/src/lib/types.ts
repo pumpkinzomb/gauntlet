@@ -50,6 +50,29 @@ export interface Task {
   turbo?: boolean; // Turbo mode (on by default): the platform accepts this task's approvals automatically; block rules and network controls still apply
 }
 
+// Run budget of a task (GET/POST /tasks/{id}/budget). A null cap or remainder means unlimited.
+export interface TaskBudget {
+  id: string;
+  tokens: number | null;
+  turns: number | null;
+  cost_micros: number | null;
+  cost_usd: number | null; // cost_micros / 1,000,000
+  // Present only while the task has a live budget ledger.
+  spent_tokens?: number;
+  spent_turns?: number;
+  spent_cost_micros?: number;
+  remaining_tokens?: number | null;
+  remaining_turns?: number | null;
+  remaining_cost_micros?: number | null;
+  hard_exhausted?: boolean;
+}
+
+export interface TaskBudgetUpdate {
+  tokens?: number;
+  turns?: number;
+  cost_usd?: number;
+}
+
 // TaskPlanning is the planner_progress row of GET /tasks/{id}.
 export interface TaskPlanning {
   state: "active" | "waiting" | "stalled" | "retrying" | "needs_attention" | string;

@@ -116,6 +116,8 @@ import type {
   TaskArchivePage,
   TaskAssetMutation,
   TaskAssetScopeMutation,
+  TaskBudget,
+  TaskBudgetUpdate,
   TaskCategory,
   TaskConstraint,
   TaskCredential,
@@ -537,6 +539,9 @@ export const api = {
       deadline_at: number;
       remaining_seconds: number;
     }>(`/tasks/${id}/extend`, { seconds }),
+  taskBudget: (id: string) => get<TaskBudget>(`/tasks/${id}/budget`),
+  // Omitted caps stay as they are; 0 means unlimited.
+  updateTaskBudget: (id: string, input: TaskBudgetUpdate) => post<TaskBudget>(`/tasks/${id}/budget`, input),
   // ---- shared browser (Function → Browser) ----
   browserStatus: () => get<SharedBrowserStatus>("/browser/status").then((s) => ({ ...s, tabs: arr(s.tabs) })),
   browserStart: () => post<SharedBrowserStatus>("/browser/start"),
