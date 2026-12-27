@@ -456,6 +456,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	// seeded browser MCP on first run). Async so it never blocks startup.
 	go s.discoverEmptyMCPsOnStartup()
 	m.SetTerminalHook(s.releaseFinishedTaskSandbox)
+	s.wireLessonAbstractor()
 	s.restoreTaskRuntimes()
 	s.startStaleSandboxReap()
 	go s.reconcileConcurrency()
@@ -6095,4 +6096,40 @@ func (s *Server) clearTaskTimeoutHandler(w http.ResponseWriter, r *http.Request)
 		"deadline_at":       0,
 		"remaining_seconds": 0,
 	})
+}
+
+// lessonDistillerProfileEnv names the LLM profile id used to generalize distilled
+// debrief lessons into transferable methodology. Unset or 0 disables abstraction
+// (mechanical lessons are stored as-is), so there is no default LLM cost.
+const lessonDistillerProfileEnv = "ARTEX_LESSON_DISTILLER_PROFILE"
+
+// lessonAbstractMaxTokens bounds the distiller's JSON output; a task yields only
+// a handful of lessons, so this is ample.
+const lessonAbstractMaxTokens = 2048
+
+// wireLessonAbstractor opts the manager into LLM lesson generalization when a
+// distiller profile is configured. The abstraction is fail-safe (originals kept
+// on any error or unavailable profile) and runs once per task completion over
+// that task's freshly distilled lessons.
+func (s *Server) wireLessonAbstractor() {
+	raw := strings.TrimSpace(os.Getenv(lessonDistillerProfileEnv))
+	if raw == "" {
+		return
+	}
+	pid, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || pid <= 0 {
+		log.Printf("[rsi] ignoring %s=%q (want a positive profile id): %v", lessonDistillerProfileEnv, raw, err)
+		return
+	}
+	s.m.SetLessonAbstractor(func(ctx context.Context, lessons []db.DebriefLesson) []db.DebriefLesson {
+		prov, _, ok := s.providerForProfile(pid)
+		if !ok {
+			log.Printf("[rsi] lesson distiller profile %d unavailable; storing mechanical lessons", pid)
+			return lessons
+		}
+		return agent.AbstractDebriefLessons(ctx, func(ctx context.Context, system, user string) (string, error) {
+			return streamCollectText(ctx, prov, system, user, lessonAbstractMaxTokens)
+		}, lessons)
+	})
+	log.Printf("[rsi] lesson distiller enabled: profile %d", pid)
 }

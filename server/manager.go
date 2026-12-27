@@ -424,6 +424,10 @@ type Manager struct {
 	// onTerminal is notified after a task transitions into a terminal status
 	// (SetTaskStatus / won SetTaskStatusGuarded). Guarded by mu.
 	onTerminal func(taskID string)
+	// lessonAbstractor, when set, generalizes a task's freshly distilled debrief
+	// lessons into transferable methodology before they are stored. nil leaves the
+	// mechanical lessons unchanged (default).
+	lessonAbstractor func(ctx context.Context, lessons []pgdb.DebriefLesson) []pgdb.DebriefLesson
 }
 
 // SetTerminalHook registers a callback fired whenever a task reaches a terminal
@@ -431,6 +435,15 @@ type Manager struct {
 func (m *Manager) SetTerminalHook(fn func(taskID string)) {
 	m.mu.Lock()
 	m.onTerminal = fn
+	m.mu.Unlock()
+}
+
+// SetLessonAbstractor registers an optional distiller that rewrites a task's
+// debrief lessons into generalized, transferable methodology at distillation
+// time. nil (the default) keeps the mechanical lessons unchanged.
+func (m *Manager) SetLessonAbstractor(fn func(ctx context.Context, lessons []pgdb.DebriefLesson) []pgdb.DebriefLesson) {
+	m.mu.Lock()
+	m.lessonAbstractor = fn
 	m.mu.Unlock()
 }
 
@@ -2352,7 +2365,10 @@ func (m *Manager) extractLessons(taskID int64) {
 	// a failure here must never fail the status update.
 	if pt, err := m.pg.GetTask(taskID); err == nil && pt != nil {
 		store := m.pg.Exploration(pt.ExplorationID)
-		if _, err := agent.DistillDebriefLessonsForTask(context.Background(), m.pg, store, taskID); err != nil {
+		m.mu.Lock()
+		abstract := m.lessonAbstractor
+		m.mu.Unlock()
+		if _, err := agent.DistillDebriefLessonsForTask(context.Background(), m.pg, store, taskID, abstract); err != nil {
 			log.Printf("[rsi] debrief lesson distillation failed for task %d: %v", taskID, err)
 		}
 	}

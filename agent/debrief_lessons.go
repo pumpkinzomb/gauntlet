@@ -28,7 +28,7 @@ const debriefLessonNodeLimit = 5000
 // db evidence gate rejects any row missing a cue, action, or source. No raw
 // secret or empty row reaches the lesson store. Returns the number of distinct
 // lessons touched.
-func DistillDebriefLessonsForTask(ctx context.Context, pg *db.DB, store *db.ExplorationStore, taskID int64) (int, error) {
+func DistillDebriefLessonsForTask(ctx context.Context, pg *db.DB, store *db.ExplorationStore, taskID int64, abstract func(context.Context, []db.DebriefLesson) []db.DebriefLesson) (int, error) {
 	if pg == nil || store == nil {
 		return 0, nil
 	}
@@ -96,6 +96,11 @@ func DistillDebriefLessonsForTask(ctx context.Context, pg *db.DB, store *db.Expl
 				Detail:   detail,
 			})
 		}
+	}
+	// Generalize episodic lessons into transferable methodology when a distiller
+	// is wired (opt-in). Fail-safe: abstract() returns the originals on any error.
+	if abstract != nil {
+		lessons = abstract(ctx, lessons)
 	}
 	return pg.UpsertDebriefLessonsForTask(ctx, taskID, lessons)
 }
