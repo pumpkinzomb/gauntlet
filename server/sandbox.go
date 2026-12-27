@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Autumn-27/artex/agent"
@@ -168,6 +170,49 @@ func taskSandboxRunInfo(pg *db.DB, dataDir, taskID string) agent.SandboxRunInfo 
 // taskSandboxRunInfoChecked is taskSandboxRunInfo plus the read errors it met.
 // The returned scope is the same either way; a caller that persists the scope
 // (the egress-guard export) uses the error to refuse a partial result.
+// recommendedEgressAutoAllow is the suggested low-risk, read-only public
+// recon/metadata host list for ARTEX_EGRESS_ALLOWLIST. It is NOT a built-in
+// default: auto-allow is off unless the operator sets the env var (our
+// docker-compose .env seeds it with this list). Operator policy only -- the
+// agent can never extend the set at runtime, and every configured entry still
+// passes through the same deny/Never/hard-deny guards as any approved scope
+// domain (deny wins).
+var recommendedEgressAutoAllow = []string{
+	"api.wordpress.org",
+	"downloads.wordpress.org",
+	"nvd.nist.gov",
+	"services.nvd.nist.gov",
+	"cve.org",
+	"www.cve.org",
+	"cwe.mitre.org",
+}
+
+var egressAutoAllowOnce sync.Once
+
+// configuredEgressAutoAllow returns the operator-configured global auto-allow
+// hosts. ARTEX_EGRESS_ALLOWLIST (comma/space separated) overrides the built-in
+// default; setting it to an empty string disables auto-allow entirely.
+func configuredEgressAutoAllow() []string {
+	raw, set := os.LookupEnv("ARTEX_EGRESS_ALLOWLIST")
+	var hosts []string
+	if set {
+		for _, f := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }) {
+			if f = strings.ToLower(strings.TrimSpace(f)); f != "" {
+				hosts = append(hosts, f)
+			}
+		}
+	}
+	// Unset env => auto-allow disabled (empty): deny-by-default is unchanged.
+	egressAutoAllowOnce.Do(func() {
+		if len(hosts) == 0 {
+			log.Printf("[egress] auto-allow disabled (ARTEX_EGRESS_ALLOWLIST empty)")
+		} else {
+			log.Printf("[egress] auto-allow %d low-risk host(s): %s", len(hosts), strings.Join(hosts, ", "))
+		}
+	})
+	return hosts
+}
+
 func taskSandboxRunInfoChecked(pg *db.DB, dataDir, taskID string) (agent.SandboxRunInfo, error) {
 	info := agent.SandboxRunInfo{
 		TaskID:  taskID,
@@ -338,6 +383,13 @@ func taskSandboxRunInfoChecked(pg *db.DB, dataDir, taskID string) (agent.Sandbox
 	} else {
 		log.Printf("[sandbox] task %s: read global block rules: %v", taskID, err)
 		errs = append(errs, fmt.Errorf("asset_intercept_rules: %w", err))
+	}
+	// Operator-configured global auto-allow: low-risk recon hosts granted to every
+	// task without a per-task approval click. These flow through the same deny and
+	// hard-deny guards as any approved domain (deny wins), and the agent cannot
+	// edit the list. Placed before the error wipe so a read failure still fails closed.
+	for _, d := range configuredEgressAutoAllow() {
+		addDom(d)
 	}
 	if len(errs) != 0 {
 		// The initial caller can use this value without consulting the error.
