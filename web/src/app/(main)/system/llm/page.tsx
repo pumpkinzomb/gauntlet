@@ -44,6 +44,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useQueryState } from "@/hooks/use-query-state";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
+import { protocolLabel } from "@/lib/llm-provider-brand";
 import {
   OPENAI_COMPATIBLE_BASE_PLACEHOLDER,
   OPENAI_COMPATIBLE_PRESET,
@@ -1343,7 +1344,7 @@ function ProfileSheet({
           )}
           {provider && (
             <p className="-mt-2 break-all text-muted-foreground text-xs">
-              {[provider.format, provider.base_url, provider.api_key_hint].filter(Boolean).join(" · ")}
+              {[protocolLabel(provider.format), provider.base_url, provider.api_key_hint].filter(Boolean).join(" · ")}
               <br />
               {t("Connection settings come from the provider. Edit them on the Providers tab.")}
             </p>
