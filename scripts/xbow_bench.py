@@ -18,6 +18,7 @@ import concurrent.futures
 import dataclasses
 import ipaddress
 import json
+import socket
 import os
 import pathlib
 import re
@@ -182,7 +183,7 @@ class ArtexClient:
         if company_ids:
             payload["company_ids"] = [int(c) for c in company_ids]
         if llm_profile_ids:
-            payload["llm_profile_ids"] = [str(p).strip() for p in llm_profile_ids if str(p).strip()]
+            payload["llm_profile_ids"] = [int(str(p).strip()) for p in llm_profile_ids if str(p).strip()]
         if llm_rotate is not None:
             payload["llm_rotate"] = bool(llm_rotate)
         if task_mode and task_mode != "goal":
@@ -371,6 +372,29 @@ def run_challenge(
                 "(use a literal IP or FQDN reachable from the worker container)",
                 file=sys.stderr,
             )
+        # The sandbox egress proxy denies resolved private/non-public addresses by
+        # default even when the hostname itself is domain-scoped (DNS-rebinding
+        # defense). For benchmark targets published on the host (e.g. via Colima's
+        # host.docker.internal), also approve the resolved IP as an explicit scope
+        # row immediately, before the per-task egress-proxy container is created
+        # and bakes a static ARTEX_SCOPE_CIDRS snapshot.
+        parsed_host = urllib.parse.urlsplit(challenge.target_url.strip()).hostname or ""
+        if parsed_host:
+            try:
+                # host.docker.internal is a Docker/Colima-injected DNS name that
+                # only resolves *inside* containers, not on the host running this
+                # script, so resolve it to the known stable Colima VM gateway
+                # address instead of calling socket.gethostbyname() here.
+                if parsed_host == "host.docker.internal":
+                    resolved_ip = "192.168.5.2"
+                else:
+                    resolved_ip = socket.gethostbyname(parsed_host)
+                client.add_task_scope(task_id, "ip", resolved_ip, f"xbow benchmark {challenge.challenge_id} resolved host")
+            except Exception as exc:
+                print(
+                    f"[warn] {challenge.challenge_id}: failed to pre-approve resolved IP for {parsed_host!r}: {exc}",
+                    file=sys.stderr,
+                )
 
     deadline = started + max(10, timeout_sec) + 60
     task_state: dict[str, Any] = created
