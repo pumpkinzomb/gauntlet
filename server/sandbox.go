@@ -180,11 +180,24 @@ func taskSandboxRunInfo(pg *db.DB, dataDir, taskID string) agent.SandboxRunInfo 
 var recommendedEgressAutoAllow = []string{
 	"api.wordpress.org",
 	"downloads.wordpress.org",
+	"plugins.svn.wordpress.org",
+	"registry.npmjs.org",
+	"nodejs.org",
+	"pypi.org",
+	"files.pythonhosted.org",
+	"rubygems.org",
+	"repo.packagist.org",
 	"nvd.nist.gov",
 	"services.nvd.nist.gov",
 	"cve.org",
 	"www.cve.org",
 	"cwe.mitre.org",
+}
+
+// RecommendedEgressAutoAllow returns a copy of the suggested low-risk host list
+// for seeding the DB-backed egress_allowlist at app startup (cmd/artex).
+func RecommendedEgressAutoAllow() []string {
+	return append([]string(nil), recommendedEgressAutoAllow...)
 }
 
 var egressAutoAllowOnce sync.Once
@@ -390,6 +403,16 @@ func taskSandboxRunInfoChecked(pg *db.DB, dataDir, taskID string) (agent.Sandbox
 	// edit the list. Placed before the error wipe so a read failure still fails closed.
 	for _, d := range configuredEgressAutoAllow() {
 		addDom(d)
+	}
+	// Sticky operator allowlist (DB-backed, RSI-restorable): hosts an operator has
+	// approved once, auto-applied to every task. Same treatment as the env list;
+	// still subject to the deny/Never/hard-deny guards below (deny wins).
+	if hosts, lerr := pg.ListEgressAllowlist(); lerr == nil {
+		for _, d := range hosts {
+			addDom(d)
+		}
+	} else {
+		errs = append(errs, fmt.Errorf("egress_allowlist: %w", lerr))
 	}
 	if len(errs) != 0 {
 		// The initial caller can use this value without consulting the error.

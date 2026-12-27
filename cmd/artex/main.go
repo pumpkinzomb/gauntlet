@@ -312,6 +312,15 @@ func run() int {
 	}
 	defer mgr.Close()
 
+	// Seed the recommended low-risk egress auto-allow hosts (idempotent). The
+	// sticky allowlist lives in the DB (RSI-backed); operator scope approvals
+	// append public hosts to it over time.
+	if n, serr := mgr.PG().SeedEgressAllowlist(server.RecommendedEgressAutoAllow()); serr != nil {
+		slog.Warn("[egress] seed auto-allow failed", "err", serr)
+	} else if n > 0 {
+		slog.Info("[egress] seeded recommended auto-allow hosts", "added", n)
+	}
+
 	// This log is a startup snapshot. The operator UI reads current posture through
 	// the authenticated API, so later task changes never rely on this old count.
 	postureCheck := server.SecurityPostureCheck{EgressMode: os.Getenv("EGRESS_MODE")}

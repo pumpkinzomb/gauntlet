@@ -3072,6 +3072,27 @@ func (s *Server) taskScopeAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	s.resetTaskFrontierGate(t.ID)
 	notifyScopeApproval(t, ts)
+	// Sticky-remember an operator-approved PUBLIC host so it auto-allows on every
+	// future task without another approval click (persisted + RSI-backed). Public
+	// DNS names only; IPs/loopback/private/sandbox targets are skipped by
+	// NormalizeStickyEgressHost so a task target cannot bleed across tasks. The
+	// agent cannot reach this path. Best-effort: never blocks the approval.
+	if s.m.pg != nil {
+		switch ts.Kind {
+		case "domain", "root_domain", "subdomain", "exact_host":
+			host := ts.Domain
+			if host == "" {
+				host = ts.Value
+			}
+			if norm := db.NormalizeStickyEgressHost(host); norm != "" {
+				if err := s.m.pg.AddEgressAllowlistHost(norm, "operator", "operator scope approval, task "+t.ID); err != nil {
+					log.Printf("[egress] sticky-allow %q: %v", norm, err)
+				} else {
+					log.Printf("[egress] sticky-allow added %q (operator approval, task %s)", norm, t.ID)
+				}
+			}
+		}
+	}
 	writeJSON(w, 200, ts)
 }
 
