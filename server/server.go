@@ -2180,7 +2180,7 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	if len(extra) > 0 && cfg.Format != llm.FormatOpenAIResponses {
+	if len(extra) > 0 && cfg.Format != llm.FormatOpenAIResponses && !agent.IsOpenRouterBaseURL(cfg.BaseURL) {
 		writeErr(w, 400, "extra arguments require the OpenAI Responses format")
 		return
 	}

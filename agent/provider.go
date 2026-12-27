@@ -499,8 +499,11 @@ func (c Config) NewProvider() (llm.Provider, error) {
 		return nil, err
 	}
 	if len(extraBody) > 0 {
-		if wireFormat != llm.FormatOpenAIResponses {
-			return nil, errors.New("extra arguments require the OpenAI Responses format")
+		// OpenRouter (Chat Completions) accepts top-level provider-routing keys
+		// (provider.max_price to cap per-provider output cost, provider.sort, ...),
+		// so extra_body is allowed there too, not only on the Responses format.
+		if wireFormat != llm.FormatOpenAIResponses && !IsOpenRouterBaseURL(baseURL) {
+			return nil, errors.New("extra arguments require the OpenAI Responses format or an OpenRouter endpoint")
 		}
 		client.Transport = extraBodyTransport{base: client.Transport, extraBody: extraBody}
 	}
@@ -551,6 +554,14 @@ func IsQuotaExhaustedMessage(message string) bool {
 
 // ParseExtraBody accepts only additional request fields, not fields that ARTEX
 // itself owns when constructing a Responses API call.
+// IsOpenRouterBaseURL reports whether baseURL points at OpenRouter, whose Chat
+// Completions endpoint accepts top-level provider-routing keys (provider.sort,
+// provider.max_price, provider.order, ...). That lets an OpenRouter profile cap
+// per-provider output price via extra_body without being the Responses format.
+func IsOpenRouterBaseURL(baseURL string) bool {
+	return strings.Contains(strings.ToLower(baseURL), "openrouter.ai")
+}
+
 func ParseExtraBody(raw string) (map[string]json.RawMessage, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil
@@ -572,7 +583,10 @@ func ParseExtraBody(raw string) (map[string]json.RawMessage, error) {
 }
 
 func mergeExtraBody(req *http.Request, extra map[string]json.RawMessage) (*http.Request, error) {
-	if req.Method != http.MethodPost || !strings.HasSuffix(req.URL.Path, "/responses") {
+	// Merge for the Responses endpoint and for OpenRouter Chat Completions (the
+	// transport is only installed for those two cases, so /chat/completions here
+	// is always an OpenRouter request carrying provider-routing keys).
+	if req.Method != http.MethodPost || (!strings.HasSuffix(req.URL.Path, "/responses") && !strings.HasSuffix(req.URL.Path, "/chat/completions")) {
 		return req, nil
 	}
 	if req.Body == nil {
