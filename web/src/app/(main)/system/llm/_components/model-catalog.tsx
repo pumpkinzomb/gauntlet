@@ -61,9 +61,10 @@ export function ModelCatalog({ onPick }: { onPick: (preset: ModelPreset) => void
 }
 
 export function ProfileWindowHint({ info, onUse }: { info: ReturnType<typeof profileWindow>; onUse: () => void }) {
-  const source = info.reported ? t("From API") : t("Catalog");
+  const listed = info.fromOpenRouter ? "OpenRouter" : t("Catalog");
+  const source = info.reported ? t("From API") : listed;
   const unset = info.assumed ? t("Assumed") : t("Default");
-  const configured = info.source === "manual" ? t("Manual") : unset;
+  const configured = info.manual ? t("Manual") : unset;
   const current = info.automatic ? source : configured;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-xs" aria-live="polite">

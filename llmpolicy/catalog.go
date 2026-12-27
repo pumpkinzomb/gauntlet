@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -68,25 +69,71 @@ func parseCatalog(data []byte) (map[string]ModelInfo, error) {
 	return models, nil
 }
 
-// modelKey is the lowercase model id without its vendor prefix or ":variant"
-// suffix. The web UI normalizes ids the same way.
+// fullKey is the lowercase model id with "." written as "-". Vendors and
+// OpenRouter disagree on that: claude-opus-4-8 is anthropic/claude-opus-4.8.
+func fullKey(model string) string {
+	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(model)), ".", "-")
+}
+
+// modelKey is fullKey without the vendor prefix or ":variant" suffix. The web
+// UI normalizes ids the same way.
 func modelKey(model string) string {
-	key := strings.ToLower(strings.TrimSpace(model))
+	key := fullKey(model)
 	key = key[strings.LastIndexByte(key, '/')+1:]
 	key, _, _ = strings.Cut(key, ":")
 	return key
 }
 
+// datedModel matches the release date or alias vendors append to their own
+// ids: claude-haiku-4-5-20251001, gpt-5-2025-08-07, claude-3-7-sonnet-latest.
+var datedModel = regexp.MustCompile(`-(20\d{6}|20\d\d-\d\d-\d\d|latest)$`)
+
+// ModelSource says where the size of a model comes from.
+type ModelSource string
+
+const (
+	SourceOpenRouter ModelSource = "openrouter"
+	SourceCatalog    ModelSource = "catalog" // the embedded catalog.json
+	SourceAssumed    ModelSource = "assumed" // nobody lists the model
+)
+
+// ResolveModel is the one place that decides what a model supports, whichever
+// provider serves it: OpenRouter's list, then the embedded catalog, then
+// FallbackModel.
+func ResolveModel(model string) (ModelInfo, ModelSource) {
+	key := modelKey(model)
+	if key == "" {
+		return FallbackModel, SourceAssumed
+	}
+	keys := []string{fullKey(model), key}
+	if undated := datedModel.ReplaceAllString(key, ""); undated != key {
+		keys = append(keys, undated)
+	}
+	if live := liveCatalog.Load(); live != nil {
+		for _, k := range keys {
+			if info, ok := (*live)[k]; ok {
+				return info, SourceOpenRouter
+			}
+		}
+	}
+	for _, k := range keys {
+		if info, ok := catalog[k]; ok {
+			return info, SourceCatalog
+		}
+	}
+	return FallbackModel, SourceAssumed
+}
+
 var unlistedLogged sync.Map // model key -> struct{}
 
-// LookupModel returns the catalog entry of model, or FallbackModel and false
-// when it is not listed. The first miss of each model is logged.
+// LookupModel is ResolveModel for the engine: it returns FallbackModel and
+// false when no source lists the model, and logs the first miss of each.
 func LookupModel(model string) (ModelInfo, bool) {
-	key := modelKey(model)
-	if info, ok := catalog[key]; ok {
+	info, source := ResolveModel(model)
+	if source != SourceAssumed {
 		return info, true
 	}
-	if key != "" {
+	if key := modelKey(model); key != "" {
 		if _, seen := unlistedLogged.LoadOrStore(key, struct{}{}); !seen {
 			slog.Warn("[llm-catalog] context window unknown: model is not in the catalog, assuming the default; set the context window on its profile",
 				"model", model, "assumed_context_tokens", FallbackModel.ContextTokens)

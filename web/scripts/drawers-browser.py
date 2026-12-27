@@ -142,7 +142,7 @@ with sync_playwright() as p:
         catalog.click()
         page.get_by_role('option', name=re.compile('DeepSeek V4 Pro')).click()
         expect(sheet.locator('#p-model')).to_have_value('deepseek-v4-pro')
-        expect(sheet.locator('#p-format')).to_have_text('Custom OpenAI-compatible')
+        expect(sheet.locator('#p-format')).to_have_text('OpenAI-compatible (OpenRouter, OpenCode, etc.)')
         expect(sheet.locator('#p-base-url')).to_have_value('')
         expect(sheet.locator('#p-api-key')).to_have_value('')
         expect(sheet.get_by_role('button', name='Use https://api.deepseek.com/v1')).to_be_visible()

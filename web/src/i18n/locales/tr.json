@@ -2936,6 +2936,7 @@
   "From API": "API’den",
   "Assumed": "Varsayım",
   "The context window of this model is unknown. {size} is assumed until you set it.": "Bu modelin bağlam penceresi bilinmiyor. Siz ayarlayana kadar {size} varsayılır.",
+  "OpenAI-compatible (OpenRouter, OpenCode, etc.)": "OpenAI uyumlu (OpenRouter, OpenCode vb.)",
   "Context: {size}": "Bağlam: {size}",
   "Output limit: {tokens}": "Çıktı sınırı: {tokens}",
   "Use {size} ({source})": "{size} kullan ({source})",

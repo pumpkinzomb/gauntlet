@@ -1,12 +1,5 @@
 import catalog from "../../../../../lib/model-catalog/catalog.json" with { type: "json" };
-import {
-  catalogNeedsBaseUrl,
-  effectiveWindow,
-  knownContextK,
-  MODEL_CATALOG,
-  profileWindow,
-  suggestedBaseUrlFor,
-} from "./model-catalog.ts";
+import { catalogNeedsBaseUrl, MODEL_CATALOG, profileWindow, suggestedBaseUrlFor } from "./model-catalog.ts";
 import {
   createProfileSheetState,
   profileAffinityModes,
@@ -79,7 +72,6 @@ test("the shared catalog holds the production models and well-formed rows", () =
   const ids = MODEL_CATALOG.map((m) => m.id);
   for (const id of ["glm-5.3", "glm-5.3-flash", "deepseek-v4.1-flash", "deepseek-flash", "deepseek-v4-pro"]) {
     assert.ok(ids.includes(id), `${id} is not offered`);
-    assert.equal(knownContextK(id), 1000);
   }
   const fields = "id contextTokens tools vision name format maxOutput suggestedBaseUrl deprecated".split(" ");
   for (const row of catalog) {
@@ -87,42 +79,49 @@ test("the shared catalog holds the production models and well-formed rows", () =
     assert.equal(!row.name, !row.format, `${row.id}: a preset needs both name and format`);
     if (row.format) assert.ok(["anthropic", "openai-responses", "compatible"].includes(row.format), row.id);
   }
-  // Looked up like the engine does, also for rows that are not presets.
-  assert.equal(knownContextK("z-ai/GLM-5.3:free"), 1000);
-  assert.equal(knownContextK("gpt-6.2-sol"), 1000);
   assert.equal(ids.includes("gpt-6.2-sol"), false);
 });
 
-test("an unset window is the catalog's up to 256K, and only an unlisted model is assumed", () => {
-  const info = (patch) => {
-    const { cw, contextK, source, assumed } = profileWindow({ ...form, contextMode: "manual", ...patch });
-    return { cw, contextK, source, assumed };
+test("the server's answer decides an unset window, and only an unlisted model is assumed", () => {
+  const listed = { effective_k: 256, model_k: 1000, source: "openrouter" };
+  const unlisted = { effective_k: 200, model_k: 0, source: "assumed" };
+  const info = (patch, resolved) => {
+    const window = profileWindow({ ...form, contextMode: "manual", ...patch }, resolved);
+    const { cw, contextK, manual, assumed, suggestedK } = window;
+    return { cw, contextK, manual, assumed, suggestedK };
   };
-  for (const model of ["glm-5.3", "z-ai/glm-5.3", "deepseek-flash", "gpt-6.2-sol"]) {
-    // The field stays unset, so 1M is only used once the operator sets it.
-    assert.deepEqual(info({ model }), { cw: "0", contextK: 256, source: "default", assumed: false });
-    assert.equal(info({ model, cw: "1000" }).contextK, 1000);
+  // The field stays unset, so 1M is only offered until the operator sets it.
+  const model = "claude-opus-4-8";
+  assert.deepEqual(info({ model }, listed), {
+    cw: "0",
+    contextK: 256,
+    manual: false,
+    assumed: false,
+    suggestedK: 1000,
+  });
+  assert.equal(info({ model, cw: "1000" }, listed).contextK, 1000);
+  assert.deepEqual(info({ model: "my-local-model" }, unlisted), {
+    cw: "0",
+    contextK: 200,
+    manual: false,
+    assumed: true,
+    suggestedK: undefined,
+  });
+  for (const resolved of [listed, unlisted]) {
+    const set = info({ model, cw: "96" }, resolved);
+    assert.deepEqual([set.contextK, set.manual, set.assumed], [96, true, false]);
   }
-  assert.equal(info({ model: "gpt-5.3-codex" }).contextK, 256);
-  assert.equal(info({ model: "glm-5.1" }).contextK, 200);
-  assert.equal(profileWindow({ ...form, contextMode: "manual", model: "glm-5.3" }).suggestedK, 1000);
-  assert.deepEqual(info({ model: "my-local-model" }), { cw: "0", contextK: 200, source: "assumed", assumed: true });
-  for (const model of ["glm-5.3", "my-local-model"]) {
-    assert.deepEqual(info({ model, cw: "96" }), { cw: "96", contextK: 96, source: "manual", assumed: false });
-  }
+  // Nothing is called assumed before the server has answered.
+  assert.equal(info({ model: "my-local-model" }).assumed, false);
+  assert.equal(info({ model: " " }, unlisted).assumed, false);
   // The engine does not see a size the endpoint reported until the profile stores it.
   const limits = { context_window: 65536 };
-  assert.equal(info({ model: "my-local-model", limits }).assumed, true);
-  assert.equal(info({ model: "my-local-model", limits, contextMode: "detect" }).source, "manual");
-  assert.equal(info({ model: " " }).assumed, false);
-});
-
-test("a saved profile card shows the window the engine uses", () => {
-  assert.deepEqual(effectiveWindow("glm-5.3", 0), { contextK: 256, source: "default" });
-  assert.deepEqual(effectiveWindow("deepseek-flash", 0), { contextK: 256, source: "default" });
-  assert.deepEqual(effectiveWindow("my-local-model", 0), { contextK: 200, source: "assumed" });
-  assert.deepEqual(effectiveWindow("my-local-model", 128), { contextK: 128, source: "manual" });
-  assert.deepEqual(effectiveWindow("glm-5.3", 2000), { contextK: 1000, source: "manual" });
+  assert.equal(info({ model: "my-local-model", limits }, unlisted).assumed, true);
+  assert.equal(info({ model: "my-local-model", limits, contextMode: "detect" }, unlisted).manual, true);
+  // Accepting stores the size that was on offer.
+  const typed = reduce([{ type: "formFieldChanged", patch: { model } }]);
+  const accepted = reduce([{ type: "useSuggestedContext", resolved: listed }], typed);
+  assert.equal(accepted.form.cw, "1000");
 });
 
 test("detected context wins over a preset, rounds down, and never changes the output cap", () => {
@@ -153,7 +152,9 @@ test("a reported window above 256K is offered, never filled in", () => {
   assert.equal(profileWindow(reduce([{ type: "useSuggestedContext" }], listed).form).cw, "1000");
   assert.equal(profileWindow(reduce([pick, report(preset.id, 262_144)]).form).cw, "0");
   // The engine cannot know the size reported for an unlisted model, so it still assumes 200K.
-  const unlisted = profileWindow(reduce([typed("my-local-model"), report("my-local-model", 1_000_000)]).form);
+  const assumed = { effective_k: 200, model_k: 0, source: "assumed" };
+  const local = reduce([typed("my-local-model"), report("my-local-model", 1_000_000)]);
+  const unlisted = profileWindow(local.form, assumed);
   assert.equal(unlisted.cw, "0");
   assert.equal(unlisted.contextK, 200);
   assert.equal(unlisted.assumed, true);

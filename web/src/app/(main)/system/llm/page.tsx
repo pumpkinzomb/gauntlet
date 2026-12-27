@@ -58,16 +58,11 @@ import { cn } from "@/lib/utils";
 
 import { CachePolicyPreview } from "./_components/cache-policy-preview";
 import { ModelCatalog, ProfileWindowHint } from "./_components/model-catalog";
+import { ProviderBadge } from "./_components/provider-badge";
 import { FormatItems, ProvidersPanel } from "./_components/providers";
 import { ProfileRetryFields, RetryPolicyPanel, ZERO_OVERRIDE } from "./_components/retry";
 import { initialLLMPageState, llmPageReducer } from "./_state/llm-page.reducer";
-import {
-  catalogNeedsBaseUrl,
-  contextLabel,
-  effectiveWindow,
-  profileWindow,
-  suggestedBaseUrlFor,
-} from "./_state/model-catalog";
+import { catalogNeedsBaseUrl, contextLabel, profileWindow, suggestedBaseUrlFor } from "./_state/model-catalog";
 import {
   createProfileSheetState,
   type ProfileForm,
@@ -504,7 +499,15 @@ function ProfileSheet({
   const providers = providersQuery.data ?? [];
   const provider: LLMProvider | undefined = providers.find((p) => p.id === providerId);
   const { items: models, open: modelsOpen, query: modelQuery } = state.models;
-  const windowInfo = profileWindow(form);
+  // Asked for the model being typed, once typing pauses.
+  const windowModel = React.useDeferredValue(form.model.trim());
+  const windowQuery = useQuery({
+    queryKey: queryKeys.llmModelWindow(windowModel),
+    queryFn: () => api.llmModelWindow(windowModel),
+    enabled: open && windowModel !== "",
+  });
+  const resolvedWindow = windowModel === form.model.trim() ? windowQuery.data : undefined;
+  const windowInfo = profileWindow(form, resolvedWindow);
   const { cw } = windowInfo;
   const needsBaseUrl = compatPreset || catalogNeedsBaseUrl(form);
   const missingBaseUrl = newProvider && openAICompatiblePresetMissingBaseURL(needsBaseUrl, baseUrl);
@@ -1445,7 +1448,10 @@ function ProfileSheet({
                 )}
               </Popover>
             </div>
-            <ProfileWindowHint info={windowInfo} onUse={() => dispatch({ type: "useSuggestedContext" })} />
+            <ProfileWindowHint
+              info={windowInfo}
+              onUse={() => dispatch({ type: "useSuggestedContext", resolved: resolvedWindow })}
+            />
           </div>
 
           {newProvider && (
@@ -1640,7 +1646,7 @@ export default function LLMPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {profiles.map((p) => {
               const h = healthOf(p, health.get(p.id));
-              const contextWindow = effectiveWindow(p.model, p.context_window_k ?? 0);
+              const contextWindow = p.context_window;
               return (
                 // biome-ignore lint/a11y/useSemanticElements: the card contains its own action buttons; a native <button> would nest buttons (invalid HTML)
                 <Card
@@ -1672,9 +1678,7 @@ export default function LLMPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="truncate font-medium text-sm">{p.name}</span>
-                          <Badge variant="outline" className="uppercase" lang="en">
-                            {p.format}
-                          </Badge>
+                          <ProviderBadge connection={p} />
                           <Badge variant="outline" className={cn("ms-auto", h.cls)} title={h.hint}>
                             {h.label}
                           </Badge>
@@ -1689,10 +1693,17 @@ export default function LLMPage() {
                       )}
                       {p.api_key_hint && <span>{p.api_key_hint}</span>}
                       <span>{t("{rps}/s · {rpm}/min", { rps: p.rate_per_second, rpm: p.rate_per_minute })}</span>
-                      <span>
-                        {t("Context: {size}", { size: contextLabel(contextWindow.contextK) })}
-                        {contextWindow.source === "assumed" && <span className="text-warning"> · {t("Assumed")}</span>}
-                      </span>
+                      {contextWindow && (
+                        <span>
+                          {t("Context: {size}", { size: contextLabel(contextWindow.effective_k) })}
+                          {/* The model's own size, when the engine is set to use less of it */}
+                          {contextWindow.model_k > contextWindow.effective_k &&
+                            ` / ${contextLabel(contextWindow.model_k)}`}
+                          {contextWindow.source === "assumed" && (
+                            <span className="text-warning"> · {t("Assumed")}</span>
+                          )}
+                        </span>
+                      )}
                       {p.proxy && <span className="truncate">{t("Proxy {proxy}", { proxy: p.proxy })}</span>}
                       {p.reasoning_effort && (
                         <span>

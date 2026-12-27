@@ -2936,6 +2936,7 @@
   "From API": "Da API",
   "Assumed": "Presumido",
   "The context window of this model is unknown. {size} is assumed until you set it.": "A janela de contexto deste modelo é desconhecida. {size} é presumido até você defini-la.",
+  "OpenAI-compatible (OpenRouter, OpenCode, etc.)": "Compatível com OpenAI (OpenRouter, OpenCode etc.)",
   "Context: {size}": "Contexto: {size}",
   "Output limit: {tokens}": "Limite de saída: {tokens}",
   "Use {size} ({source})": "Usar {size} ({source})",

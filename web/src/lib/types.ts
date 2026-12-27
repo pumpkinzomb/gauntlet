@@ -1314,6 +1314,15 @@ export interface LLMModelLimits {
   max_output_tokens?: number;
 }
 
+/** The server's decision on a context window, in K tokens (ResolveWindow in agent/provider.go). */
+export interface LLMModelWindow {
+  /** What the engine uses. */
+  effective_k: number;
+  /** The model's real size, 0 when nobody lists it. */
+  model_k: number;
+  source: "manual" | "openrouter" | "catalog" | "assumed";
+}
+
 /** One connection to a model service, shared by any number of profiles. */
 export interface LLMProvider {
   id: string;
@@ -1342,6 +1351,8 @@ export interface LLMProfile {
   rate_per_second: number;
   rate_per_minute: number;
   context_window_k?: number;
+  /** What the engine makes of context_window_k for this model. */
+  context_window?: LLMModelWindow;
   // Thinking switch (thinking.type): ""=not sent (default) | "disabled"=off | "enabled"=on
   thinking_type?: string;
   // Thinking effort: ""=not sent (default) | "low"/"medium"/"high"/"xhigh"/"max"

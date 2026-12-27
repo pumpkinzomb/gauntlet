@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/knowledge"
 	"github.com/Autumn-27/artex/llmpolicy"
@@ -679,21 +680,23 @@ func agentDTOs(in []*db.Agent) []AgentDTO {
 
 type LLMProfileDTO struct {
 	llmpolicy.Options
-	ID              string  `json:"id"`
-	Name            string  `json:"name"`
-	ProviderID      string  `json:"provider_id"` // the connection fields below are the provider's
-	Format          string  `json:"format"`
-	BaseURL         string  `json:"base_url,omitempty"`
-	Proxy           string  `json:"proxy,omitempty"` // masked: the placeholder when set
-	ProxySet        bool    `json:"proxy_set"`
-	Model           string  `json:"model"`
-	APIKeyHint      string  `json:"api_key_hint,omitempty"`
-	RatePerSecond   float64 `json:"rate_per_second"`
-	RatePerMinute   float64 `json:"rate_per_minute"`
-	ContextWindowK  int     `json:"context_window_k"`
-	ThinkingType    string  `json:"thinking_type"`
-	ReasoningEffort string  `json:"reasoning_effort"`
-	IsDefault       bool    `json:"is_default"`
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	ProviderID     string  `json:"provider_id"` // the connection fields below are the provider's
+	Format         string  `json:"format"`
+	BaseURL        string  `json:"base_url,omitempty"`
+	Proxy          string  `json:"proxy,omitempty"` // masked: the placeholder when set
+	ProxySet       bool    `json:"proxy_set"`
+	Model          string  `json:"model"`
+	APIKeyHint     string  `json:"api_key_hint,omitempty"`
+	RatePerSecond  float64 `json:"rate_per_second"`
+	RatePerMinute  float64 `json:"rate_per_minute"`
+	ContextWindowK int     `json:"context_window_k"`
+	// ContextWindow is what the engine makes of ContextWindowK for this model.
+	ContextWindow   agent.Window `json:"context_window"`
+	ThinkingType    string       `json:"thinking_type"`
+	ReasoningEffort string       `json:"reasoning_effort"`
+	IsDefault       bool         `json:"is_default"`
 	// Pooling (failover) parameters: higher priority is picked first (the active
 	// profile is always the chain head); pool_exclude=true excludes it as a failover target, though agents/tasks can still bind it explicitly.
 	Priority    int  `json:"priority"`
@@ -740,6 +743,7 @@ func llmProfileDTO(p *db.LLMProfile) LLMProfileDTO {
 		RatePerSecond:         p.RatePerSecond,
 		RatePerMinute:         p.RatePerMinute,
 		ContextWindowK:        p.ContextWindowK,
+		ContextWindow:         agent.ResolveWindow(p.Model, p.ContextWindowK),
 		ThinkingType:          p.ThinkingType,
 		ReasoningEffort:       p.ReasoningEffort,
 		IsDefault:             p.IsDefault,

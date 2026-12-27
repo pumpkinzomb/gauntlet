@@ -74,6 +74,7 @@ import type {
   JudgeUsage,
   Lesson,
   LLMModelLimits,
+  LLMModelWindow,
   LLMPoolStatus,
   LLMProfile,
   LLMProvider,
@@ -396,6 +397,8 @@ export type TaskJepaView = {
 type ProfileReload = { active_profile_reload?: "applied" | "inactive" | "failed" };
 
 export const api = {
+  /** What the engine would use for a model on a profile that sets no context window. */
+  llmModelWindow: (model: string) => get<LLMModelWindow>(`/llm/model-window?model=${encodeURIComponent(model)}`),
   previewLLMPolicy: (input: LLMPolicyInput) => post<LLMCachePolicy>("/llm/policy", input),
   // Backend application version (injected via ldflags at release, default "dev").
   // build.commit fills in the source revision for local builds, so the top bar

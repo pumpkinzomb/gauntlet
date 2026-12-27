@@ -199,50 +199,57 @@ func normalizeOllamaBaseURL(raw string) string {
 // usable. Ollama (local server) is keyless; every cloud format needs one.
 func (c Config) NeedsAPIKey() bool { return c.Format != FormatOllama }
 
-// unsetWindowK is the window used when the profile sets none: the size the
-// catalog lists for the model, but at most 256K, or the 200K default for a model
-// it does not know (LookupModel logs that). Compacting later raises the cost of
-// every turn, so a larger window is the operator's choice on the profile. So is
-// a smaller one, when the endpoint serves less than the listed size.
-func (c Config) unsetWindowK() int {
-	info, ok := llmpolicy.LookupModel(c.Model)
-	if !ok {
-		return defaultWindowK
+// Window is how a profile's context window was decided, in K tokens.
+type Window struct {
+	// EffectiveK is what the engine uses.
+	EffectiveK int `json:"effective_k"`
+	// ModelK is the model's real size, at most 1M, or 0 when nobody lists it.
+	ModelK int `json:"model_k"`
+	// Source is "manual" when set on the profile, else where ModelK is from.
+	Source string `json:"source"`
+}
+
+// ResolveWindow decides the context window for a model and a profile's
+// context_window_k (<= 0 = unset). The API serves the same answer to the UI. An
+// unset window is the model's real size but at most 256K, or 200K for a model no
+// source lists. Compacting later raises the cost of every turn, so a larger
+// window is the operator's choice on the profile. So is a smaller one, when the
+// endpoint serves less than the listed size.
+func ResolveWindow(model string, configuredK int) Window {
+	info, source := llmpolicy.ResolveModel(model)
+	w := Window{EffectiveK: defaultWindowK, Source: string(source)}
+	if source != llmpolicy.SourceAssumed {
+		w.ModelK = min(maxWindowK, info.ContextTokens/1000)
+		w.EffectiveK = min(maxUnsetWindowK, w.ModelK)
 	}
-	return min(maxUnsetWindowK, info.ContextTokens/1000)
+	if configuredK > 0 {
+		w.EffectiveK, w.Source = min(maxWindowK, configuredK), "manual"
+	}
+	return w
+}
+
+// windowK is ResolveWindow for this config, logging a model nobody lists.
+func (c Config) windowK() int {
+	if c.ContextWindowK <= 0 {
+		llmpolicy.LookupModel(c.Model)
+	}
+	return ResolveWindow(c.Model, c.ContextWindowK).EffectiveK
 }
 
 // CompactionWindow returns the model context window in TOKENS for compaction
 // thresholds, resolved from the user-configured size (ContextWindowK). 0/unset →
-// see unsetWindowK; always clamped to [32K, 1M] so compaction stays effective.
+// see ResolveWindow; always clamped to [32K, 1M] so compaction stays effective.
 func (c Config) CompactionWindow() int {
-	k := c.ContextWindowK
-	if k <= 0 {
-		k = c.unsetWindowK()
-	}
-	if k < minWindowK {
-		k = minWindowK
-	}
-	if k > maxWindowK {
-		k = maxWindowK
-	}
-	return k * 1000
+	return max(minWindowK, c.windowK()) * 1000
 }
 
 // ContextWindowTokens returns the model's actual configured context window in
-// tokens (0/unset → see unsetWindowK, capped at 1M) without the 32K compaction-math floor.
+// tokens (0/unset → see ResolveWindow, capped at 1M) without the 32K compaction-math floor.
 // llmpool pre-filtering and sidequestion budgets use this so an 8K/16K profile
 // is not treated as 32K — that leak lets an oversize request hit the small
 // model, 400, and never fail over (shouldFailover ignores 400s).
 func (c Config) ContextWindowTokens() int {
-	k := c.ContextWindowK
-	if k <= 0 {
-		k = c.unsetWindowK()
-	}
-	if k > maxWindowK {
-		k = maxWindowK
-	}
-	return k * 1000
+	return c.windowK() * 1000
 }
 
 // compactionConfig builds the agent-core compaction config for a context window

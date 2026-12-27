@@ -62,6 +62,7 @@ export const queryKeys = {
   notifyDeliveries: (q: { channelId?: number; state?: string; page: number; pageSize: number }) =>
     ["notifyDeliveries", q] as const,
   chatBridges: () => ["chatBridges"] as const,
+  llmModelWindow: (model: string) => ["llmModelWindow", model] as const,
   llmPool: () => ["llmPool"] as const,
   llmRetryPolicy: () => ["llmRetryPolicy"] as const,
   previewLLMPolicy: (input: string) => ["previewLLMPolicy", input] as const,

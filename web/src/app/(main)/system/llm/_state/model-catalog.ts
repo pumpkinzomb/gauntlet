@@ -1,5 +1,5 @@
 import catalog from "@/lib/model-catalog/catalog.json";
-import type { LLMModelLimits } from "@/lib/types";
+import type { LLMModelLimits, LLMModelWindow } from "@/lib/types";
 
 import type { ProfileForm } from "./profile-sheet.reducer";
 
@@ -43,38 +43,10 @@ export const MODEL_CATALOG: readonly ModelPreset[] = rows.flatMap((row) =>
     : [],
 );
 
-// Same normalization as modelKey in llmpolicy/catalog.go: no vendor prefix, no ":variant".
-function modelKey(model: string) {
-  const key = model.trim().toLowerCase();
-  return key.slice(key.lastIndexOf("/") + 1).split(":")[0];
-}
-
-const contextKByKey = new Map(rows.map((row) => [modelKey(row.id), rowContextK(row)]));
-
-/** The catalog's window for a model, or undefined when the catalog does not know it. */
-export function knownContextK(model: string) {
-  return contextKByKey.get(modelKey(model));
-}
-
-// What the engine assumes for an unlisted model on a profile without a window (defaultWindowK in agent/provider.go).
+// Shown until the server has resolved the model being typed (defaultWindowK and
+// maxUnsetWindowK in agent/provider.go). Every other size decision is the server's.
 const DEFAULT_CONTEXT_K = 200;
-// The most it uses of a listed model's window on such a profile (maxUnsetWindowK there).
 const MAX_UNSET_CONTEXT_K = 256;
-
-/**
- * The window the engine uses for a model and a profile's context_window_k (0 = unset).
- * "assumed" means that nobody knows the real size; contextK is then only the default.
- */
-export function effectiveWindow(
-  model: string,
-  configuredK: number,
-): { contextK: number; source: "manual" | "default" | "assumed" } {
-  if (configuredK > 0) return { contextK: Math.min(1000, configuredK), source: "manual" };
-  const knownK = knownContextK(model);
-  return knownK === undefined
-    ? { contextK: DEFAULT_CONTEXT_K, source: "assumed" }
-    : { contextK: Math.min(MAX_UNSET_CONTEXT_K, knownK), source: "default" };
-}
 
 export function contextLabel(k: number) {
   return k === 1000 ? "1M" : `${k}K`;
@@ -97,25 +69,33 @@ export function suggestedBaseUrlFor(form: Pick<ProfileForm, "model" | "format" |
 }
 
 // The field stays unset unless the operator types a window or accepts suggestedK, and
-// the engine then resolves it (effectiveWindow). The one size filled in unasked is what
-// the endpoint reports, up to the 256K the engine would use by itself: a larger window
-// costs more per turn, so it is only ever suggested.
-export function profileWindow(form: Pick<ProfileForm, "cw" | "contextMode" | "model" | "limits">) {
+// the engine then decides it: `resolved` is the server's answer for this model with no
+// window set, or undefined while it is being asked. The one size filled in unasked is
+// what the endpoint reports, up to the 256K the engine would use by itself: a larger
+// window costs more per turn, so it is only ever suggested.
+export function profileWindow(
+  form: Pick<ProfileForm, "cw" | "contextMode" | "model" | "limits">,
+  resolved?: LLMModelWindow,
+) {
   const preset = MODEL_CATALOG.find((p) => p.id === form.model.trim());
   const reported = form.limits?.context_window;
-  const suggestedK = reported == null ? preset?.contextK : Math.min(1000, Math.floor(reported / 1000));
+  const suggestedK =
+    reported == null ? resolved?.model_k || preset?.contextK : Math.min(1000, Math.floor(reported / 1000));
   const automatic =
     form.contextMode === "detect" && reported != null && !!suggestedK && suggestedK <= MAX_UNSET_CONTEXT_K;
   const cw = automatic ? String(suggestedK) : form.cw;
-  const { contextK, source } = effectiveWindow(form.model, Number(cw) || 0);
+  const configuredK = Number(cw) || 0;
+  const unsetK = resolved?.effective_k ?? Math.min(MAX_UNSET_CONTEXT_K, preset?.contextK ?? DEFAULT_CONTEXT_K);
+  const manual = configuredK > 0;
   return {
     cw,
-    contextK,
-    source,
-    assumed: source === "assumed" && form.model.trim() !== "",
+    contextK: manual ? Math.min(1000, configuredK) : unsetK,
+    manual,
+    assumed: !manual && resolved?.source === "assumed" && form.model.trim() !== "",
     suggestedK,
     automatic,
     reported: reported != null,
+    fromOpenRouter: reported == null && resolved?.source === "openrouter",
     maxOutput: form.limits?.max_output_tokens ?? (reported == null ? preset?.maxOutput : undefined),
   };
 }

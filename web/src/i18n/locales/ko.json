@@ -2934,6 +2934,7 @@
   "From API": "API에서 가져옴",
   "Assumed": "추정",
   "The context window of this model is unknown. {size} is assumed until you set it.": "이 모델의 컨텍스트 창을 알 수 없습니다. 직접 설정할 때까지 {size}로 가정합니다.",
+  "OpenAI-compatible (OpenRouter, OpenCode, etc.)": "OpenAI 호환 (OpenRouter, OpenCode 등)",
   "Context: {size}": "컨텍스트: {size}",
   "Output limit: {tokens}": "출력 한도: {tokens}",
   "Use {size} ({source})": "{size} 사용({source})",

@@ -56,3 +56,25 @@ func TestUnsetWindowIsTheCatalogUpTo256K(t *testing.T) {
 		}
 	}
 }
+
+// The API serves ResolveWindow, so it must agree with what the engine uses.
+func TestResolveWindow(t *testing.T) {
+	for _, tc := range []struct {
+		model string
+		k     int
+		want  Window
+	}{
+		{"glm-5.3", 0, Window{256, 1000, "catalog"}},
+		{"glm-5.3", 1000, Window{1000, 1000, "manual"}},
+		{"glm-5.3", 5000, Window{1000, 1000, "manual"}},
+		{"never-heard-of-it", 0, Window{200, 0, "assumed"}},
+		{"never-heard-of-it", 96, Window{96, 0, "manual"}},
+	} {
+		if got := ResolveWindow(tc.model, tc.k); got != tc.want {
+			t.Errorf("ResolveWindow(%q, %d) = %+v, want %+v", tc.model, tc.k, got, tc.want)
+		}
+		if got := (Config{Model: tc.model, ContextWindowK: tc.k}).ContextWindowTokens(); got != tc.want.EffectiveK*1000 {
+			t.Errorf("%q, %d: engine uses %d", tc.model, tc.k, got)
+		}
+	}
+}

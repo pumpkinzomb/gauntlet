@@ -17,7 +17,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -31,6 +30,8 @@ import { refreshQueries } from "@/lib/query/client";
 import { queryKeys } from "@/lib/query/keys";
 import type { LLMProvider } from "@/lib/types";
 
+import { ProviderBadge } from "./provider-badge";
+
 /** Wire formats; `compatible` adds the profile form's OpenAI-compatible preset. */
 export function FormatItems({ compatible }: { compatible?: boolean }) {
   return (
@@ -38,7 +39,9 @@ export function FormatItems({ compatible }: { compatible?: boolean }) {
       <SelectItem value="anthropic">Anthropic</SelectItem>
       <SelectItem value="openai">OpenAI (Chat Completions)</SelectItem>
       <SelectItem value="openai-responses">OpenAI (Responses API)</SelectItem>
-      {compatible && <SelectItem value={OPENAI_COMPATIBLE_PRESET}>Custom OpenAI-compatible</SelectItem>}
+      {compatible && (
+        <SelectItem value={OPENAI_COMPATIBLE_PRESET}>{t("OpenAI-compatible (OpenRouter, OpenCode, etc.)")}</SelectItem>
+      )}
       <SelectItem value="ollama">{t("Ollama (local, no key needed)")}</SelectItem>
       <SelectItem value="bedrock-gateway">Bedrock gateway</SelectItem>
     </>
@@ -286,9 +289,7 @@ export function ProvidersPanel() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="truncate font-medium text-sm">{p.name}</span>
-                  <Badge variant="outline" className="uppercase" lang="en">
-                    {p.format}
-                  </Badge>
+                  <ProviderBadge connection={p} />
                 </div>
                 {p.base_url && (
                   <code className="mt-1 block truncate font-mono text-muted-foreground text-xs">{p.base_url}</code>

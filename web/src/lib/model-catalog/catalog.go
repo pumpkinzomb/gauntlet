@@ -3,6 +3,10 @@
 // under web/ because the frontend is built from that directory alone, and
 // go:embed cannot read outside its own package.
 //
+// At run time the backend prefers OpenRouter's live model list and uses this
+// catalog for what that list lacks (llmpolicy.ResolveModel), so a new model
+// needs a row here only to be offered as a preset.
+//
 // Each row has:
 //
 //   - id and contextTokens, always. Where a provider publishes a rounded size

@@ -2936,6 +2936,7 @@
   "From API": "API 返回",
   "Assumed": "假定",
   "The context window of this model is unknown. {size} is assumed until you set it.": "此模型的上下文窗口未知。在您设置之前，假定为 {size}。",
+  "OpenAI-compatible (OpenRouter, OpenCode, etc.)": "兼容 OpenAI（OpenRouter、OpenCode 等）",
   "Context: {size}": "上下文：{size}",
   "Output limit: {tokens}": "输出上限：{tokens}",
   "Use {size} ({source})": "使用 {size}（{source}）",

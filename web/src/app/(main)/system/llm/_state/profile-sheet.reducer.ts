@@ -1,5 +1,5 @@
 import { openAICompatiblePresetSelected } from "@/lib/openai-compatible";
-import type { LLMModelLimits, LLMProfile, LLMProvider, LLMRetryOverride } from "@/lib/types";
+import type { LLMModelLimits, LLMModelWindow, LLMProfile, LLMProvider, LLMRetryOverride } from "@/lib/types";
 
 import { type ModelPreset, modelLimitsFor, profileWindow } from "./model-catalog";
 
@@ -42,7 +42,7 @@ export type ProfileForm = {
   /** Name of the new provider; empty = the profile name. */
   providerName: string;
   format: ProfileFormat;
-  /** The "Custom OpenAI-compatible" preset: UI-only, selects the openai format, never stored. */
+  /** The "OpenAI-compatible" preset: UI-only, selects the openai format, never stored. */
   compatPreset: boolean;
   model: string;
   baseUrl: string;
@@ -113,7 +113,7 @@ export type ProfileSheetAction =
   | { type: "modelsLoadStarted" }
   | { type: "modelsLoaded"; models: string[]; limits?: Record<string, LLMModelLimits>; silent?: boolean }
   | { type: "catalogPicked"; preset: ModelPreset; isNew: boolean }
-  | { type: "useSuggestedContext" }
+  | { type: "useSuggestedContext"; resolved?: LLMModelWindow }
   | { type: "modelsOpenChanged"; open: boolean }
   | { type: "modelQueryChanged"; query: string }
   | { type: "modelPicked"; model: string };
@@ -205,7 +205,7 @@ export function profileSheetReducer(state: ProfileSheetState, action: ProfileShe
       return { ...state, models: { ...state.models, query: action.query } };
     case "useSuggestedContext": {
       // Store the size that was offered: a later model list must not change what the operator accepted.
-      const { suggestedK } = profileWindow(state.form);
+      const { suggestedK } = profileWindow(state.form, action.resolved);
       return suggestedK
         ? { ...state, form: { ...state.form, contextMode: "accepted", cw: String(suggestedK) } }
         : state;

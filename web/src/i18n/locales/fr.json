@@ -2936,6 +2936,7 @@
   "From API": "API",
   "Assumed": "Supposé",
   "The context window of this model is unknown. {size} is assumed until you set it.": "La fenêtre de contexte de ce modèle est inconnue. {size} est supposé tant que vous ne la définissez pas.",
+  "OpenAI-compatible (OpenRouter, OpenCode, etc.)": "Compatible OpenAI (OpenRouter, OpenCode, etc.)",
   "Context: {size}": "Contexte : {size}",
   "Output limit: {tokens}": "Sortie max. : {tokens}",
   "Use {size} ({source})": "Utiliser {size} ({source})",

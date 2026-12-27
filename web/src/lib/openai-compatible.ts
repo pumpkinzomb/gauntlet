@@ -1,4 +1,4 @@
-// Helpers for the "Custom OpenAI-compatible" preset in the model profile form
+// Helpers for the "OpenAI-compatible" preset in the model profile form
 // (System -> LLM). The preset is UI-only: it selects the existing `openai`
 // format and shows the expected base-URL shape, so nothing about it is stored
 // and no wire format or schema changes. Because it is not stored, reopening a

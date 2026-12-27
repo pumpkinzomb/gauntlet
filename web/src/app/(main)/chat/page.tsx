@@ -61,6 +61,7 @@ import { api } from "@/lib/api";
 import { nextSelectedIdForAgentFilter, resolveDraftAgentKey } from "@/lib/chat-agent-filter";
 import { shouldSubmitOnKey, useChatSendMode } from "@/lib/chat-send-mode";
 import { formatBytes, formatTokens } from "@/lib/format";
+import { providerBrand } from "@/lib/llm-provider-brand";
 import { getLocalStorageValue, removeLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
 import { updateQuery } from "@/lib/navigation";
 import { isBtwCommand } from "@/lib/side-questions";
@@ -364,7 +365,7 @@ function LLMProfileRow({
             >
               <span className="text-sm">{p.name}</span>
               <span className="text-muted-foreground text-xs">
-                {p.format} · {p.model}
+                {providerBrand(p)} · {p.model}
               </span>
             </button>
           ))}

@@ -28,6 +28,7 @@ import (
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/egress"
 	"github.com/Autumn-27/artex/internal/vedascatalog"
+	"github.com/Autumn-27/artex/llmpolicy"
 	"github.com/Autumn-27/artex/sandbox"
 	"github.com/Autumn-27/artex/server"
 	"github.com/Autumn-27/artex/telemetry"
@@ -343,6 +344,11 @@ func run() int {
 		}
 	} else {
 		server.LogSandboxOffBanner()
+	}
+
+	// Model sizes for every provider come from OpenRouter's public list.
+	if !strings.EqualFold(strings.TrimSpace(os.Getenv("ARTEX_MODEL_CATALOG_REFRESH")), "off") {
+		go llmpolicy.RefreshModelCatalog(ctx)
 	}
 
 	srv := server.New(ctx, mgr, skillDir, *dataDir, keyDir, server.WithSecretScrub(), server.WithTrustedProxies(trusted), server.WithFrameAncestors(frameAncestors), server.WithExecPrivilege(priv), server.WithIsolationStatus(isolation), server.WithSharedBrowser(*sharedBrowser), server.WithSharedBrowserHeaded(*sharedBrowserHeaded), server.WithSharedBrowserLockTimeout(*sharedBrowserLockTimeout), server.WithSandbox(sandboxClient, sandboxCfg.Mode))
