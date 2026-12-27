@@ -120,10 +120,10 @@ import type {
   TaskConstraint,
   TaskCredential,
   TaskCredentialInput,
-  TaskEgressGrant,
   TaskGoal,
   TaskLLMResolutions,
   TaskNode,
+  TaskScopeResponse,
   TaskScopeRow,
   TaskTemplate,
   TokenTotal,
@@ -674,7 +674,7 @@ export const api = {
     post<{ ok: boolean; enabled: boolean }>(`/tasks/${id}/intercept-rules/${ruleId}/toggle`, { enabled }),
 
   // Test scope list of this task (including scopes inherited from source tasks).
-  taskScope: (id: string) => get<{ scope: TaskScopeRow[]; egress: TaskEgressGrant[] }>(`/tasks/${id}/scope`),
+  taskScope: (id: string) => get<TaskScopeResponse>(`/tasks/${id}/scope`),
   // Enforced sandbox egress allowlist + recent proxy decisions of this task (degraded reads stay 200).
   taskEgress: (id: string) => get<TaskEgressView>(`/tasks/${id}/egress`),
   // World model status, counters, calibration and latest surprises of this task (read-only, always 200).

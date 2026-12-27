@@ -412,6 +412,17 @@ export interface WorkspaceFile {
   content?: string;
 }
 
+export interface TaskScopeRisk {
+  tier: "safe" | "caution" | "danger";
+  reason: string;
+}
+
+export interface TaskScopeResponse {
+  scope: TaskScopeRow[];
+  egress: TaskEgressGrant[];
+  risk?: Record<string, TaskScopeRisk>;
+}
+
 // One row of a task's test scope (coverage denominator; coverage scope, not enforced).
 export interface TaskScopeRow {
   id: number;

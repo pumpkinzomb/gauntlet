@@ -14,6 +14,24 @@ function row(overrides) {
   };
 }
 
+test("pending hosts use row IDs for risk and keep the strongest advisory for equivalent hosts", () => {
+  const danger = { tier: "danger", reason: "Review this host" };
+  const pending = pendingScopeApprovals(
+    [
+      row({ id: 42, kind: "ip", net: "203.0.113.7/32" }),
+      row({ id: 15, net: "203.0.113.7/32" }),
+      row({ id: 3, kind: "subdomain", domain: "example.test" }),
+    ],
+    "7",
+    [],
+    { 42: { tier: "caution", reason: "Raw IP" }, 15: danger },
+  );
+  assert.deepEqual(
+    pending.map((entry) => entry.risk),
+    [danger, undefined],
+  );
+});
+
 test("approved rows are excluded", () => {
   const pending = pendingScopeApprovals(
     [

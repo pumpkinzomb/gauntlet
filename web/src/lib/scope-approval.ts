@@ -1,6 +1,6 @@
 // Unapproved task scope rows: the worker's egress stays closed until an operator
 // promotes each one through POST /api/tasks/{id}/scope.
-import type { TaskEgressGrant, TaskScopeRow } from "@/lib/types";
+import type { TaskEgressGrant, TaskScopeRisk, TaskScopeRow } from "@/lib/types";
 
 export type ScopeApproval = {
   key: string;
@@ -8,6 +8,7 @@ export type ScopeApproval = {
   value: string;
   label: string;
   inherited: boolean;
+  risk?: TaskScopeRisk;
 };
 
 // hostMask returns the bare address of a single-host CIDR: IPv4 /32 or IPv6 /128.
@@ -359,6 +360,7 @@ export function pendingScopeApprovals(
   rows: TaskScopeRow[],
   taskId: string,
   egress: TaskEgressGrant[] = [],
+  risks?: Record<string, TaskScopeRisk>,
 ): ScopeApproval[] {
   const ownTaskID = Number(taskId);
   const approved = new Set<string>();
@@ -377,16 +379,23 @@ export function pendingScopeApprovals(
     const grant = enforceableGrant(entry.value);
     if (grant !== null) grants.push(grant);
   }
-  const seen = new Set<string>();
-  const pending: ScopeApproval[] = [];
+  const pending = new Map<string, ScopeApproval>();
+  const severity = { safe: 1, caution: 2, danger: 3 };
   for (const row of rows) {
     if (row.approved_by_operator === true) continue;
     const target = scopeApprovalTarget(row);
     if (!target) continue;
     const key = `${target.kind}:${target.value}`;
-    if (approved.has(key) || scopeGrantCovers(grants, row) || seen.has(key)) continue;
-    seen.add(key);
-    pending.push({
+    if (approved.has(key) || scopeGrantCovers(grants, row)) continue;
+    const risk = risks?.[row.id];
+    const existing = pending.get(key);
+    if (existing) {
+      // Equivalent hosts share one approval. Keep the strongest advisory.
+      if (risk && (!existing.risk || severity[risk.tier] > severity[existing.risk.tier])) existing.risk = risk;
+      continue;
+    }
+    pending.set(key, {
+      risk,
       key,
       kind: target.kind,
       value: target.value,
@@ -394,5 +403,5 @@ export function pendingScopeApprovals(
       inherited: row.task_id !== ownTaskID,
     });
   }
-  return pending;
+  return Array.from(pending.values());
 }
