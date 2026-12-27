@@ -475,6 +475,37 @@ func (l *BudgetLedger) RestoreSpend(spent Spend) {
 	l.mu.Unlock()
 }
 
+// TaskBudget returns the current task-level caps (zero value on a nil ledger).
+func (l *BudgetLedger) TaskBudget() Budget {
+	if l == nil {
+		return NewBudget(0, 0)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.task
+}
+
+// SetTaskBudget replaces the task-level caps on a live ledger so a running task's
+// budget can be raised (or lowered) without a restart. Each dimension follows the
+// NewBudgetWithCost convention: <=0 means Unlimited. When the new caps leave
+// headroom over what has already been spent, a forced wrap-up that had begun is
+// cleared so the task can keep going. Returns the resulting caps; no-op on nil.
+func (l *BudgetLedger) SetTaskBudget(tokens, turns, costMicros int64) Budget {
+	if l == nil {
+		return NewBudget(0, 0)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.task = NewBudgetWithCost(tokens, turns, costMicros)
+	if l.wrapup {
+		rem := l.task.Remaining(l.spent)
+		if rem.Tokens > 0 && rem.Turns > 0 && rem.CostMicros > 0 {
+			l.wrapup = false
+		}
+	}
+	return l.task
+}
+
 // Record meters one task-level call (the planner's own rounds).
 func (l *BudgetLedger) Record(u llm.Usage) {
 	l.RecordWithCost(u, 0)

@@ -1238,6 +1238,8 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "POST /api/tasks/{id}/control", perm.Authenticated, s.control)
 	s.handle(mux, "POST /api/tasks/{id}/retarget", perm.Authenticated, s.retargetTaskHandler)
 	s.handle(mux, "POST /api/tasks/{id}/extend", perm.Authenticated, s.extendTaskHandler)
+	s.handle(mux, "GET /api/tasks/{id}/budget", perm.Authenticated, s.taskBudgetReadHandler)
+	s.handle(mux, "POST /api/tasks/{id}/budget", perm.Authenticated, s.taskBudgetHandler)
 	s.handle(mux, "DELETE /api/tasks/{id}/timeout", perm.Authenticated, s.clearTaskTimeoutHandler)
 	s.handle(mux, "PUT /api/tasks/{id}/llm", perm.Authenticated, s.updateTaskLLMProfiles)
 	s.handle(mux, "GET /api/tasks/{id}/llm/resolution", perm.Authenticated, s.taskLLMResolutionHandler)
@@ -5992,7 +5994,7 @@ func atoiDefault(s string, d int) int {
 	return d
 }
 
-const maxExtendTaskSeconds = 3600
+const maxExtendTaskSeconds = 21600 // up to +6h per call, so the editable time field can make a large single jump
 
 func (s *Server) extendTaskHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -6132,6 +6134,183 @@ func (s *Server) clearTaskTimeoutHandler(w http.ResponseWriter, r *http.Request)
 		"deadline_at":       0,
 		"remaining_seconds": 0,
 	})
+}
+
+// budget director: live per-task run-budget editing. budgetCapToJSON/budgetCostUSD
+// render an Unlimited cap as JSON null so the UI shows an empty (unlimited) field.
+func budgetCapToJSON(v int64) any {
+	if v == agent.Unlimited {
+		return nil
+	}
+	return v
+}
+
+func budgetCostUSD(micros int64) any {
+	if micros == agent.Unlimited {
+		return nil
+	}
+	return float64(micros) / float64(agent.CostMicrosUnit)
+}
+
+func budgetCapLabel(v int64) string {
+	if v == agent.Unlimited {
+		return "unlimited"
+	}
+	return strconv.FormatInt(v, 10)
+}
+
+func budgetCostLabel(micros int64) string {
+	if micros == agent.Unlimited {
+		return "unlimited"
+	}
+	return agent.FormatCostMicros(micros)
+}
+
+func budgetStateJSON(resp map[string]any, state *agent.BudgetState) {
+	if state == nil {
+		return
+	}
+	resp["spent_tokens"] = state.Spent.Tokens
+	resp["spent_turns"] = state.Spent.Turns
+	resp["spent_cost_micros"] = state.Spent.CostMicros
+	resp["remaining_tokens"] = budgetCapToJSON(state.Remaining.Tokens)
+	resp["remaining_turns"] = budgetCapToJSON(state.Remaining.Turns)
+	resp["remaining_cost_micros"] = budgetCapToJSON(state.Remaining.CostMicros)
+	resp["hard_exhausted"] = state.HardExhausted
+}
+
+// taskBudgetReadHandler returns the task's effective run-budget caps (env/default
+// overlaid with any live override) and, when the task is running, its spend so
+// far. GET is safe on a terminal task.
+func (s *Server) taskBudgetReadHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := s.m.Task(id); !ok {
+		writeErr(w, 404, "task not found")
+		return
+	}
+	if s.engine == nil {
+		writeErr(w, 500, "engine unavailable")
+		return
+	}
+	eff, state := s.engine.taskBudgetSnapshot(id)
+	resp := map[string]any{
+		"id":          id,
+		"tokens":      budgetCapToJSON(eff.Tokens),
+		"turns":       budgetCapToJSON(eff.Turns),
+		"cost_micros": budgetCapToJSON(eff.CostMicros),
+		"cost_usd":    budgetCostUSD(eff.CostMicros),
+	}
+	budgetStateJSON(resp, state)
+	writeJSON(w, 200, resp)
+}
+
+// taskBudgetHandler sets a live per-task run-budget override. Each of tokens,
+// turns and cost_usd is optional; a provided field replaces that dimension
+// (0 means unlimited), an omitted field keeps the current override. The change
+// is persisted and, when the task is running, applied to its live ledger without
+// a restart. Rejected on a terminal task.
+func (s *Server) taskBudgetHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	t, ok := s.m.Task(id)
+	if !ok {
+		writeErr(w, 404, "task not found")
+		return
+	}
+	var req struct {
+		Tokens  *int64   `json:"tokens"`
+		Turns   *int64   `json:"turns"`
+		CostUSD *float64 `json:"cost_usd"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if req.Tokens == nil && req.Turns == nil && req.CostUSD == nil {
+		writeErr(w, 400, "provide at least one of tokens, turns, cost_usd")
+		return
+	}
+	const (
+		maxBudgetTokens int64   = 50_000_000_000 // 50B
+		maxBudgetTurns  int64   = 1_000_000
+		maxBudgetCost   float64 = 100_000
+	)
+	if req.Tokens != nil && (*req.Tokens < 0 || *req.Tokens > maxBudgetTokens) {
+		writeErr(w, 400, fmt.Sprintf("tokens must be between 0 (unlimited) and %d", maxBudgetTokens))
+		return
+	}
+	if req.Turns != nil && (*req.Turns < 0 || *req.Turns > maxBudgetTurns) {
+		writeErr(w, 400, fmt.Sprintf("turns must be between 0 (unlimited) and %d", maxBudgetTurns))
+		return
+	}
+	if req.CostUSD != nil && (*req.CostUSD < 0 || *req.CostUSD > maxBudgetCost) {
+		writeErr(w, 400, fmt.Sprintf("cost_usd must be between 0 (unlimited) and %g", maxBudgetCost))
+		return
+	}
+	if isTerminalStatus(s.resolvedTaskStatus(t)) {
+		writeErr(w, 409, "cannot change the budget of a terminal task")
+		return
+	}
+	if s.engine == nil {
+		writeErr(w, 500, "engine unavailable")
+		return
+	}
+	if !s.engine.beginTaskOperation(id) {
+		writeErr(w, 409, "task is being deleted")
+		return
+	}
+	defer s.engine.decInflight(id)
+
+	idn, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		writeErr(w, 400, "invalid task id")
+		return
+	}
+	cur, err := s.m.pg.TaskBudgetOverride(idn)
+	if err != nil {
+		if errors.Is(err, db.ErrTaskNotFound) {
+			writeErr(w, 404, "task not found")
+			return
+		}
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if req.Tokens != nil {
+		v := *req.Tokens
+		cur.Tokens = &v
+	}
+	if req.Turns != nil {
+		v := *req.Turns
+		cur.Turns = &v
+	}
+	if req.CostUSD != nil {
+		v := int64(*req.CostUSD*float64(agent.CostMicrosUnit) + 0.5)
+		cur.CostMicros = &v
+	}
+	eff, state, err := s.engine.SetTaskBudgetOverrideLive(id, cur)
+	if err != nil {
+		if errors.Is(err, db.ErrTaskNotFound) {
+			writeErr(w, 404, "task not found")
+			return
+		}
+		writeErr(w, 500, err.Error())
+		return
+	}
+	s.engine.emitActivity(t, db.Activity{
+		Worker: "system",
+		Kind:   "text",
+		Summary: fmt.Sprintf("Task budget updated (tokens=%s, turns=%s, cost=%s)",
+			budgetCapLabel(eff.Tokens), budgetCapLabel(eff.Turns), budgetCostLabel(eff.CostMicros)),
+	})
+	t.Notify()
+	resp := map[string]any{
+		"id":          id,
+		"tokens":      budgetCapToJSON(eff.Tokens),
+		"turns":       budgetCapToJSON(eff.Turns),
+		"cost_micros": budgetCapToJSON(eff.CostMicros),
+		"cost_usd":    budgetCostUSD(eff.CostMicros),
+	}
+	budgetStateJSON(resp, state)
+	writeJSON(w, 200, resp)
 }
 
 // lessonDistillerProfileEnv names the LLM profile id used to generalize distilled
