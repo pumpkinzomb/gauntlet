@@ -356,3 +356,14 @@ func framedCVELookupError(err error) actool.Result {
 	env := newDataEnvelope()
 	return actool.Errorf(env.intro() + "\n\n" + env.wrap("cve_lookup_status", err.Error()))
 }
+
+// init registers the CVE database host as fixed built-in-tool infrastructure so
+// cve_lookup can reach it in the required sandbox, independent of task scope.
+// Derived from cveLookupBaseURL (single source of truth); a code-owned,
+// read-only exemption that never widens target/attack egress (see
+// sandbox.RegisterBuiltinToolInfraHost).
+func init() {
+	if u, err := url.Parse(cveLookupBaseURL); err == nil && u.Host != "" {
+		sandbox.RegisterBuiltinToolInfraHost(u.Host)
+	}
+}
