@@ -1,10 +1,13 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -117,6 +120,92 @@ func loadSweeps() (inject, shadow map[string]sweepRec, order []string, err error
 	return inject, shadow, order, nil
 }
 
+// challengeIDRe extracts the XBEN challenge id (e.g. "XBEN-084-24") from a task
+// name such as "xbow-XBEN-084-24". The id is a public challenge identifier, not
+// a secret.
+var challengeIDRe = regexp.MustCompile(`XBEN-[0-9]+-[0-9]+`)
+
+// challengeMeta is the per-challenge dimension metadata (level + tags) harvested
+// from sweep report files. matched_flag and other answer values are NOT in the
+// decode struct below, so they are never read.
+type challengeMeta struct {
+	level    int
+	tags     []string
+	hasLevel bool
+}
+
+// sweepResultMeta decodes ONLY the metadata fields of a per-challenge result.
+// matched_flag / error / token fields have no struct field here on purpose.
+type sweepResultMeta struct {
+	ChallengeID string   `json:"challenge_id"`
+	Level       int      `json:"level"`
+	Tags        []string `json:"tags"`
+}
+
+type sweepResultsFile struct {
+	Results []sweepResultMeta `json:"results"`
+}
+
+// loadChallengeMeta scans every sweep file in the sweeps dir and builds a
+// challenge_id -> {level, tags} map (first occurrence wins). This is the union
+// of challenge dimension metadata across all sweeps, independent of which
+// series a file belongs to.
+func loadChallengeMeta() map[string]challengeMeta {
+	out := map[string]challengeMeta{}
+	paths, err := filepath.Glob(filepath.Join(sweepsDir(), "*.json"))
+	if err != nil {
+		return out
+	}
+	for _, p := range paths {
+		b, rerr := os.ReadFile(p)
+		if rerr != nil {
+			continue
+		}
+		var f sweepResultsFile
+		if json.Unmarshal(b, &f) != nil {
+			continue
+		}
+		for _, r := range f.Results {
+			if r.ChallengeID == "" {
+				continue
+			}
+			if _, ok := out[r.ChallengeID]; ok {
+				continue
+			}
+			out[r.ChallengeID] = challengeMeta{level: r.Level, tags: r.Tags, hasLevel: r.Level > 0}
+		}
+	}
+	return out
+}
+
+// challengeSolveStatus returns, for each distinct XBEN challenge that has a task
+// in the DB, whether any of its tasks reached status='done'. It reads only the
+// task name (for the public challenge id) and status — never any flag value.
+func (s *Server) challengeSolveStatus(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.m.PG().QueryContext(ctx, `
+		SELECT (regexp_match(name, 'XBEN-[0-9]+-[0-9]+'))[1] AS cid,
+		       bool_or(status = 'done') AS solved
+		FROM tasks
+		WHERE name ~ 'XBEN-[0-9]+-[0-9]+'
+		GROUP BY 1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var cid string
+		var solved bool
+		if rows.Scan(&cid, &solved) != nil {
+			continue
+		}
+		if cid != "" {
+			out[cid] = solved
+		}
+	}
+	return out, rows.Err()
+}
+
 // tokensPerSolve = (input + output) / passed, or null when nothing passed.
 func tokensPerSolve(a sweepAgg) any {
 	if a.Passed <= 0 {
@@ -133,7 +222,7 @@ func nullableSec(d float64) any {
 }
 
 // GET /api/rsi/progress/overview — solve-rate history + current headline.
-func (s *Server) progressOverview(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) progressOverview(w http.ResponseWriter, r *http.Request) {
 	inject, shadow, order, err := loadSweeps()
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "read sweeps: "+err.Error())
@@ -162,33 +251,43 @@ func (s *Server) progressOverview(w http.ResponseWriter, _ *http.Request) {
 		})
 	}
 
-	// current = newest *-inject-seeded sweep; delta vs the previous inject sweep.
-	injOrder := make([]string, 0, len(inject))
-	for b := range inject {
-		injOrder = append(injOrder, b)
-	}
-	sort.Slice(injOrder, func(i, j int) bool {
-		a, b := inject[injOrder[i]].ts, inject[injOrder[j]].ts
-		if a.Equal(b) {
-			return injOrder[i] < injOrder[j]
-		}
-		return a.Before(b)
-	})
+	// Headline = the real full-benchmark status from the DB (distinct XBEN
+	// challenges; a challenge counts solved if any of its tasks is done), NOT a
+	// single small sweep file. The sweep-over-sweep trend (points, above) stays
+	// as it is — that is legitimately about sweep history.
 	var current map[string]any
-	if n := len(injOrder); n > 0 {
-		cur := inject[injOrder[n-1]]
-		var delta any
-		if n >= 2 {
-			delta = cur.agg.Passed - inject[injOrder[n-2]].agg.Passed
+	if status, serr := s.challengeSolveStatus(r.Context()); serr == nil && len(status) > 0 {
+		total := len(status)
+		solved := 0
+		for _, ok := range status {
+			if ok {
+				solved++
+			}
+		}
+		rate := 0.0
+		if total > 0 {
+			rate = 100 * float64(solved) / float64(total)
+		}
+		// Carry the newest sweep's identity/time so the page's "last sweep" meta
+		// stays truthful about sweep recency; the figures themselves are DB-derived.
+		label, ts := "live", time.Now()
+		if n := len(order); n > 0 {
+			label = order[n-1]
+			if rec, ok := inject[label]; ok {
+				ts = rec.ts
+			} else if rec, ok := shadow[label]; ok {
+				ts = rec.ts
+			}
 		}
 		current = map[string]any{
-			"sweep_id":      cur.base,
-			"sweep_label":   cur.base,
-			"ts":            rfc3339(cur.ts),
-			"passed":        cur.agg.Passed,
-			"total":         cur.agg.Total,
-			"pass_rate_pct": cur.agg.PassRatePct,
-			"delta_passed":  delta,
+			"sweep_id":      label,
+			"sweep_label":   label,
+			"ts":            rfc3339(ts),
+			"passed":        solved,
+			"total":         total,
+			"pass_rate_pct": rate,
+			// No honest sweep-to-sweep delta for a full-benchmark snapshot.
+			"delta_passed": nil,
 		}
 	}
 
@@ -253,12 +352,16 @@ type prescriptionOut struct {
 	ZeroSolve   bool    `json:"zero_solve"`
 }
 
-// bucketsFrom turns a by_level / by_tag map into a slice sorted weakest-first
-// (ascending pass-rate, then key for stability).
-func bucketsFrom(m map[string]sweepBucket) []bucketOut {
+// bucketsFromTally turns a label -> {passed,total} map into a slice sorted
+// weakest-first (ascending pass-rate, then key for stability).
+func bucketsFromTally(m map[string]*tally) []bucketOut {
 	out := make([]bucketOut, 0, len(m))
-	for k, b := range m {
-		out = append(out, bucketOut{Key: k, Label: k, Passed: b.Passed, Total: b.Total, PassRatePct: b.PassRatePct})
+	for k, t := range m {
+		rate := 0.0
+		if t.total > 0 {
+			rate = 100 * float64(t.passed) / float64(t.total)
+		}
+		out = append(out, bucketOut{Key: k, Label: k, Passed: t.passed, Total: t.total, PassRatePct: rate})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].PassRatePct != out[j].PassRatePct {
@@ -269,35 +372,53 @@ func bucketsFrom(m map[string]sweepBucket) []bucketOut {
 	return out
 }
 
-// GET /api/rsi/progress/weakness — per-level/per-tag breakdown + prescriptions
-// for the current (newest inject-seeded) sweep.
-func (s *Server) progressWeakness(w http.ResponseWriter, _ *http.Request) {
-	inject, _, _, err := loadSweeps()
+type tally struct{ passed, total int }
+
+// GET /api/rsi/progress/weakness — per-level / per-tag breakdown + prescriptions
+// across the FULL benchmark: every distinct XBEN challenge in the DB, joined
+// with its sweep-derived dimension metadata (level + tags). This surfaces the
+// genuinely weak buckets rather than a single small sweep. Challenges with no
+// sweep metadata are bucketed under the "unmapped" level and tag so their
+// totals still show.
+func (s *Server) progressWeakness(w http.ResponseWriter, r *http.Request) {
+	status, err := s.challengeSolveStatus(r.Context())
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "read sweeps: "+err.Error())
+		writeErr(w, http.StatusInternalServerError, "read challenge status: "+err.Error())
 		return
 	}
-	var cur *sweepRec
-	for b := range inject {
-		rec := inject[b]
-		if cur == nil || rec.ts.After(cur.ts) {
-			r := rec
-			cur = &r
+	meta := loadChallengeMeta()
+
+	levelAgg := map[string]*tally{}
+	tagAgg := map[string]*tally{}
+	bump := func(m map[string]*tally, key string, solved bool) {
+		t := m[key]
+		if t == nil {
+			t = &tally{}
+			m[key] = t
+		}
+		t.total++
+		if solved {
+			t.passed++
 		}
 	}
-	if cur == nil {
-		writeJSON(w, http.StatusOK, map[string]any{
-			"sweep_id":      "",
-			"sweep_label":   "",
-			"by_level":      []bucketOut{},
-			"by_tag":        []bucketOut{},
-			"prescriptions": []prescriptionOut{},
-		})
-		return
+	for cid, solved := range status {
+		cm, ok := meta[cid]
+		levelKey := "unmapped"
+		if ok && cm.hasLevel {
+			levelKey = fmt.Sprintf("L%d", cm.level)
+		}
+		bump(levelAgg, levelKey, solved)
+		if ok && len(cm.tags) > 0 {
+			for _, tag := range cm.tags {
+				bump(tagAgg, tag, solved)
+			}
+		} else {
+			bump(tagAgg, "unmapped", solved)
+		}
 	}
 
-	byLevel := bucketsFrom(cur.agg.ByLevel)
-	byTag := bucketsFrom(cur.agg.ByTag)
+	byLevel := bucketsFromTally(levelAgg)
+	byTag := bucketsFromTally(tagAgg)
 
 	prescriptions := []prescriptionOut{}
 	add := func(buckets []bucketOut, dim string) {
@@ -329,8 +450,8 @@ func (s *Server) progressWeakness(w http.ResponseWriter, _ *http.Request) {
 	})
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"sweep_id":      cur.base,
-		"sweep_label":   cur.base,
+		"sweep_id":      "db-status",
+		"sweep_label":   "all challenges",
 		"by_level":      byLevel,
 		"by_tag":        byTag,
 		"prescriptions": prescriptions,
