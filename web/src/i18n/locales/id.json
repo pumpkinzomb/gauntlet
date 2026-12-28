@@ -3111,5 +3111,8 @@
   "Save budget": "Simpan anggaran",
   "Add time (minutes)": "Tambah waktu (menit)",
   "Add time": "Tambah waktu",
-  "Enter a whole number from 1 to {max}": "Masukkan bilangan bulat dari 1 hingga {max}"
+  "Enter a whole number from 1 to {max}": "Masukkan bilangan bulat dari 1 hingga {max}",
+  "From the gate warning: approvals off or Turbo on": "Dari peringatan persetujuan: persetujuan nonaktif atau Turbo aktif",
+  "From the gate warning: approvals off or Turbo on, all companies": "Dari peringatan persetujuan: persetujuan nonaktif atau Turbo aktif, semua perusahaan",
+  "Clear filter": "Bersihkan filter"
 }

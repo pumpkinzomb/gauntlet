@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 
 import {
   DndContext,
@@ -129,8 +130,10 @@ import { api } from "@/lib/api";
 import { COVERAGE_PROFILES } from "@/lib/coverage-frontier";
 import { formatBytes, formatTokens } from "@/lib/format";
 import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
+import { updateQuery } from "@/lib/navigation";
 import { setVisibleInterval } from "@/lib/polling";
 import { type SortDirection, useStoredSortPreference } from "@/lib/sort-preference";
+import { GATE_ATTENTION_PARAM, GATE_ATTENTION_VALUE, needsGateAttention } from "@/lib/target-gate-posture";
 import type {
   Company,
   CoverageProfile,
@@ -295,9 +298,22 @@ function compareTasks(left: Task, right: Task, field: TaskSortField, direction: 
   return -compareTaskIDs(left.id, right.id);
 }
 
+// useSearchParams must sit under a Suspense boundary for static export.
 export default function TasksPage() {
+  return (
+    <React.Suspense fallback={null}>
+      <TasksPageInner />
+    </React.Suspense>
+  );
+}
+
+function TasksPageInner() {
+  // Set by the target-gate banner's link: show only the tasks that banner counts.
+  const gateAttention = useSearchParams().get(GATE_ATTENTION_PARAM) === GATE_ATTENTION_VALUE;
   // The sidebar's company switcher: the server returns only the tasks scoped to it.
-  const companyId = useActiveCompanyID();
+  // The banner counts every company's tasks, so its view is not narrowed by the switcher.
+  const activeCompanyId = useActiveCompanyID();
+  const companyId = gateAttention ? null : activeCompanyId;
   const [activeTab, setActiveTab] = useQueryState("tab", "current", ["current", "archived"]);
   const [state, dispatch] = React.useReducer(tasksPageReducer, undefined, () =>
     initTasksPageState(Math.floor(Date.now() / 1000)),
@@ -316,10 +332,16 @@ export default function TasksPage() {
   );
   const { field: sortField, direction: sortDirection } = sortPreference;
 
+  // The gate view starts from cleared filters, so a saved status or category cannot hide the tasks
+  // the banner is about. Filters changed there are not saved; leaving it restores the saved ones.
   React.useEffect(() => {
+    if (gateAttention) {
+      dispatch({ type: "filtersChanged", patch: { query: "", status: "all", category: "all", hydrated: false } });
+      return;
+    }
     const raw = getLocalStorageValue(TASK_FILTER_PREFERENCE_KEY);
-    let status: TaskStatus | "all" | undefined;
-    let category: string | undefined;
+    let status: TaskStatus | "all" = "all";
+    let category = "all";
     if (raw) {
       try {
         const parsed = JSON.parse(raw) as { status?: unknown; category?: unknown };
@@ -337,7 +359,7 @@ export default function TasksPage() {
       }
     }
     dispatch({ type: "filtersHydrated", status, category });
-  }, []);
+  }, [gateAttention]);
 
   React.useEffect(() => {
     if (!filtersHydrated) return;
@@ -350,6 +372,7 @@ export default function TasksPage() {
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
     return tasks.filter((t) => {
+      if (gateAttention && !needsGateAttention(t)) return false;
       if (statusFilter !== "all" && t.status !== statusFilter) return false;
       if (categoryFilter === UNCATEGORIZED_VALUE && t.category_id != null) return false;
       if (
@@ -367,7 +390,7 @@ export default function TasksPage() {
         t.id.toLowerCase().includes(q)
       );
     });
-  }, [tasks, query, statusFilter, categoryFilter]);
+  }, [tasks, query, statusFilter, categoryFilter, gateAttention]);
 
   const sortNowSec = sortField === "duration" ? nowSec : 0;
   const ordered = React.useMemo(() => {
@@ -385,10 +408,10 @@ export default function TasksPage() {
   );
 
   // reset to page 1 whenever filters or ordering change
-  // biome-ignore lint/correctness/useExhaustiveDependencies: both filters intentionally reset pagination.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the filters intentionally reset pagination.
   React.useEffect(() => {
     dispatch({ type: "pagination/pageChanged", page: 1 });
-  }, [query, statusFilter, categoryFilter, sortField, sortDirection]);
+  }, [query, statusFilter, categoryFilter, gateAttention, sortField, sortDirection]);
 
   const paginated = React.useMemo(
     () => ordered.slice((page - 1) * pageSize, page * pageSize),
@@ -423,11 +446,17 @@ export default function TasksPage() {
   // POLL_MS but usually comes back unchanged, and setTasks on an identical payload would
   // re-render the whole page for nothing. Bail out when it matches.
   const lastRef = React.useRef<string>("");
+  // The scope on screen: a response for a scope the user has since left is dropped.
+  const scopeRef = React.useRef(companyId);
+  React.useEffect(() => {
+    scopeRef.current = companyId;
+  }, [companyId]);
 
   const load = React.useCallback(() => {
     api
       .tasks(companyId)
       .then((r) => {
+        if (scopeRef.current !== companyId) return;
         const next = r.tasks.map((t) => (t.id === r.active ? { ...t, active: true } : t));
         const sig = JSON.stringify(next);
         if (sig === lastRef.current) return;
@@ -856,6 +885,19 @@ export default function TasksPage() {
                   </SelectGroup>
                 </SelectContent>
               </Select>
+              {gateAttention && (
+                <div className="flex items-center gap-1 rounded-md border border-warning/40 bg-warning/12 py-0.5 ps-2.5 pe-0.5 text-warning text-xs">
+                  <span>
+                    {activeCompanyId === null
+                      ? t("From the gate warning: approvals off or Turbo on")
+                      : t("From the gate warning: approvals off or Turbo on, all companies")}
+                  </span>
+                  <Button size="sm" variant="ghost" onClick={() => updateQuery({ [GATE_ATTENTION_PARAM]: null })}>
+                    <XIcon data-icon="inline-start" />
+                    {t("Clear filter")}
+                  </Button>
+                </div>
+              )}
               <span className="text-muted-foreground text-xs tabular-nums">
                 {t("{shown}/{total} tasks", { shown: filtered.length, total: tasks.length })}
               </span>

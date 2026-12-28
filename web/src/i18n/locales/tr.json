@@ -3111,5 +3111,8 @@
   "Save budget": "Bütçeyi kaydet",
   "Add time (minutes)": "Süre ekle (dakika)",
   "Add time": "Süre ekle",
-  "Enter a whole number from 1 to {max}": "1 ile {max} arasında bir tam sayı girin"
+  "Enter a whole number from 1 to {max}": "1 ile {max} arasında bir tam sayı girin",
+  "From the gate warning: approvals off or Turbo on": "Onay uyarısından: onaylar kapalı veya Turbo açık",
+  "From the gate warning: approvals off or Turbo on, all companies": "Onay uyarısından: onaylar kapalı veya Turbo açık, tüm şirketler",
+  "Clear filter": "Filtreyi temizle"
 }

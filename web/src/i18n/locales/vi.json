@@ -3111,5 +3111,8 @@
   "Save budget": "Lưu ngân sách",
   "Add time (minutes)": "Thêm thời gian (phút)",
   "Add time": "Thêm thời gian",
-  "Enter a whole number from 1 to {max}": "Nhập số nguyên từ 1 đến {max}"
+  "Enter a whole number from 1 to {max}": "Nhập số nguyên từ 1 đến {max}",
+  "From the gate warning: approvals off or Turbo on": "Từ cảnh báo phê duyệt: phê duyệt đã tắt hoặc Turbo đang bật",
+  "From the gate warning: approvals off or Turbo on, all companies": "Từ cảnh báo phê duyệt: phê duyệt đã tắt hoặc Turbo đang bật, tất cả công ty",
+  "Clear filter": "Xóa bộ lọc"
 }

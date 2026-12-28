@@ -3111,5 +3111,8 @@
   "Save budget": "Enregistrer le budget",
   "Add time (minutes)": "Ajouter du temps (minutes)",
   "Add time": "Ajouter du temps",
-  "Enter a whole number from 1 to {max}": "Saisissez un nombre entier de 1 à {max}"
+  "Enter a whole number from 1 to {max}": "Saisissez un nombre entier de 1 à {max}",
+  "From the gate warning: approvals off or Turbo on": "Depuis l’avertissement de contrôle : approbations désactivées ou Turbo activé",
+  "From the gate warning: approvals off or Turbo on, all companies": "Depuis l’avertissement de contrôle : approbations désactivées ou Turbo activé, toutes les entreprises",
+  "Clear filter": "Effacer le filtre"
 }

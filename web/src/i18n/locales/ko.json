@@ -3124,5 +3124,8 @@
   "Save budget": "예산 저장",
   "Add time (minutes)": "시간 추가 (분)",
   "Add time": "시간 추가",
-  "Enter a whole number from 1 to {max}": "1에서 {max} 사이의 정수를 입력하세요"
+  "Enter a whole number from 1 to {max}": "1에서 {max} 사이의 정수를 입력하세요",
+  "From the gate warning: approvals off or Turbo on": "승인 경고에서 이동: 승인 꺼짐 또는 터보 켜짐",
+  "From the gate warning: approvals off or Turbo on, all companies": "승인 경고에서 이동: 승인 꺼짐 또는 터보 켜짐, 모든 회사",
+  "Clear filter": "필터 지우기"
 }

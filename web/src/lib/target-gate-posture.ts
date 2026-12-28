@@ -1,3 +1,5 @@
+import type { Task } from "@/lib/types";
+
 // A posture read must settle even if a network shim or proxy ignores abort.
 // The request is aborted at the deadline, while the race releases the UI's
 // pending state regardless of when the underlying fetch settles.
@@ -67,6 +69,19 @@ export function createPostureRefresher<T>(
       activeCancel?.();
     },
   };
+}
+
+// The posture banner links to the task list with this query parameter; the list then shows only
+// the tasks the banner counts.
+export const GATE_ATTENTION_PARAM = "attention";
+export const GATE_ATTENTION_VALUE = "gate";
+export const GATE_ATTENTION_HREF = `/function/tasks?${GATE_ATTENTION_PARAM}=${GATE_ATTENTION_VALUE}`;
+
+// needsGateAttention mirrors the posture query (db/target_gate_posture.go): an unfinished task
+// whose target gate is off or whose Turbo mode is on. A field the server left out does not count.
+export function needsGateAttention(task: Pick<Task, "status" | "target_gate" | "turbo">): boolean {
+  if (task.status === "done" || task.status === "failed" || task.status === "timeout") return false;
+  return task.target_gate === false || task.turbo === true;
 }
 
 export type TargetGatePostureCounts = { ungated: number; optedOut: number; turbo: number };

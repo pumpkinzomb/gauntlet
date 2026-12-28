@@ -23,7 +23,7 @@ export type TasksFilters = {
   status: TaskStatusFilter;
   /** "all", the uncategorized sentinel, or a category ID as a string. */
   category: string;
-  /** Set once the saved status/category filters were read from localStorage. */
+  /** Set once the saved status/category filters were read from localStorage; while unset, they are not saved. */
   hydrated: boolean;
 };
 

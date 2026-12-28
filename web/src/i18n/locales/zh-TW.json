@@ -3111,5 +3111,8 @@
   "Save budget": "儲存預算",
   "Add time (minutes)": "增加時間（分鐘）",
   "Add time": "增加時間",
-  "Enter a whole number from 1 to {max}": "請輸入 1 到 {max} 之間的整數"
+  "Enter a whole number from 1 to {max}": "請輸入 1 到 {max} 之間的整數",
+  "From the gate warning: approvals off or Turbo on": "來自審批警告：審批已關閉或 Turbo 已開啟",
+  "From the gate warning: approvals off or Turbo on, all companies": "來自審批警告：審批已關閉或 Turbo 已開啟，所有公司",
+  "Clear filter": "清除篩選"
 }
