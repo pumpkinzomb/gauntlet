@@ -328,7 +328,8 @@ worker tetap terbatas pada intent yang diklaimnya.
   mengalahkannya), dan persetujuan bawaan untuk perubahan persisten (custom tool, MCP server, skill).
   Mematikan Turbo menghentikan keputusan otomatis berikutnya; keputusan yang sudah tercatat dan pin-nya
   tetap ada sampai dicabut. Setiap switch dicatat di riwayat aktivitas tugas seperti perubahan gerbang.
-- **Anggaran**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` membatasi satu tugas penuh
+- **Anggaran**: anggaran token tugas default (`POST /api/config/default-budget`, disimpan di
+  database) dan `ARTEX_TASK_BUDGET_TURNS` membatasi satu tugas penuh
   (planner dan worker); `ARTEX_INTENT_BUDGET_TOKENS` / `ARTEX_INTENT_BUDGET_TURNS` membatasi satu run
   worker. Mendekati batas, tugas masuk wrap-up paksa; worker tidak dimulai jika sisa anggaran tidak
   menutupinya. Satu putaran planner normal hanya dimulai jika sisa anggaran menutup estimasi planner
@@ -823,10 +824,14 @@ dipakai ulang untuk evidence dan exchange kutipan yang sama, replay yang tidak b
 lagi pada laporan berikutnya, dan satu temuan mendapat paling banyak 32 request replay, termasuk
 retry, sampai server di-restart.
 
-**Anggaran run (aktif secara default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` membatasi
+**Anggaran run (aktif secara default)**: anggaran token tugas default dan `ARTEX_TASK_BUDGET_TURNS` membatasi
 total belanja satu tugas (putaran planner dan worker); `ARTEX_INTENT_BUDGET_TOKENS` /
 `ARTEX_INTENT_BUDGET_TURNS` membatasi satu run worker; varian `_COST` membatasi biaya. Variabel yang tidak
-diset (atau tidak valid) memakai default bawaan, dan `0` menghapus batas itu:
+diset (atau tidak valid) memakai default bawaan, dan `0` menghapus batas itu. Anggaran token
+tugas default disimpan di database, bukan di env var: baca dengan `GET /api/config/default-budget` dan ubah dengan
+`POST /api/config/default-budget` (`{"tokens": 40000000}`, 1 sampai 10^12). Tidak perlu restart dan berlaku
+saat anggaran tugas berikutnya dibuat; tugas yang sedang berjalan mempertahankan batasnya, yang diubah
+lewat `POST /api/tasks/{id}/budget`:
 
 | Batas | Token | Turn | Biaya |
 | --- | --- | --- | --- |

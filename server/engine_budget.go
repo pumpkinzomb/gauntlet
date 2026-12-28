@@ -16,13 +16,14 @@ import (
 )
 
 // Hierarchical run budgets (agent/budget.go), on with built-in defaults that the
-// ARTEX_*_BUDGET_* env vars override. Every helper here is a no-op when budgetFor
-// returns nil, which takes an explicit 0 for every cap.
+// default_task_budget_tokens setting (task tokens) and the ARTEX_*_BUDGET_* env
+// vars (every other cap) override. Every helper here is a no-op when budgetFor
+// returns nil, which takes an unlimited value for every cap.
 
 const profilePricingCacheTTL = 30 * time.Second
 
-// budgetFor returns the task's budget ledger, created on first use from the env
-// and the built-in defaults; nil when every cap is set to 0 (passthrough).
+// budgetFor returns the task's budget ledger, created on first use from the
+// configured and built-in defaults; nil when every cap is unlimited (passthrough).
 func (e *Engine) budgetFor(taskID string) (*agent.BudgetLedger, error) {
 	if v, ok := e.budgets.Load(taskID); ok {
 		l := v.(*agent.BudgetLedger)

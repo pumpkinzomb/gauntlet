@@ -369,6 +369,14 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 			}
 			return a.WrapupMaxTurns, true
 		})
+		// Wire the DB-stored default task token budget. Missing / invalid → built-in default.
+		agent.SetDefaultTaskBudgetTokensOverride(func() (int64, bool) {
+			n, ok, err := storedDefaultTaskBudgetTokens(m.pg)
+			if err != nil {
+				log.Printf("[budget] read %s: %v", settingDefaultTaskBudgetTokens, err)
+			}
+			return n, ok
+		})
 		// Wire DB-stored TASK-TIMEOUT wrap-up prompt/turns (worker/planner). Empty/0 → default.
 		agent.SetWrapupTaskTimeoutOverride(func(key string) (string, bool) {
 			a, err := m.pg.GetAgentByKey(key)
@@ -1240,6 +1248,8 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "POST /api/tasks/{id}/extend", perm.Authenticated, s.extendTaskHandler)
 	s.handle(mux, "GET /api/tasks/{id}/budget", perm.Authenticated, s.taskBudgetReadHandler)
 	s.handle(mux, "POST /api/tasks/{id}/budget", perm.Authenticated, s.taskBudgetHandler)
+	s.handle(mux, "GET /api/config/default-budget", perm.Authenticated, s.defaultBudgetReadHandler)
+	s.handle(mux, "POST /api/config/default-budget", perm.Authenticated, s.defaultBudgetHandler)
 	s.handle(mux, "DELETE /api/tasks/{id}/timeout", perm.Authenticated, s.clearTaskTimeoutHandler)
 	s.handle(mux, "PUT /api/tasks/{id}/llm", perm.Authenticated, s.updateTaskLLMProfiles)
 	s.handle(mux, "GET /api/tasks/{id}/llm/resolution", perm.Authenticated, s.taskLLMResolutionHandler)

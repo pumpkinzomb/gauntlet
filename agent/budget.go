@@ -27,9 +27,10 @@ import (
 // Unlimited is the cap of a dimension with no budget (env value explicitly 0).
 const Unlimited int64 = math.MaxInt64
 
-// Built-in budgets, used per dimension when its ARTEX_*_BUDGET_* env var is
-// unset. Without them a task that never reaches its goal runs until someone
-// notices: one SSTI benchmark task burned about 21M tokens that way.
+// Built-in budgets, used per dimension when it is not configured (the task token
+// cap in the DB settings, the others by their ARTEX_*_BUDGET_* env var).
+// Without them a task that never reaches its goal runs until someone notices: one
+// SSTI benchmark task burned about 21M tokens that way.
 //
 // Tokens are input + output as llm_usage records them (cache reads included), so
 // they grow with context size times turns. 5M per task is under a quarter of
@@ -296,11 +297,46 @@ func FormatCostMicros(micros int64) string {
 	return fmt.Sprintf("%s%d.%s", sign, whole, fracStr)
 }
 
-// BudgetsFromEnvOrDefault reads ARTEX_TASK_BUDGET_{TOKENS,TURNS,COST} and
-// ARTEX_INTENT_BUDGET_{TOKENS,TURNS,COST} (with ARTEX_TASK_BUDGET_USD and
-// ARTEX_INTENT_BUDGET_USD as fallback aliases when *_COST is unset). Each
-// dimension is read on its own: unset, empty or invalid keeps the built-in
-// default, so a typo never removes a cap; an explicit 0 means Unlimited.
+// defaultTaskBudgetTokensOverride, if set, returns the admin-configured default
+// task token budget and whether a positive one exists. Wired by the server to the
+// settings table. nil / ≤0 → the built-in DefaultTaskBudgetTokens is used.
+var (
+	defaultTaskBudgetTokensMu       sync.RWMutex
+	defaultTaskBudgetTokensOverride func() (int64, bool)
+)
+
+// SetDefaultTaskBudgetTokensOverride installs (or, with nil, removes) the
+// DefaultTaskBudgetTokensOverride hook.
+func SetDefaultTaskBudgetTokensOverride(fn func() (int64, bool)) {
+	defaultTaskBudgetTokensMu.Lock()
+	defaultTaskBudgetTokensOverride = fn
+	defaultTaskBudgetTokensMu.Unlock()
+}
+
+// DefaultTaskBudgetTokensOverride returns the current hook, or nil when none is set.
+func DefaultTaskBudgetTokensOverride() func() (int64, bool) {
+	defaultTaskBudgetTokensMu.RLock()
+	defer defaultTaskBudgetTokensMu.RUnlock()
+	return defaultTaskBudgetTokensOverride
+}
+
+// resolveDefaultTaskBudgetTokens applies the hook over the built-in default.
+func resolveDefaultTaskBudgetTokens() int64 {
+	if override := DefaultTaskBudgetTokensOverride(); override != nil {
+		if n, ok := override(); ok && n > 0 {
+			return n
+		}
+	}
+	return DefaultTaskBudgetTokens
+}
+
+// BudgetsFromEnvOrDefault takes the task token cap from
+// DefaultTaskBudgetTokensOverride (else the built-in default) and reads
+// ARTEX_TASK_BUDGET_{TURNS,COST} and ARTEX_INTENT_BUDGET_{TOKENS,TURNS,COST}
+// (with ARTEX_TASK_BUDGET_USD and ARTEX_INTENT_BUDGET_USD as fallback aliases
+// when *_COST is unset). Each env dimension is read on its own: unset, empty or
+// invalid keeps the built-in default, so a typo never removes a cap; an
+// explicit 0 means Unlimited.
 func BudgetsFromEnvOrDefault() (task, intent Budget) {
 	count := func(k string, def int64) int64 {
 		n, err := strconv.ParseInt(strings.TrimSpace(os.Getenv(k)), 10, 64)
@@ -323,7 +359,7 @@ func BudgetsFromEnvOrDefault() (task, intent Budget) {
 		return def
 	}
 	return NewBudgetWithCost(
-			count("ARTEX_TASK_BUDGET_TOKENS", DefaultTaskBudgetTokens),
+			resolveDefaultTaskBudgetTokens(),
 			count("ARTEX_TASK_BUDGET_TURNS", DefaultTaskBudgetTurns),
 			cost("ARTEX_TASK_BUDGET_COST", "ARTEX_TASK_BUDGET_USD", DefaultTaskBudgetCostMicros),
 		),
