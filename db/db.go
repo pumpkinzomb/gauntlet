@@ -905,6 +905,16 @@ var builtinSkillVisibility = map[string][]string{
 	"password-cracking":       {"pentest", "worker"},
 	"post-exploitation":       {"pentest", "worker"},
 	"social-engineering":      {"pentest", "worker"},
+	"gauntlet-web-engine":     {"pentest", "worker"},
+	"http-desync":             {"pentest", "worker"},
+	"client-side-web":         {"pentest", "worker"},
+	"crypto-attacks":          {"pentest", "worker"},
+	"deserialization":         {"pentest", "worker"},
+	"forensics":               {"pentest", "worker"},
+	"binary-exploitation":     {"pentest", "worker"},
+	"container-escape":        {"pentest", "worker"},
+	"race-conditions":         {"pentest", "worker"},
+	"steganography":           {"pentest", "worker"},
 }
 
 // seedBuiltinSkillVisibility binds the shipped built-in skills to their default
