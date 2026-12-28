@@ -194,6 +194,9 @@ services:
       # Mount skills/ from the project root into the container (overriding the image's built-in /app/skills);
       # skill changes require no image rebuild — the container reads the host copy.
       - ./skills:/app/skills
+      # Benchmark sweep results (read-only) for the RSI Progress dashboard. Aggregate/metadata
+      # fields only are parsed server-side; flag/answer values in these files are never read.
+      - ./.work/bench-results:/app/sweeps:ro
     logging: *default-logging
     restart: unless-stopped
 

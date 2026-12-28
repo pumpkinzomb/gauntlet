@@ -2204,3 +2204,94 @@ export interface InterceptPendingSummary {
   total: number;
   agents: { agent_name: string; count: number }[];
 }
+
+// ---- RSI Progress dashboard (System → Progress) ----
+// Which series the solve-rate / efficiency charts show: both, the seeded
+// (lessons injected) run, or the shadow baseline alone.
+export type Series = "both" | "inject" | "shadow";
+// Which efficiency metric the Efficiency panel plots.
+export type EffMetric = "tokens" | "duration";
+
+// One point on the solve-rate history (one benchmark sweep). pass-rate values
+// are 0..100; either series may be null if that run is missing for the sweep.
+export interface SolvePoint {
+  sweep_id: string;
+  sweep_label: string;
+  ts: string;
+  inject: number | null;
+  shadow: number | null;
+}
+
+export interface ProgressOverview {
+  current: {
+    sweep_id: string;
+    sweep_label: string;
+    ts: string;
+    passed: number;
+    total: number;
+    pass_rate_pct: number;
+    delta_passed: number | null;
+  } | null;
+  sweeps_recorded: number;
+  points: SolvePoint[];
+}
+
+// One point on the efficiency history. All metric fields may be null when the
+// corresponding run is absent. tokens_per_solve = total_tokens / passed.
+export interface EfficiencyPoint {
+  sweep_id: string;
+  sweep_label: string;
+  ts: string;
+  inject_tokens_per_solve: number | null;
+  shadow_tokens_per_solve: number | null;
+  inject_median_duration_sec: number | null;
+  shadow_median_duration_sec: number | null;
+}
+
+export interface ProgressEfficiency {
+  points: EfficiencyPoint[];
+}
+
+// Cumulative lesson-library growth over time plus live totals.
+export interface LessonGrowth {
+  totals: {
+    positive: number;
+    negative: number;
+    caution: number;
+    injected: number;
+  };
+  cumulative: {
+    date: string;
+    positive: number;
+    negative: number;
+    caution: number;
+  }[];
+}
+
+// A per-level or per-tag solve breakdown for the weakness panel.
+export interface Bucket {
+  key: string;
+  label: string;
+  passed: number;
+  total: number;
+  pass_rate_pct: number;
+}
+
+// A server-computed "supplement here next" recommendation, weakest first.
+export interface Prescription {
+  key: string;
+  dimension: "level" | "tag";
+  label: string;
+  passed: number;
+  total: number;
+  pass_rate_pct: number;
+  zero_solve: boolean;
+}
+
+export interface WeaknessView {
+  sweep_id: string;
+  sweep_label: string;
+  by_level: Bucket[];
+  by_tag: Bucket[];
+  prescriptions: Prescription[];
+}

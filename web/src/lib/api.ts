@@ -73,6 +73,7 @@ import type {
   JudgeConfig,
   JudgeUsage,
   Lesson,
+  LessonGrowth,
   LLMModelLimits,
   LLMModelWindow,
   LLMPoolStatus,
@@ -91,9 +92,12 @@ import type {
   NotificationDelivery,
   NotificationFilter,
   NotificationMeta,
+  ProgressEfficiency,
+  ProgressOverview,
   PromptVar,
   PromptVersion,
   ProxyPoolEntry,
+  Series,
   SessionTokenUsage,
   Settings,
   Severity,
@@ -144,6 +148,7 @@ import type {
   TrafficStreamDirection,
   TrafficStreamPage,
   UsageStats,
+  WeaknessView,
   WorkspaceFile,
   WorkspaceListing,
 } from "@/lib/types";
@@ -1759,6 +1764,32 @@ export const api = {
       limit: r.limit ?? 0,
     }));
   },
+
+  // ---- RSI progress dashboard (System → Progress) ----
+  // series: "both" | "inject" | "shadow" — controls which solve-rate / efficiency runs are returned.
+  progressOverview: (series: Series) =>
+    get<ProgressOverview>(`/rsi/progress/overview?series=${series}`).then((r) => ({
+      current: r.current ?? null,
+      sweeps_recorded: r.sweeps_recorded ?? 0,
+      points: arr(r.points),
+    })),
+  progressEfficiency: (series: Series) =>
+    get<ProgressEfficiency>(`/rsi/progress/efficiency?series=${series}`).then((r) => ({
+      points: arr(r.points),
+    })),
+  progressLessons: () =>
+    get<LessonGrowth>("/rsi/progress/lessons").then((r) => ({
+      totals: r.totals ?? { positive: 0, negative: 0, caution: 0, injected: 0 },
+      cumulative: arr(r.cumulative),
+    })),
+  progressWeakness: () =>
+    get<WeaknessView>("/rsi/progress/weakness").then((r) => ({
+      sweep_id: r.sweep_id ?? "",
+      sweep_label: r.sweep_label ?? "",
+      by_level: arr(r.by_level),
+      by_tag: arr(r.by_tag),
+      prescriptions: arr(r.prescriptions),
+    })),
 
   // ---- visibility (MCP resource side) ---- (agent ids are strings per spec)
   resourceVisibility: (kind: string, id: number) =>
