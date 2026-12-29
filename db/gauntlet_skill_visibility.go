@@ -43,6 +43,7 @@ var gauntletSkillVisibility = map[string][]string{
 	"container-escape":    {"pentest", "worker"},
 	"race-conditions":     {"pentest", "worker"},
 	"steganography":       {"pentest", "worker"},
+	"exploit-chaining":    {"pentest", "worker"},
 }
 
 // init merges GAUNTLET's skill-visibility bindings into the upstream
