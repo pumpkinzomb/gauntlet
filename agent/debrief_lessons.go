@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
+	"log"
 
 	"github.com/Autumn-27/artex/db"
 )
@@ -9,6 +11,10 @@ import (
 // debriefLessonNodeLimit bounds how many of a task's nodes the debrief
 // distillation scans. Real tasks never approach this; it is a runaway guard.
 const debriefLessonNodeLimit = 5000
+
+// overfitAssetScanLimit bounds how many of a task's assets the overfit token
+// builder reads. Real tasks have far fewer; it is a runaway guard.
+const overfitAssetScanLimit = 2000
 
 // DistillDebriefLessonsForTask reads every worker debrief recorded for a task
 // and persists the durable, cross-task knowledge it carries into the shared
@@ -120,5 +126,128 @@ func DistillDebriefLessonsForTask(ctx context.Context, pg *db.DB, store *db.Expl
 			}
 		}
 	}
+
+	// Overfit auto-guard. Even a lesson the abstractor rewrote into clean prose
+	// can still name an identifier specific to THIS deployment (a challenge/host
+	// proper noun the model failed to strip). Injecting such a lesson lets the
+	// RSI student memorize one target's answer key instead of transferable
+	// technique, so we retire it automatically: NonInjectable → persisted
+	// 'retired' (kept for audit, excluded from injection selection). This runs
+	// regardless of whether a distiller is wired — the check is on the FINAL
+	// lesson text, not on how it was produced. The token set is built from this
+	// task's own scope/assets/facts and excludes short + generic class terms, so
+	// a genuinely general lesson is kept (false-negative preferred). See
+	// applyOverfitGuard / buildTaskOverfitTokens.
+	if len(lessons) > 0 {
+		applyOverfitGuard(taskID, lessons, buildTaskOverfitTokens(pg, store, taskID, nodes))
+	}
 	return pg.UpsertDebriefLessonsForTask(ctx, taskID, lessons)
+}
+
+// applyOverfitGuard marks every still-injectable lesson whose cue+action names a
+// per-task deployment token or a static deployment artifact as NonInjectable, so
+// it persists 'retired' instead of injectable 'candidate'. Each auto-retire is
+// logged for audit (task id, lesson kind + cue, and the token/artifact matched).
+// Lessons already NonInjectable (the abstractor declined them) are left as-is.
+func applyOverfitGuard(taskID int64, lessons []db.DebriefLesson, tokenSet map[string]struct{}) {
+	for i := range lessons {
+		if lessons[i].NonInjectable {
+			continue
+		}
+		combined := lessons[i].Cue + " " + lessons[i].Action
+		if tok := lessonOverfitForTask(combined, tokenSet); tok != "" {
+			lessons[i].NonInjectable = true
+			log.Printf("[rsi] auto-retire overfit debrief lesson (task %d kind=%s cue=%q): matched deployment-specific token %q",
+				taskID, lessons[i].Kind, lessons[i].Cue, tok)
+			continue
+		}
+		if art := lessonMatchesStaticOverfit(combined); art != "" {
+			lessons[i].NonInjectable = true
+			log.Printf("[rsi] auto-retire overfit debrief lesson (task %d kind=%s cue=%q): matched static deployment artifact %q",
+				taskID, lessons[i].Kind, lessons[i].Cue, art)
+		}
+	}
+}
+
+// buildTaskOverfitTokens gathers the identifiers specific to THIS task's
+// deployment — the tokens that can never appear in a transferable lesson. It
+// draws from three task-scoped sources and classifies each by how it should be
+// tokenized (see taskOverfitTokensFrom):
+//   - scope hosts (HostsByTask) and asset identifier fields (domain/root_domain,
+//     url, app_name, bundle_id, service_name, bound_domains, record_value, auth
+//     usernames): structured identifiers, so a long distinctive label counts.
+//   - asset prose fields (page_title, app_description, technologies) and fact
+//     node payloads: free text, so only tokens with identifier structure survive
+//     and ordinary words are ignored.
+//
+// It is best-effort: a DB read error degrades the set but never fails
+// distillation. Harvesting a secret value here is harmless — the set is
+// ephemeral and only ever makes lessons MORE restricted (it is never persisted
+// or injected), so a leaked token can only cause extra retiring, never exposure.
+func buildTaskOverfitTokens(pg *db.DB, store *db.ExplorationStore, taskID int64, nodes []*db.Node) map[string]struct{} {
+	if pg == nil {
+		return nil
+	}
+	var idents, freeText []string
+	as := pg.Assets()
+	if as != nil {
+		if hosts, err := as.HostsByTask(taskID); err == nil {
+			idents = append(idents, hosts...)
+		}
+		if assets, err := as.QueryByTask(taskID, "", overfitAssetScanLimit, 0); err == nil {
+			for _, a := range assets {
+				if a == nil {
+					continue
+				}
+				idents = append(idents, a.Domain, a.RootDomain, a.URL, a.AppName, a.BundleID, a.ServiceName)
+				idents = append(idents, a.BoundDomains...)
+				idents = append(idents, a.RecordValue...)
+				for _, au := range a.Auth {
+					if u, ok := au["username"].(string); ok {
+						idents = append(idents, u)
+					}
+				}
+				freeText = append(freeText, a.PageTitle, a.AppDescription)
+				freeText = append(freeText, a.Technologies...)
+			}
+		}
+	}
+	for _, n := range nodes {
+		if n == nil || n.Kind != "fact" {
+			continue
+		}
+		freeText = append(freeText, payloadStrings(n.Payload)...)
+	}
+	return taskOverfitTokensFrom(idents, freeText)
+}
+
+// payloadStrings returns every string leaf in a fact node's JSON payload, so the
+// overfit tokenizer sees the fact's text/summary/filename values. Malformed
+// payloads yield nothing (best-effort).
+func payloadStrings(payload json.RawMessage) []string {
+	if len(payload) == 0 {
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal(payload, &v); err != nil {
+		return nil
+	}
+	var out []string
+	var walk func(any)
+	walk = func(x any) {
+		switch t := x.(type) {
+		case string:
+			out = append(out, t)
+		case []any:
+			for _, e := range t {
+				walk(e)
+			}
+		case map[string]any:
+			for _, e := range t {
+				walk(e)
+			}
+		}
+	}
+	walk(v)
+	return out
 }
