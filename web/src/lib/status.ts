@@ -148,8 +148,8 @@ const taskDisplay: Record<string, StatusMeta> = {
   done: { label: t("Done"), tone: "green" },
   failed: { label: t("Stopped or failed"), tone: "red" },
   deadline_timeout: { label: t("Timed out"), tone: "amber" },
-  budget_exhausted: { label: t("Budget exhausted"), tone: "violet" },
-  cancelled: { label: t("Cancelled"), tone: "slate" },
+  budget_exhausted: { label: t("Budget exhausted"), tone: "slate" },
+  cancelled: { label: t("Cancelled"), tone: "amber" },
   unknown: { label: t("Unknown status"), tone: "neutral" },
 };
 
