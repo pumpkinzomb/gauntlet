@@ -1249,6 +1249,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "PATCH /api/tasks/{id}/constraints/{cid}", perm.Authenticated, s.editConstraint)    // constraint management: edit a constraint
 	s.handle(mux, "DELETE /api/tasks/{id}/constraints/{cid}", perm.Authenticated, s.deleteConstraint) // constraint management: delete a constraint
 	s.handle(mux, "POST /api/tasks/{id}/control", perm.Authenticated, s.control)
+	s.handle(mux, "POST /api/tasks/{id}/cancel", perm.Authenticated, s.cancel)
 	s.handle(mux, "POST /api/tasks/{id}/retarget", perm.Authenticated, s.retargetTaskHandler)
 	s.handle(mux, "POST /api/tasks/{id}/extend", perm.Authenticated, s.extendTaskHandler)
 	s.handle(mux, "GET /api/tasks/{id}/budget", perm.Authenticated, s.taskBudgetReadHandler)
@@ -1791,6 +1792,24 @@ func (s *Server) control(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, result)
+}
+
+// cancel settles a task as operator-cancelled (status=cancelled,
+// end_reason=operator_cancelled). It is idempotent and distinct from a budget
+// cut; the response is the committed TaskDTO so the client can render the
+// resolved display_status without a refetch.
+func (s *Server) cancel(w http.ResponseWriter, r *http.Request) {
+	t, ok := s.m.Task(r.PathValue("id"))
+	if !ok {
+		writeErr(w, 404, "task not found")
+		return
+	}
+	if _, err := s.applyTaskCancel(t); err != nil {
+		writeErr(w, 409, err.Error())
+		return
+	}
+	dto := taskDTO(t, s.resolvedTaskStatus(t))
+	writeJSON(w, 200, dto)
 }
 
 // controlIntent pauses, resumes, or cancels one local worker intent. A running

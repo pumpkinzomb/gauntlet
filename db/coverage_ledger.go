@@ -38,6 +38,15 @@ const (
 // per run: a revive to running clears it (ApplyTaskAdmission, SetStatus).
 const EndReasonBudget = "budget"
 
+// EndReasonDeadline is the tasks.end_reason of a run settled by the wall-clock
+// deadline (not budget). EndReasonOperatorCancelled is the end_reason of a task
+// stopped by an explicit POST /api/tasks/{id}/cancel. Both are per-run like
+// EndReasonBudget: a revive to running clears them.
+const (
+	EndReasonDeadline          = "deadline"
+	EndReasonOperatorCancelled = "operator_cancelled"
+)
+
 // Ledger field limits (characters, after normalisation). Over a limit the write
 // is refused, never truncated.
 const (

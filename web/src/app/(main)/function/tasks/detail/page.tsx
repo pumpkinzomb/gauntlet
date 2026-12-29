@@ -51,6 +51,7 @@ import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatTokens } from "@/lib/format";
 import { setVisibleInterval } from "@/lib/polling";
+import { displayEndReason, isTerminalTaskStatus, resolveTaskDisplayStatus } from "@/lib/status";
 import type { LLMProfile, Task } from "@/lib/types";
 
 import { ScopeApprovalBanner } from "./_components/scope-approval-banner";
@@ -113,7 +114,7 @@ function TaskLLMControl({ task, profiles, onUpdated }: { task: Task; profiles: L
   const exhausted = task.llm_failover_state === "chain_exhausted";
   // The chain can be edited in any state, terminal included: after the task ends the main agent conversation still uses this chain,
   // and a broken model on it must be replaceable, or a completed task could no longer be interacted with.
-  const terminal = ["done", "failed", "timeout"].includes(task.status);
+  const terminal = isTerminalTaskStatus(task.status);
   // A null active profile on an exhausted, non-empty chain is a persisted end
   // cursor. Keep the status display honest; choosing the first profile is only
   // the editor's reset draft and does not mean it is currently active.
@@ -370,7 +371,7 @@ function TaskDetailInner() {
   }, [load]);
 
   async function togglePause() {
-    if (task && ["done", "failed", "timeout"].includes(task.status)) return;
+    if (task && isTerminalTaskStatus(task.status)) return;
     const next = !paused;
     try {
       await api.controlTask(id, next ? "pause" : "resume");
@@ -398,7 +399,7 @@ function TaskDetailInner() {
   }
 
   async function extendTaskTimeout(seconds: number): Promise<boolean> {
-    if (!task || ["done", "failed", "timeout"].includes(task.status)) return false;
+    if (!task || isTerminalTaskStatus(task.status)) return false;
     try {
       await api.extendTask(id, seconds);
       toast.success(t("Task extended by +{minutes}m", { minutes: Math.round(seconds / 60) }));
@@ -441,7 +442,9 @@ function TaskDetailInner() {
   }
 
   const completed = task.status === "done";
-  const terminal = ["done", "failed", "timeout"].includes(task.status);
+  const terminal = isTerminalTaskStatus(task.status);
+  const taskDisplay =
+    task.display_status ?? resolveTaskDisplayStatus(task.status, displayEndReason(task.status, task.end_reason ?? ""));
   const archiveLifecycleEligible = terminal || paused || task.status === "paused";
   const canArchive = archiveLifecycleEligible && !task.archive_blocked_by_task_id;
   let archiveDisabledReason = task.queued
@@ -460,11 +463,13 @@ function TaskDetailInner() {
       : null;
   const engineMode = paused ? "paused" : (task.engine_mode ?? "idle");
   let controlVariant: "default" | "secondary" | "outline" = "outline";
-  let controlIcon = <PauseIcon data-icon="inline-start" />;
+  let controlIcon: React.ReactNode = <PauseIcon data-icon="inline-start" />;
   let controlLabel = t("Pause");
   if (terminal) {
     controlVariant = "secondary";
-    controlIcon = <CheckIcon data-icon="inline-start" />;
+    // The check mark reads as success; show it only for a genuinely completed
+    // task. Failed, timed-out and operator-cancelled endings get no icon.
+    controlIcon = completed ? <CheckIcon data-icon="inline-start" /> : null;
     controlLabel = completed ? t("Completed") : t("Ended");
   } else if (paused) {
     controlVariant = "default";
@@ -507,7 +512,7 @@ function TaskDetailInner() {
           </code>
           <Separator orientation="vertical" className="mx-1 hidden h-4 sm:block" />
           <TaskLLMControl task={task} profiles={profiles} onUpdated={load} />
-          <StatusText domain={terminal ? "task" : "engine"} value={terminal ? task.status : engineMode} />
+          <StatusText domain={terminal ? "taskDisplay" : "engine"} value={terminal ? taskDisplay : engineMode} />
           {planning && (
             <>
               <Tooltip>

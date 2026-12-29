@@ -7,14 +7,13 @@ import { ChevronRightIcon, ShieldCheckIcon } from "lucide-react";
 import { Panel } from "@/components/panel";
 import { StatusText } from "@/components/status-text";
 import { t } from "@/i18n";
-import { statusMeta, type Tone } from "@/lib/status";
+import { isTerminalTaskStatus, statusMeta, type Tone } from "@/lib/status";
 import type { InterceptPending, Settings, Stats, Task } from "@/lib/types";
 
 import type { FindingCounts, SourceState } from "../_state/dashboard-page.reducer";
 import { formatRelative, known, StaleMark, Unknown } from "./source-state";
 
 const APPROVALS_SHOWN = 4;
-const TERMINAL = ["done", "failed", "timeout"];
 
 type AttentionRow = {
   key: string;
@@ -74,7 +73,7 @@ export function AttentionPanel({
     });
   }
   for (const task of tasks) {
-    if (TERMINAL.includes(task.status)) continue;
+    if (isTerminalTaskStatus(task.status)) continue;
     const exhausted = task.llm_failover_state === "chain_exhausted";
     if (!exhausted && !task.stalled && task.engine_mode !== "stalled") continue;
     rows.push({

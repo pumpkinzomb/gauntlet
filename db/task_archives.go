@@ -68,6 +68,8 @@ type TaskArchive struct {
 	TaskDescription         string          `json:"task_description"`
 	TaskGoal                string          `json:"task_goal"`
 	OriginalStatus          string          `json:"original_status"`
+	OriginalEndReason       string          `json:"original_end_reason,omitempty"`
+	OriginalDisplayStatus   string          `json:"original_display_status,omitempty"`
 	CategoryIDSnapshot      *int64          `json:"category_id,omitempty"`
 	CategoryNameSnapshot    string          `json:"category_name,omitempty"`
 	SourceTaskIDs           []int64         `json:"source_task_ids"`
@@ -154,7 +156,8 @@ func scanTaskArchive(sc interface{ Scan(...any) error }) (*TaskArchive, error) {
 		&item.ID, &item.TaskID, &item.State, &item.Phase, &item.Progress, &item.Error,
 		&item.Warnings, &item.FormatVersion, &item.ArchivePath, &item.SHA256,
 		&item.OriginalSize, &item.CompressedSize, &item.TaskName, &item.TaskDescription,
-		&item.TaskGoal, &item.OriginalStatus, &item.CategoryIDSnapshot,
+		&item.TaskGoal, &item.OriginalStatus, &item.OriginalEndReason,
+		&item.OriginalDisplayStatus, &item.CategoryIDSnapshot,
 		&item.CategoryNameSnapshot, &sources, &item.RemainingTimeoutSeconds,
 		&item.DataCounts, &item.AggregateStats, &item.ArchivedAt, &item.RequestedAt,
 		&item.CreatedAt, &item.UpdatedAt,
@@ -186,7 +189,9 @@ func scanTaskArchive(sc interface{ Scan(...any) error }) (*TaskArchive, error) {
 const taskArchiveCols = `id, task_id, state, phase, progress, COALESCE(error,''), warnings,
 format_version, COALESCE(archive_path,''), COALESCE(sha256,''), original_size,
 compressed_size, COALESCE(task_name,''), COALESCE(task_description,''),
-COALESCE(task_goal,''), COALESCE(original_status,''), category_id_snapshot,
+COALESCE(task_goal,''), COALESCE(original_status,''),
+COALESCE(original_end_reason,''), COALESCE(original_display_status,''),
+category_id_snapshot,
 COALESCE(category_name_snapshot,''), array_to_json(source_task_ids)::text,
 remaining_timeout_seconds, data_counts, aggregate_stats, archived_at,
 requested_at, created_at, updated_at`
@@ -249,15 +254,15 @@ func (d *DB) QueueTaskArchive(taskID int64) (*TaskArchive, error) {
 		return nil, err
 	}
 	defer tx.Rollback() //nolint:errcheck
-	var name, description, goal, status, categoryName string
+	var name, description, goal, status, endReason, categoryName string
 	var categoryID *int64
 	var paused, queued bool
 	var deadline *time.Time
 	err = tx.QueryRow(`SELECT COALESCE(t.name,''), t.description, t.goal, t.status,
- t.category_id, COALESCE(c.name,''), t.paused, t.queued, t.deadline_at
+ COALESCE(t.end_reason,''), t.category_id, COALESCE(c.name,''), t.paused, t.queued, t.deadline_at
 FROM tasks t LEFT JOIN task_categories c ON c.id=t.category_id
 WHERE t.id=$1 AND t.deleted_at IS NULL FOR UPDATE OF t`, taskID).Scan(
-		&name, &description, &goal, &status, &categoryID, &categoryName, &paused, &queued, &deadline,
+		&name, &description, &goal, &status, &endReason, &categoryID, &categoryName, &paused, &queued, &deadline,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrTaskArchiveNotFound
@@ -292,11 +297,18 @@ LIMIT 1`, taskID).Scan(&dependent)
 	if paused && deadline != nil {
 		remaining = max(int64(time.Until(*deadline).Seconds()), 0)
 	}
+	// Freeze the resolved display taxonomy at archive time so a cold record keeps
+	// its original meaning regardless of any later restore. DisplayEndReason drops
+	// a stale reason on a non-terminal (paused) task; ResolveDisplayStatus derives
+	// the key from the same raw pair the live DTO uses.
+	originalEndReason := DisplayEndReason(status, endReason)
+	originalDisplayStatus := ResolveDisplayStatus(status, endReason)
 	_, err = tx.Exec(`INSERT INTO task_archives(
  task_id,state,phase,progress,error,warnings,format_version,task_name,
- task_description,task_goal,original_status,category_id_snapshot,
+ task_description,task_goal,original_status,original_end_reason,
+ original_display_status,category_id_snapshot,
  category_name_snapshot,source_task_ids,remaining_timeout_seconds,requested_at)
-VALUES ($1,$2,'queued',0,'','[]',$3,$4,$5,$6,$7,$8,$9,$10,$11,now())
+VALUES ($1,$2,'queued',0,'','[]',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now())
 	ON CONFLICT (task_id) DO UPDATE SET
 	 state=CASE WHEN task_archives.state IN ('archive_failed') THEN EXCLUDED.state ELSE task_archives.state END,
 	 phase=CASE WHEN task_archives.state IN ('archive_failed') THEN 'queued' ELSE task_archives.phase END,
@@ -306,7 +318,7 @@ VALUES ($1,$2,'queued',0,'','[]',$3,$4,$5,$6,$7,$8,$9,$10,$11,now())
 	 format_version=CASE WHEN task_archives.state IN ('archive_failed') THEN EXCLUDED.format_version ELSE task_archives.format_version END,
 	 requested_at=CASE WHEN task_archives.state IN ('archive_failed') THEN now() ELSE task_archives.requested_at END`,
 		taskID, ArchiveQueued, TaskArchiveFormatVersion, name, description, goal, status,
-		categoryID, categoryName, sources, remaining)
+		originalEndReason, originalDisplayStatus, categoryID, categoryName, sources, remaining)
 	if err != nil {
 		return nil, err
 	}

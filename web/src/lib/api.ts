@@ -536,6 +536,8 @@ export const api = {
   deleteTask: (id: string, options: DeleteTaskOptions) => del<DeleteTaskResult>(`/tasks/${id}`, options),
   controlTask: (id: string, action: "pause" | "resume" | "resume_planning") =>
     post<{ id: string; paused: boolean; queued: boolean; status: string }>(`/tasks/${id}/control`, { action }),
+  // Operator cancel: terminal, distinct from budget-cut. Returns the committed task state.
+  cancelTask: (id: string) => post<Task>(`/tasks/${id}/cancel`),
   extendTask: (id: string, seconds: number) =>
     post<{
       id: string;
@@ -1772,6 +1774,10 @@ export const api = {
       current: r.current ?? null,
       sweeps_recorded: r.sweeps_recorded ?? 0,
       points: arr(r.points),
+      // Preserve the display-key→count map verbatim. Older servers omit it
+      // entirely (undefined), which keeps the Progress panel hidden; an empty
+      // map means zero benchmark tasks. Never manufacture zeros here.
+      task_status_counts: r.task_status_counts ?? undefined,
     })),
   progressEfficiency: (series: Series) =>
     get<ProgressEfficiency>(`/rsi/progress/efficiency?series=${series}`).then((r) => ({

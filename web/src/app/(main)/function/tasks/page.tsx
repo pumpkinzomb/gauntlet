@@ -133,6 +133,7 @@ import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.
 import { updateQuery } from "@/lib/navigation";
 import { setVisibleInterval } from "@/lib/polling";
 import { type SortDirection, useStoredSortPreference } from "@/lib/sort-preference";
+import { displayEndReason, resolveTaskDisplayStatus, type TaskDisplayStatus } from "@/lib/status";
 import { GATE_ATTENTION_PARAM, GATE_ATTENTION_VALUE, needsGateAttention } from "@/lib/target-gate-posture";
 import type {
   Company,
@@ -224,15 +225,39 @@ function fmtDateTime(unix?: number): string {
   return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-const STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
+// The filter selects on the display-status taxonomy, so budget-exhausted, timed-out
+// and cancelled tasks are each filterable on their own. "unknown" is deliberately
+// omitted — it is a defensive fallback, not a state a user filters for.
+const STATUS_OPTIONS: { value: TaskDisplayStatus; label: string }[] = [
   { value: "created", label: t("Created") },
   { value: "queued", label: t("Queued") },
-  { value: "running", label: t("Running") },
+  { value: "running", label: t("Task running") },
   { value: "paused", label: t("Paused") },
-  { value: "done", label: t("Completed") },
-  { value: "failed", label: t("Failed") },
-  { value: "timeout", label: t("Timed out") },
+  { value: "done", label: t("Done") },
+  { value: "failed", label: t("Stopped or failed") },
+  { value: "deadline_timeout", label: t("Timed out") },
+  { value: "budget_exhausted", label: t("Budget exhausted") },
+  { value: "cancelled", label: t("Cancelled") },
 ];
+
+// The task's display status, preferring the server-computed value and falling back to
+// the local resolver (older servers, optimistic/mock rows). Single source for the
+// row chip, the sort rank and the filter predicate so they can never disagree.
+function taskDisplayStatus(task: Task): TaskDisplayStatus {
+  if (task.display_status) return task.display_status as TaskDisplayStatus;
+  return resolveTaskDisplayStatus(task.status, displayEndReason(task.status, task.end_reason ?? ""));
+}
+
+// The archive's display status, frozen at the moment the task was archived. Prefer the
+// snapshotted display key; older archives predate the snapshot, so resolve from the
+// original (status, end_reason) pair.
+function archiveDisplayStatus(archive: TaskArchive): TaskDisplayStatus {
+  if (archive.original_display_status) return archive.original_display_status as TaskDisplayStatus;
+  return resolveTaskDisplayStatus(
+    archive.original_status,
+    displayEndReason(archive.original_status, archive.original_end_reason ?? ""),
+  );
+}
 
 // Select does not accept an empty-string value, so "no category" in the filter, the create form, and the bulk move
 // all use this sentinel value, which is translated back to the backend's null on submit.
@@ -289,7 +314,8 @@ function compareTasks(left: Task, right: Task, field: TaskSortField, direction: 
       compared = taskDuration(left, nowSec) - taskDuration(right, nowSec);
       break;
     case "status":
-      compared = (TASK_STATUS_RANK.get(left.status) ?? 0) - (TASK_STATUS_RANK.get(right.status) ?? 0);
+      compared =
+        (TASK_STATUS_RANK.get(taskDisplayStatus(left)) ?? 0) - (TASK_STATUS_RANK.get(taskDisplayStatus(right)) ?? 0);
       break;
     default:
       compared = compareTaskIDs(left.id, right.id);
@@ -340,13 +366,16 @@ function TasksPageInner() {
       return;
     }
     const raw = getLocalStorageValue(TASK_FILTER_PREFERENCE_KEY);
-    let status: TaskStatus | "all" = "all";
+    let status: TaskDisplayStatus | "all" = "all";
     let category = "all";
     if (raw) {
       try {
         const parsed = JSON.parse(raw) as { status?: unknown; category?: unknown };
-        if (parsed.status === "all" || STATUS_OPTIONS.some((option) => option.value === parsed.status)) {
-          status = parsed.status as TaskStatus | "all";
+        // Preferences saved before the display taxonomy stored the raw "timeout"
+        // status; migrate it to the deadline-timeout display key before validating.
+        const savedStatus = parsed.status === "timeout" ? "deadline_timeout" : parsed.status;
+        if (savedStatus === "all" || STATUS_OPTIONS.some((option) => option.value === savedStatus)) {
+          status = savedStatus as TaskDisplayStatus | "all";
         }
         if (
           typeof parsed.category === "string" &&
@@ -373,7 +402,7 @@ function TasksPageInner() {
     const q = query.trim().toLowerCase();
     return tasks.filter((t) => {
       if (gateAttention && !needsGateAttention(t)) return false;
-      if (statusFilter !== "all" && t.status !== statusFilter) return false;
+      if (statusFilter !== "all" && taskDisplayStatus(t) !== statusFilter) return false;
       if (categoryFilter === UNCATEGORIZED_VALUE && t.category_id != null) return false;
       if (
         categoryFilter !== "all" &&
@@ -850,9 +879,11 @@ function TasksPageInner() {
               </div>
               <Select
                 value={statusFilter}
-                onValueChange={(v) => dispatch({ type: "filtersChanged", patch: { status: v as TaskStatus | "all" } })}
+                onValueChange={(v) =>
+                  dispatch({ type: "filtersChanged", patch: { status: v as TaskDisplayStatus | "all" } })
+                }
               >
-                <SelectTrigger className="w-36">
+                <SelectTrigger className="w-auto min-w-36 max-w-full" aria-label={t("Status")}>
                   <SelectValue placeholder={t("Status")} />
                 </SelectTrigger>
                 <SelectContent>
@@ -1281,7 +1312,7 @@ const TaskRow = React.memo(function TaskRow({
         </div>
       </TableCell>
       <TableCell>
-        <StatusBadge domain="task" value={task.status} dot />
+        <StatusBadge domain="taskDisplay" value={taskDisplayStatus(task)} dot />
       </TableCell>
       <TableCell className="hidden max-w-40 text-muted-foreground lg:table-cell">
         <Link
@@ -2012,7 +2043,7 @@ function TaskArchivesPanel({ onChanged }: { onChanged: () => void }) {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <StatusBadge domain="task" value={archive.original_status} dot />
+                      <StatusBadge domain="taskDisplay" value={archiveDisplayStatus(archive)} dot />
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {archive.category_name || t("Uncategorized")}
@@ -2555,7 +2586,7 @@ function SourceTaskPicker({
                     </p>
                     {task?.goal && <p className="truncate text-muted-foreground text-xs">{task.goal}</p>}
                   </div>
-                  {task && <StatusBadge domain="task" value={task.status} />}
+                  {task && <StatusBadge domain="taskDisplay" value={taskDisplayStatus(task)} />}
                 </div>
               </ComboboxItem>
             );
@@ -2855,7 +2886,7 @@ function DraggableCategoryTask({ task, disabled, moving }: { task: Task; disable
         </ItemDescription>
       </ItemContent>
       <ItemActions>
-        <StatusBadge domain="task" value={task.status} />
+        <StatusBadge domain="taskDisplay" value={taskDisplayStatus(task)} />
       </ItemActions>
     </Item>
   );

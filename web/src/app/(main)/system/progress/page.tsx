@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/panel";
 import { ReadErrorNotice } from "@/components/read-error-notice";
 import { StatTile } from "@/components/stat-tile";
+import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import {
   type ChartConfig,
@@ -21,12 +22,13 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatTokens } from "@/lib/format";
 import { queryKeys } from "@/lib/query/keys";
-import { type Tone, toneClasses, toneDot } from "@/lib/status";
+import { type TaskDisplayStatus, type Tone, taskDisplayStatusMeta, toneClasses, toneDot } from "@/lib/status";
 import type { Bucket, EffMetric, Prescription, Series } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -226,6 +228,9 @@ export default function ProgressPage() {
         ))}
       </div>
 
+      {/* Benchmark task status — hidden entirely on servers that omit the counts map */}
+      <TaskStatusPanel query={overview} />
+
       {/* Panel 4 is the hero — full width, first */}
       <WeaknessPanel query={weakness} />
 
@@ -238,6 +243,99 @@ export default function ProgressPage() {
       {/* Lesson growth — full width under the trends */}
       <LessonGrowthPanel query={lessons} />
     </div>
+  );
+}
+
+// ---- Benchmark task status ----
+
+// Display-taxonomy keys in canonical order (unknown last). The Select offers every
+// key but unknown — a filter should never land on a bucket the user cannot reason
+// about — while the "all" view still renders an unknown chip if the server reports one.
+const TASK_STATUS_KEYS: TaskDisplayStatus[] = [
+  "created",
+  "queued",
+  "running",
+  "paused",
+  "done",
+  "failed",
+  "deadline_timeout",
+  "budget_exhausted",
+  "cancelled",
+  "unknown",
+];
+
+const TASK_STATUS_FILTER_KEYS = TASK_STATUS_KEYS.filter((key) => key !== "unknown");
+
+function TaskStatusPanel({
+  query,
+}: {
+  query: ReturnType<typeof useQuery<Awaited<ReturnType<typeof api.progressOverview>>>>;
+}) {
+  // Independent of the page's series toggle: this is a snapshot of the benchmark run,
+  // not a per-series trend. Defaults to every status.
+  const [filter, setFilter] = useState<TaskDisplayStatus | "all">("all");
+  const counts = query.data?.task_status_counts;
+
+  // Older servers omit the map entirely: hide the panel rather than imply zero tasks.
+  // A present-but-empty map ({}) is a real "no tasks yet" state and still renders.
+  if (!query.isPending && !query.isError && counts == null) return null;
+
+  let shownKeys: TaskDisplayStatus[];
+  if (filter === "all") {
+    shownKeys = TASK_STATUS_KEYS.filter((key) => (counts?.[key] ?? 0) > 0);
+  } else {
+    shownKeys = (counts?.[filter] ?? 0) > 0 ? [filter] : [];
+  }
+  const total = shownKeys.reduce((sum, key) => sum + (counts?.[key] ?? 0), 0);
+
+  return (
+    <Panel
+      title={t("Benchmark task status")}
+      actions={
+        <Select value={filter} onValueChange={(value) => setFilter(value as TaskDisplayStatus | "all")}>
+          <SelectTrigger className="w-auto min-w-36 max-w-full" aria-label={t("Status")}>
+            <SelectValue placeholder={t("Status")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value="all">{t("All statuses")}</SelectItem>
+              {TASK_STATUS_FILTER_KEYS.map((key) => (
+                <SelectItem key={key} value={key}>
+                  {taskDisplayStatusMeta(key).label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      }
+    >
+      {query.isPending ? (
+        <div className="flex justify-center py-12">
+          <Spinner />
+        </div>
+      ) : query.isError ? (
+        <ReadErrorNotice error={query.error} onRetry={() => void query.refetch()} />
+      ) : (
+        <>
+          {shownKeys.length === 0 ? (
+            <p className="text-muted-foreground text-sm">{t("No tasks")}</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {shownKeys.map((key) => (
+                <span key={key} className="inline-flex items-center gap-1.5">
+                  <StatusBadge domain="taskDisplay" value={key} dot />
+                  <span className="text-xs tabular-nums">{counts?.[key] ?? 0}</span>
+                </span>
+              ))}
+            </div>
+          )}
+          {/* Announce the visible total once per change, politely. */}
+          <span aria-live="polite" className="sr-only">
+            {t("{count} tasks", { count: total })}
+          </span>
+        </>
+      )}
+    </Panel>
   );
 }
 

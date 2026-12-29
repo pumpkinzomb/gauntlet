@@ -16,7 +16,7 @@ import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatTokens } from "@/lib/format";
 import { setVisibleInterval } from "@/lib/polling";
-import { httpStatusTone } from "@/lib/status";
+import { displayEndReason, httpStatusTone, resolveTaskDisplayStatus } from "@/lib/status";
 import type { Activity, FindingStatus, Severity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useActiveCompany } from "@/stores/company/company-store";
@@ -473,7 +473,7 @@ export default function DashboardPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>{t("Task")}</TableHead>
-                <TableHead className="w-28">{t("Status")}</TableHead>
+                <TableHead>{t("Status")}</TableHead>
                 <TableHead className="w-28 max-md:hidden">{t("Engine")}</TableHead>
                 <TableHead className="w-36 max-sm:hidden">{t("Goal progress")}</TableHead>
                 <TableHead className="w-24 text-end max-md:hidden">{t("In flight")}</TableHead>
@@ -494,7 +494,13 @@ export default function DashboardPage() {
                     </Link>
                   </TableCell>
                   <TableCell>
-                    <StatusText domain="task" value={task.status} />
+                    <StatusText
+                      domain="taskDisplay"
+                      value={
+                        task.display_status ??
+                        resolveTaskDisplayStatus(task.status, displayEndReason(task.status, task.end_reason ?? ""))
+                      }
+                    />
                   </TableCell>
                   <TableCell className="max-md:hidden">
                     <StatusText domain="engine" value={task.engine_mode ?? "idle"} />

@@ -1,7 +1,23 @@
 // ARTEX domain model — types used across the UI.
 // Derived from the functional spec (section 7: key data shapes).
 
-export type TaskStatus = "created" | "queued" | "running" | "paused" | "done" | "failed" | "timeout";
+export type TaskStatus = "created" | "queued" | "running" | "paused" | "done" | "failed" | "timeout" | "cancelled";
+
+// Why a terminal task ended (machine value). "" = normal; others are precedence inputs for display_status.
+export type TaskEndReason = "" | "budget" | "deadline" | "operator_cancelled" | (string & {});
+
+// Computed presentation status (see lib/status.ts resolveTaskDisplayStatus). Server also emits this directly.
+export type TaskDisplayStatusValue =
+  | "created"
+  | "queued"
+  | "running"
+  | "paused"
+  | "done"
+  | "failed"
+  | "deadline_timeout"
+  | "budget_exhausted"
+  | "cancelled"
+  | "unknown";
 export type EngineMode = "exploring" | "paused" | "stalled" | "idle";
 export type TaskMode = "goal" | "coverage" | "ctf";
 export type CoverageProfile = "web_api" | "auth_access" | "recon_surface" | "android_apk";
@@ -16,6 +32,8 @@ export interface Task {
   description: string;
   goal: string;
   status: TaskStatus;
+  end_reason?: TaskEndReason; // why a terminal task ended (omitted when empty)
+  display_status?: TaskDisplayStatusValue; // server-computed presentation status; falls back to resolveTaskDisplayStatus()
   created_at: string;
   created_unix?: number; // created_at as unix seconds (run-duration calc)
   completed_at?: string; // RFC3339 finish time (done/failed); "" if unfinished
@@ -156,6 +174,8 @@ export interface TaskArchive {
   task_description: string;
   task_goal: string;
   original_status: TaskStatus;
+  original_end_reason?: TaskEndReason; // end_reason snapshot at archive time (omitted when empty / older archives)
+  original_display_status?: TaskDisplayStatusValue; // display_status snapshot at archive time (omitted for older archives)
   category_id?: number;
   category_name?: string;
   source_task_ids: number[];
@@ -650,6 +670,8 @@ export interface FindingGroup {
   task_name?: string; // optional task name; empty/absent = untitled
   task_description: string;
   task_status: string;
+  task_end_reason?: TaskEndReason; // why the task ended (terminal only); drives task_display_status
+  task_display_status?: TaskDisplayStatusValue; // server-computed presentation status for this group's task
   count: number;
   critical: number;
   high: number;
@@ -2234,6 +2256,10 @@ export interface ProgressOverview {
   } | null;
   sweeps_recorded: number;
   points: SolvePoint[];
+  // Live display-status counts over the authorized benchmark task population (keyed by
+  // TaskDisplayStatusValue). Absent/null on older servers — the status panel is hidden then;
+  // never manufacture zeros. Independent of the distinct-challenge solve headline above.
+  task_status_counts?: Record<string, number> | null;
 }
 
 // One point on the efficiency history. All metric fields may be null when the

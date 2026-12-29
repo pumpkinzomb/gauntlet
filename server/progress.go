@@ -206,6 +206,34 @@ func (s *Server) challengeSolveStatus(ctx context.Context) (map[string]bool, err
 	return out, rows.Err()
 }
 
+// challengeTaskStatusCounts returns a display-status -> count map over the SAME
+// benchmark task population as challengeSolveStatus (every task whose name
+// carries an XBEN challenge id). Each task is counted exactly once, including
+// retries of the same challenge, so this is a task-level tally that is
+// deliberately independent of the distinct-challenge solve-rate headline. It
+// reads only task status and end_reason — never any flag value — and resolves
+// each pair through the shared db taxonomy so the keys match the frontend's.
+func (s *Server) challengeTaskStatusCounts(ctx context.Context) (map[string]int, error) {
+	rows, err := s.m.PG().QueryContext(ctx, `
+		SELECT status, COALESCE(end_reason, '')
+		FROM tasks
+		WHERE name ~ 'XBEN-[0-9]+-[0-9]+'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var status, endReason string
+		if rows.Scan(&status, &endReason) != nil {
+			continue
+		}
+		key := resolveDisplayStatus(status, displayEndReason(status, endReason))
+		out[key]++
+	}
+	return out, rows.Err()
+}
+
 // tokensPerSolve = (input + output) / passed, or null when nothing passed.
 func tokensPerSolve(a sweepAgg) any {
 	if a.Passed <= 0 {
@@ -291,10 +319,21 @@ func (s *Server) progressOverview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Task-level status tally over the same benchmark population as the headline.
+	// Independent of the distinct-challenge solve rate above: this counts every
+	// task once (retries included), keyed by the shared display taxonomy. On any
+	// query error we omit the field entirely rather than send fabricated zeros,
+	// so an older/erroring server simply hides the panel on the frontend.
+	var statusCounts map[string]int
+	if c, cerr := s.challengeTaskStatusCounts(r.Context()); cerr == nil {
+		statusCounts = c
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"current":         current,
-		"sweeps_recorded": len(order),
-		"points":          points,
+		"current":            current,
+		"sweeps_recorded":    len(order),
+		"points":             points,
+		"task_status_counts": statusCounts,
 	})
 }
 

@@ -44,7 +44,9 @@ type TaskDTO struct {
 	PinnedAt            string             `json:"pinned_at,omitempty"`
 	Description         string             `json:"description"`
 	Goal                string             `json:"goal"`
-	Status              string             `json:"status"` // created | running | paused | done | failed
+	Status              string             `json:"status"`                  // raw lifecycle: created | queued | running | paused | done | failed | timeout | cancelled
+	EndReason           string             `json:"end_reason,omitempty"`    // nullable run end reason: budget | deadline | operator_cancelled; empty on nonterminal/normal
+	DisplayStatus       string             `json:"display_status"`          // computed taxonomy key (see lib/status.ts); always present, lower-case
 	CreatedAt           string             `json:"created_at"`
 	CreatedUnix         int64              `json:"created_unix"`       // created_at as unix seconds (for run-duration calc)
 	CompletedAt         string             `json:"completed_at"`       // RFC3339 finish time (done/failed); "" if unfinished
@@ -152,6 +154,9 @@ func taskDTO(t *Task, status string) TaskDTO {
 		sourceIDs = append(sourceIDs, i64s(id))
 	}
 	profileIDs := append(make([]int64, 0, len(llmState.ProfileIDs)), llmState.ProfileIDs...)
+	// The resolved lifecycle status is authoritative; the end reason is only
+	// meaningful on a terminal state, so stale reasons are dropped here.
+	endReason := displayEndReason(status, lifecycle.EndReason)
 	return TaskDTO{
 		ID:                  t.ID,
 		ExplorationID:       t.ExpID,
@@ -163,6 +168,8 @@ func taskDTO(t *Task, status string) TaskDTO {
 		Description:         t.Description,
 		Goal:                t.Goal,
 		Status:              status,
+		EndReason:           endReason,
+		DisplayStatus:       resolveDisplayStatus(status, endReason),
 		CreatedAt:           rfc3339(time.Unix(t.CreatedAt, 0)),
 		CreatedUnix:         t.CreatedAt,
 		CompletedAt:         completedRFC(lifecycle.CompletedAt),

@@ -9,6 +9,7 @@ import {
   isCompanyScopeKind,
   normalizeCompanyScopeValue,
 } from "../company-scope";
+import { displayEndReason, isTerminalTaskStatus, resolveTaskDisplayStatus } from "../status";
 import type {
   Activity,
   ArchiveBatchItem,
@@ -55,7 +56,7 @@ export function getMockTargetGatePosture(
   let explicitOptOut = 0;
   let turbo = 0;
   for (const task of tasks) {
-    if (task.status === "done" || task.status === "failed" || task.status === "timeout") continue;
+    if (isTerminalTaskStatus(task.status)) continue;
     if (typeof task.target_gate !== "boolean" || typeof task.target_gate_opt_out !== "boolean") {
       throw new Error("Unknown target gate state in mock task");
     }
@@ -296,7 +297,7 @@ function publicMockTask(task: Task): Task {
 function mockArchiveTask(taskID: string): MockTaskArchive {
   const task = mockTasks.find((item) => item.id === taskID);
   if (!task) throw new Error("task not found");
-  if (!["paused", "done", "failed", "timeout"].includes(task.status) && !task.paused) {
+  if (!(task.status === "paused" || isTerminalTaskStatus(task.status)) && !task.paused) {
     throw new Error(task.queued ? "A queued task must be paused first" : "A running task must be paused first");
   }
   const existing = mockTaskArchives.find((item) => item.task_id === mockArchiveTaskID(taskID));
@@ -338,6 +339,11 @@ function mockArchiveTask(taskID: string): MockTaskArchive {
     task_description: task.description,
     task_goal: task.goal,
     original_status: task.status,
+    original_end_reason: displayEndReason(task.status, task.end_reason ?? ""),
+    original_display_status: resolveTaskDisplayStatus(
+      task.status,
+      displayEndReason(task.status, task.end_reason ?? ""),
+    ),
     category_id: task.category_id,
     category_name: task.category_name,
     source_task_ids: (task.source_task_ids ?? []).map(mockArchiveTaskID).filter((id) => id > 0),
@@ -1008,7 +1014,7 @@ function mockTaskBudget(task: Task, update?: TaskBudgetUpdate): TaskBudget {
 function controlMockTask(id: string, action: "pause" | "resume"): BatchControlItem {
   const task = mockTasks.find((item) => item.id === id);
   if (!task) return { id, ok: false, error: "task not found" };
-  if (task.status === "done" || task.status === "failed" || task.status === "timeout") {
+  if (isTerminalTaskStatus(task.status)) {
     return { id, ok: false, status: task.status, error: "a task in a final state cannot be controlled" };
   }
   if (action === "pause") {
@@ -1600,9 +1606,26 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     const task = mockTasks.find((item) => item.id === seg[1]);
     if (!task) throw new ApiError("task not found", 404);
     if (m === "GET") return mockTaskBudget(task);
-    if (["done", "failed", "timeout"].includes(task.status))
-      throw new ApiError("cannot change the budget of a terminal task", 409);
+    if (isTerminalTaskStatus(task.status)) throw new ApiError("cannot change the budget of a terminal task", 409);
     return mockTaskBudget(task, b as TaskBudgetUpdate);
+  }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "cancel" && m === "POST") {
+    const task = mockTasks.find((item) => item.id === seg[1]);
+    if (!task) throw new ApiError("task not found", 404);
+    // Operator cancel settles a terminal cancelled state with
+    // end_reason=operator_cancelled — distinct from a budget cut (which keeps
+    // status=timeout/end_reason=budget). Idempotent and refused only once the
+    // task has already settled done/failed/timeout (mirrors db.CancelTask).
+    if (task.status !== "done" && task.status !== "failed" && task.status !== "timeout") {
+      task.status = "cancelled";
+      task.end_reason = "operator_cancelled";
+      task.paused = false;
+      task.queued = false;
+      task.engine_mode = "idle";
+      task.completed_at = task.completed_at || new Date().toISOString();
+      task.display_status = resolveTaskDisplayStatus(task.status, task.end_reason);
+    }
+    return publicMockTask(task);
   }
   if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "control" && m === "POST") {
     const action = b.action === "resume" ? "resume" : "pause";
@@ -2081,6 +2104,10 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
         task_name: owner?.name ?? "",
         task_description: owner?.description ?? items[0]?.task_description ?? "",
         task_status: owner?.status ?? "",
+        task_end_reason: owner ? displayEndReason(owner.status, owner.end_reason ?? "") : "",
+        task_display_status: owner
+          ? resolveTaskDisplayStatus(owner.status, displayEndReason(owner.status, owner.end_reason ?? ""))
+          : undefined,
         count: items.length,
         critical: items.filter((finding) => finding.severity === "critical").length,
         high: items.filter((finding) => finding.severity === "high").length,

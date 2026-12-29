@@ -1,3 +1,4 @@
+import { isTerminalTaskStatus } from "@/lib/status";
 import type { Task } from "@/lib/types";
 
 // A posture read must settle even if a network shim or proxy ignores abort.
@@ -80,7 +81,7 @@ export const GATE_ATTENTION_HREF = `/function/tasks?${GATE_ATTENTION_PARAM}=${GA
 // needsGateAttention mirrors the posture query (db/target_gate_posture.go): an unfinished task
 // whose target gate is off or whose Turbo mode is on. A field the server left out does not count.
 export function needsGateAttention(task: Pick<Task, "status" | "target_gate" | "turbo">): boolean {
-  if (task.status === "done" || task.status === "failed" || task.status === "timeout") return false;
+  if (isTerminalTaskStatus(task.status)) return false;
   return task.target_gate === false || task.turbo === true;
 }
 

@@ -68,7 +68,10 @@ type Task struct {
 	LLMFailoverReason string  `json:"llm_failover_reason,omitempty"`
 	SourceTaskIDs     []int64 `json:"source_task_ids,omitempty"`
 	CompanyIDs        []int64 `json:"company_ids,omitempty"`
-	Status            string  `json:"status"` // persisted lifecycle status (done/failed/timeout are terminal; empty/other is derived from runtime state)
+	Status            string  `json:"status"` // persisted lifecycle status (done/failed/timeout/cancelled are terminal; empty/other is derived from runtime state)
+	// EndReason mirrors db.Task.EndReason: why a terminal task ended (empty,
+	// budget, deadline, operator_cancelled). Per run — cleared on revive.
+	EndReason string `json:"end_reason,omitempty"`
 	// Task-level timeout (see docs/task-timeout-and-settle-design.md). DeadlineAt/FirstRunAt are unix seconds, 0 = unset/not yet run.
 	TimeoutSeconds       int                    `json:"timeout_seconds"`
 	PlanHeartbeatSeconds int                    `json:"plan_heartbeat_seconds"` // planner heartbeat trigger interval (seconds)
@@ -143,6 +146,7 @@ type taskLifecycleState struct {
 	Name           string
 	PinnedAt       int64
 	Status         string
+	EndReason      string
 	Paused         bool
 	Queued         bool
 	QueuedAt       int64
@@ -206,6 +210,7 @@ func (t *Task) lifecycleSnapshotLocked() taskLifecycleState {
 		Name:           t.Name,
 		PinnedAt:       t.PinnedAt,
 		Status:         t.Status,
+		EndReason:      t.EndReason,
 		Paused:         t.Paused,
 		Queued:         t.Queued,
 		QueuedAt:       t.QueuedAt,
@@ -231,6 +236,7 @@ func (t *Task) updateLifecycle(update func(*taskLifecycleState)) {
 	t.Name = state.Name
 	t.PinnedAt = state.PinnedAt
 	t.Status = state.Status
+	t.EndReason = state.EndReason
 	t.Paused = state.Paused
 	t.Queued = state.Queued
 	t.QueuedAt = state.QueuedAt
@@ -1372,8 +1378,9 @@ func (m *Manager) Close() error {
 	return m.pg.Close()
 }
 
-// isTerminalStatus reports whether a task status is terminal (done/failed/timeout).
-// Package-local shim over db.IsTerminal so all server files share one definition.
+// isTerminalStatus reports whether a task status is terminal
+// (done/failed/timeout/cancelled). Package-local shim over db.IsTerminal so all
+// server files share one definition.
 func isTerminalStatus(status string) bool { return pgdb.IsTerminal(status) }
 
 // unixOrZero returns t's unix seconds, or 0 when the time is nil.
@@ -1399,7 +1406,7 @@ func taskFromPG(pt *pgdb.Task, store *pgdb.ExplorationStore, ic *intercept.Inter
 		PinnedAt:    unixOrZero(pt.PinnedAt),
 		Description: pt.Description, Goal: pt.Goal, CreatedAt: pt.CreatedAt.Unix(), Paused: pt.Paused, Queued: pt.Queued,
 		QueuedAt: unixNanoOrZero(pt.QueuedAt), QueueMode: pt.QueueMode,
-		CompletedAt: unixOrZero(pt.CompletedAt), Status: pt.Status, ParentRef: pt.ParentRef,
+		CompletedAt: unixOrZero(pt.CompletedAt), Status: pt.Status, EndReason: pt.EndReason, ParentRef: pt.ParentRef,
 		LLMProfileID:  pt.LLMProfileID,
 		LLMProfileIDs: append([]int64(nil), pt.LLMProfileIDs...), ActiveLLMProfileID: pt.ActiveLLMProfileID, LLMRotate: pt.LLMRotate,
 		LLMChainRevision: pt.LLMChainRevision,
@@ -2049,6 +2056,11 @@ func (m *Manager) ApplyTaskAdmission(id, expectedStatus, status string, queued b
 	if t := m.tasks[id]; t != nil {
 		t.updateLifecycle(func(state *taskLifecycleState) {
 			state.Status = status
+			// Mirror admitSQL: a revive to a non-terminal state drops the
+			// previous run's end reason so stale display data cannot survive.
+			if !isTerminalStatus(status) {
+				state.EndReason = ""
+			}
 			state.Paused = false
 			state.Queued = queued
 			state.QueueMode = committedMode
@@ -2243,6 +2255,7 @@ func (m *Manager) SetTaskStatusGuarded(id, status, endReason string) (won bool, 
 	if t := m.tasks[id]; t != nil {
 		t.updateLifecycle(func(state *taskLifecycleState) {
 			state.Status = status
+			state.EndReason = endReason
 			if state.CompletedAt == 0 {
 				state.CompletedAt = time.Now().Unix()
 			}
@@ -2278,6 +2291,8 @@ func (m *Manager) SetTaskStatus(id, status string) error {
 				}
 			} else {
 				state.CompletedAt = 0
+				// Mirror SetStatus: a non-terminal state carries no end reason.
+				state.EndReason = ""
 			}
 		})
 	}
@@ -2341,6 +2356,7 @@ func (m *Manager) SettleTaskTerminal(id string, met bool, endReason string) (str
 	if t := m.tasks[id]; t != nil {
 		t.updateLifecycle(func(state *taskLifecycleState) {
 			state.Status = status
+			state.EndReason = endReason
 			if state.CompletedAt == 0 {
 				state.CompletedAt = time.Now().Unix()
 			}
@@ -2350,6 +2366,49 @@ func (m *Manager) SettleTaskTerminal(id string, met bool, endReason string) (str
 	m.extractLessons(n)
 	m.notifyTerminal(id)
 	return status, true, nil
+}
+
+// CancelTask records an operator cancellation (see db.CancelTask): the task
+// moves to status='cancelled' with end_reason='operator_cancelled' and a
+// completed_at stamp, distinct from a budget-cut timeout. It is idempotent —
+// re-cancelling an already-cancelled task re-affirms the reason without error —
+// but a task that already reached done/failed/timeout is left untouched (its
+// terminal outcome wins). Returns the committed db.Task so the handler can
+// echo back the authoritative state, plus whether this call changed a row.
+//
+// The in-memory lifecycle mirror and terminal side effects follow the committed
+// state exactly as SettleTaskTerminal does, so a cancelled task stops being
+// scheduled and runs lesson extraction once like any other terminal task.
+func (m *Manager) CancelTask(id string) (*pgdb.Task, bool, error) {
+	m.taskStateMu.Lock()
+	defer m.taskStateMu.Unlock()
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return nil, false, err
+	}
+	pt, changed, err := m.pg.CancelTask(n)
+	if err != nil {
+		return nil, false, err
+	}
+	if pt == nil {
+		return nil, false, nil
+	}
+	m.mu.Lock()
+	if t := m.tasks[id]; t != nil {
+		t.updateLifecycle(func(state *taskLifecycleState) {
+			state.Status = pt.Status
+			state.EndReason = pt.EndReason
+			if state.CompletedAt == 0 {
+				state.CompletedAt = time.Now().Unix()
+			}
+		})
+	}
+	m.mu.Unlock()
+	if changed {
+		m.extractLessons(n)
+		m.notifyTerminal(id)
+	}
+	return pt, changed, nil
 }
 
 // extractLessons derives RSI candidate lessons from a task that just reached a

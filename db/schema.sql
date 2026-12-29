@@ -558,7 +558,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     exploration_id BIGINT NOT NULL UNIQUE
                      REFERENCES explorations(id) ON DELETE RESTRICT,
     status         TEXT NOT NULL DEFAULT 'created'
-                     CHECK (status IN ('created','running','paused','done','failed','timeout')),
+                     CHECK (status IN ('created','running','paused','done','failed','timeout','cancelled')),
     paused         BOOLEAN NOT NULL DEFAULT false,
     queued         BOOLEAN NOT NULL DEFAULT false,
     queued_at      TIMESTAMPTZ,
@@ -622,6 +622,12 @@ ALTER TABLE tasks ADD COLUMN IF NOT EXISTS budget_turns_override BIGINT;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS budget_cost_micros_override BIGINT;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS llm_chain_revision BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+-- Widen the status whitelist to admit 'cancelled' (operator-cancelled tasks are a
+-- distinct terminal state from 'timeout'). Idempotent so existing databases pick
+-- up the new value on the next startup; backward-compatible (only adds a value).
+ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_status_check;
+ALTER TABLE tasks ADD CONSTRAINT tasks_status_check
+    CHECK (status IN ('created','running','paused','done','failed','timeout','cancelled'));
 CREATE INDEX IF NOT EXISTS idx_tasks_category ON tasks(category_id, created_at DESC)
     WHERE deleted_at IS NULL AND category_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_tasks_pinned ON tasks(pinned_at DESC)
@@ -653,6 +659,8 @@ CREATE TABLE IF NOT EXISTS task_archives (
     task_description           TEXT NOT NULL DEFAULT '',
     task_goal                  TEXT NOT NULL DEFAULT '',
     original_status            TEXT NOT NULL DEFAULT '',
+    original_end_reason        TEXT,
+    original_display_status    TEXT,
     category_id_snapshot       BIGINT,
     category_name_snapshot     TEXT NOT NULL DEFAULT '',
     source_task_ids            BIGINT[] NOT NULL DEFAULT '{}',
@@ -1706,6 +1714,11 @@ CREATE INDEX IF NOT EXISTS idx_coverage_ledger_history_task ON coverage_ledger_h
 -- written with the guarded terminal status, cleared when the task moves back to a
 -- non-terminal state (revive), so an earlier run's reason never marks a later one.
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS end_reason TEXT NOT NULL DEFAULT '';
+-- Frozen display taxonomy for cold task archives (mirrors migration 0055). Nullable
+-- so existing archive rows made before the taxonomy keep NULL (unknown snapshot)
+-- rather than a fabricated status; new archives write the resolved values.
+ALTER TABLE task_archives ADD COLUMN IF NOT EXISTS original_end_reason TEXT;
+ALTER TABLE task_archives ADD COLUMN IF NOT EXISTS original_display_status TEXT;
 -- Active-SLAM coverage mode and frontier columns (mirrors migrations 0030 and 0037).
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS task_mode TEXT NOT NULL DEFAULT 'goal';
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS coverage_profile TEXT NOT NULL DEFAULT '';
