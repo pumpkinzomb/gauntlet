@@ -34,6 +34,35 @@ func rsiLessonsMode() string {
 	}
 }
 
+// lessonPruneOptionsFromEnv reads the bounded-self-pruning switch. Pruning is
+// OFF by default (consistent with ARTEX_RSI_LESSONS and the distiller profile):
+// it runs only when ARTEX_RSI_LESSON_PRUNE is a truthy value. The TTL and cap are
+// read from ARTEX_RSI_LESSON_TTL_DAYS / ARTEX_RSI_LESSON_MAX, each falling back
+// to its conservative default on an unset or invalid value, so a typo can never
+// prune more aggressively than intended. Returns ok=false when pruning is off.
+func lessonPruneOptionsFromEnv() (db.PruneOptions, bool) {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("ARTEX_RSI_LESSON_PRUNE"))) {
+	case "on", "1", "true", "yes":
+	default:
+		return db.PruneOptions{}, false
+	}
+	opts := db.PruneOptions{
+		TTLDays:       db.LessonPruneDefaultTTLDays,
+		MaxCandidates: db.LessonPruneDefaultMaxCandidates,
+	}
+	if raw := strings.TrimSpace(os.Getenv("ARTEX_RSI_LESSON_TTL_DAYS")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			opts.TTLDays = n
+		}
+	}
+	if raw := strings.TrimSpace(os.Getenv("ARTEX_RSI_LESSON_MAX")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			opts.MaxCandidates = n
+		}
+	}
+	return opts, true
+}
+
 // wireTaskLessons selects the lessons visible to a task and, in inject mode,
 // attaches the rendered block to the planner and worker. The block is
 // code-owned: it is appended after the rendered prompt and cannot be removed

@@ -2431,6 +2431,17 @@ func (m *Manager) extractLessons(taskID int64) {
 			log.Printf("[rsi] debrief lesson distillation failed for task %d: %v", taskID, err)
 		}
 	}
+	// Bounded self-pruning: keep the candidate store from growing without limit.
+	// Opt-in (ARTEX_RSI_LESSON_PRUNE) and best-effort — a prune failure must never
+	// fail the status update, and pruning only retires candidate lessons (evidence
+	// preserved, resurrectable), so it cannot drop operator-adopted knowledge.
+	if opts, ok := lessonPruneOptionsFromEnv(); ok {
+		if stats, err := m.pg.PruneLessons(context.Background(), opts); err != nil {
+			log.Printf("[rsi] lesson pruning failed: %v", err)
+		} else if stats.TTLRetired > 0 || stats.LRURetired > 0 {
+			log.Printf("[rsi] lesson pruning retired candidates: ttl=%d lru=%d", stats.TTLRetired, stats.LRURetired)
+		}
+	}
 }
 
 // DeleteTask removes a task and optionally its related global data. Traffic has

@@ -48,6 +48,33 @@ const (
 	lessonDetailMax = 200
 )
 
+// Bounded self-pruning knobs.
+const (
+	// lessonStrikeThreshold is the number of genuine falsifications (live
+	// evidence collapsing to zero via a reversed disposition) after which a
+	// lesson is no longer resurrected on fresh evidence. Two strikes: a single
+	// reversal is routine churn (a finding re-triaged once), but a lesson whose
+	// support has been fully withdrawn twice is demonstrably unstable, so it
+	// stays benched rather than flip-flopping back into the injection pool.
+	lessonStrikeThreshold = 2
+
+	// LessonPruneDefaultTTLDays / LessonPruneDefaultMaxCandidates are the
+	// conservative defaults a caller may pass to PruneLessons. They are generous
+	// on purpose: pruning only ever retires candidate lessons (adopted lessons
+	// are operator-owned and exempt), and a retired lesson keeps its evidence and
+	// can be resurrected, so over-keeping is the safe failure mode.
+	LessonPruneDefaultTTLDays       = 90
+	LessonPruneDefaultMaxCandidates = 500
+)
+
+// strikeAllowsResurrect reports whether a lesson with strikeCount genuine
+// falsifications may still be resurrected to 'candidate' on fresh evidence. The
+// same threshold is applied in SQL by upsertLessonQ; this mirror exists so the
+// boundary is unit-testable without a database.
+func strikeAllowsResurrect(strikeCount int) bool {
+	return strikeCount < lessonStrikeThreshold
+}
+
 func lessonText(s string, limit int) string {
 	s = strings.Map(func(r rune) rune {
 		if r < 32 || r == 127 {
@@ -346,6 +373,7 @@ func upsertLessonQ(ctx context.Context, q sqlExecQuerier, key, kind, cue, action
 			status=CASE
 				WHEN $8::bool
 				 AND rsi_lessons.status='retired'
+				 AND rsi_lessons.strike_count < $10::int
 				 AND NOT EXISTS (
 				     SELECT 1 FROM rsi_lesson_evidence e
 				     WHERE e.lesson_id=rsi_lessons.id AND e.withdrawn_at IS NULL
@@ -354,7 +382,7 @@ func upsertLessonQ(ctx context.Context, q sqlExecQuerier, key, kind, cue, action
 				ELSE rsi_lessons.status
 			END
 		RETURNING id`, key, kind, cue, action, categoryID, companyID, initialStatus, resurrectRetired,
-		marshalStringArray(attackTechniques)).Scan(&id)
+		marshalStringArray(attackTechniques), lessonStrikeThreshold).Scan(&id)
 	return id, err
 }
 
@@ -434,9 +462,14 @@ func retireLessonsIfEmptyQ(ctx context.Context, q sqlExecQuerier, ids []int64) e
 	if len(ids) == 0 {
 		return nil
 	}
+	// A lesson crossing into 'retired' here lost its last live evidence through a
+	// reversed disposition — a genuine falsification — so it earns a strike. The
+	// status<>'retired' guard means a lesson is struck once per collapse, not on
+	// every retraction pass over an already-retired row. strike_count feeds the
+	// resurrect gate in upsertLessonQ (see lessonStrikeThreshold).
 	_, err := q.ExecContext(ctx, `
 		UPDATE rsi_lessons l
-		SET status='retired', updated_at=now()
+		SET status='retired', updated_at=now(), strike_count=l.strike_count+1
 		WHERE l.id=ANY($1::bigint[])
 		  AND l.status<>'retired'
 		  AND NOT EXISTS (

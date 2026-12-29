@@ -1649,10 +1649,16 @@ CREATE TABLE IF NOT EXISTS rsi_lessons (
     -- the cue/action keywords (db/attack.go). Metadata for the operator library
     -- and the lesson linter; never injected into prompts, so empty is harmless.
     attack_techniques TEXT[] NOT NULL DEFAULT '{}',
+    -- Count of times live evidence collapsed to zero via a reversed disposition
+    -- (genuine falsification). At lessonStrikeThreshold (db/lessons.go) the lesson
+    -- is no longer resurrected on fresh evidence, so a repeatedly-falsified lesson
+    -- stays benched. Default 0 preserves the prior resurrect behaviour.
+    strike_count INTEGER NOT NULL DEFAULT 0,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE rsi_lessons ADD COLUMN IF NOT EXISTS attack_techniques TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE rsi_lessons ADD COLUMN IF NOT EXISTS strike_count INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_rsi_lessons_scope ON rsi_lessons(company_id, category_id, status);
 CREATE INDEX IF NOT EXISTS idx_rsi_lessons_kind  ON rsi_lessons(kind, updated_at DESC);
 
