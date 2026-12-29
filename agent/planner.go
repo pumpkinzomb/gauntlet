@@ -755,7 +755,7 @@ func plannerSystem(goal, dataDir, workDir string) string {
 
 func plannerSystemWithMode(goal, dataDir, workDir string, compact bool) string {
 	body := renderSystem("planner", plannerDefaultTmpl, PlannerVars{Goal: goal, DataDir: dataDir, Now: nowStr()})
-	return body + plannerCompactSystemNote(compact) + untrustedDataRules + plannerPlatformVoiceRule + plannerUnlockedChainsRule + plannerHistoryReadsRule + artifactSpec(workDir) + noiseProfileBlock()
+	return body + plannerCompactSystemNote(compact) + untrustedDataRules + plannerPlatformVoiceRule + plannerUnlockedChainsRule + plannerGapChainsRule + plannerHistoryReadsRule + artifactSpec(workDir) + noiseProfileBlock()
 }
 
 // Plan runs one planning round. emit, if non-nil, receives the planner's execution

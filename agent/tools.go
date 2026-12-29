@@ -741,6 +741,18 @@ func (t *ToolSet) graphOverviewDataFor(ctx context.Context, planning bool) map[s
 		if len(chains) > 0 {
 			out["unlocked_chains"] = chains
 		}
+		// Attack chains missing exactly one precondition (exp-graph hint, #expgraph).
+		// Pure read-only hint over existing facts/findings; adds no scope, goal or target.
+		if expgraphEnabled() {
+			gapFacts := chainFacts
+			if factTruncated {
+				gapFacts = t.withAllGadgets(chainFacts, nil)
+			}
+			offered := offeredChains(chains, chainFacts, vulnNodes, history)
+			if gaps := gapChains(gapFacts, vulnNodes, activeIntents, offered, history); len(gaps) > 0 {
+				out["gap_chains"] = gaps
+			}
+		}
 		// Stagnation & early-stopping surfacing (#99): repeated directions with no
 		// finding, verified capability or verified fact since their first attempt,
 		// and host streaks that brought nothing (see detectInfoGainStagnation).
@@ -2312,6 +2324,7 @@ type factItem struct {
 	TestedAssetIDs   []json.RawMessage     `json:"tested_asset_ids"`
 	Grants           []capabilityGrant     `json:"grants"`            // see grantFromFact
 	ProjectInvariant string                `json:"project_invariant"` // one of projectInvariantKinds
+	FunctionalGadget string                `json:"functional_gadget"` // one of gadgetKinds
 }
 
 // Fact sources (#124, F4): where a fact's content came from, as declared by the
@@ -2547,6 +2560,12 @@ func (t *ToolSet) recordOneFactWithAudit(it factItem, defaultIntent int64) (int6
 	}
 	if it.ProjectInvariant != "" {
 		payload["subtype"], payload["invariant_kind"] = db.FactSubtypeProjectInvariant, it.ProjectInvariant
+	}
+	if err := checkFunctionalGadget(it.FunctionalGadget, it.ProjectInvariant); err != nil {
+		return 0, factNegationAudit{}, err
+	}
+	if it.FunctionalGadget != "" {
+		payload["subtype"], payload["gadget_kind"] = db.FactSubtypeFunctionalGadget, it.FunctionalGadget
 	}
 	for key, value := range map[string]string{"outcome": it.Outcome, "checkpoint": it.Checkpoint, "revisit_condition": it.RevisitCondition, "test_dimension": it.TestDimension} {
 		if strings.TrimSpace(value) == "" {

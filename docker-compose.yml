@@ -142,6 +142,9 @@ services:
       ARTEX_EGRESS_ALLOWLIST: ${ARTEX_EGRESS_ALLOWLIST:-}
       # Shortest planner heartbeat a task may ask for, in seconds (default 600, at least 60).
       ARTEX_MIN_PLAN_HEARTBEAT_S: ${ARTEX_MIN_PLAN_HEARTBEAT_S:-}
+      # Exp-graph planner hint: surfaces attack chains missing one precondition as
+      # gap_chains in the planner overview. Read-only hint; on by default (empty = on).
+      ARTEX_EXPGRAPH: ${ARTEX_EXPGRAPH:-on}
       # Opt-in shared browser with live view and operator take-over (Function -> Browser),
       # for CAPTCHAs, 2FA and interactive logins. Default off; see README.
       ARTEX_SHARED_BROWSER: ${ARTEX_SHARED_BROWSER:-}
