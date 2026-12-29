@@ -31,6 +31,10 @@ type Lesson struct {
 	Status     string   `json:"status"`
 	Support    int      `json:"support"`
 	Evidence   []string `json:"evidence"`
+	// AttackTechniques are the MITRE ATT&CK ids tagged onto the lesson at
+	// distillation (db/attack.go). Empty when nothing mapped. Metadata for the
+	// operator library and the linter; not part of the injected prompt block.
+	AttackTechniques []string `json:"attack_techniques,omitempty"`
 	// CompanyName and CategoryName are filled only by the cross-task AllLessons
 	// view so the global page can label scope by name instead of a bare id. The
 	// per-task TaskLessons path leaves them empty (omitted from JSON).
@@ -239,7 +243,8 @@ func extractLessonsForTaskQ(ctx context.Context, q sqlExecQuerier, taskID int64)
 				return nil // evidence gate: no write without cue + action + source
 			}
 			id, err := upsertLessonQ(ctx, q, lessonDedupeKey(kind, categoryID, companyID, cue, action),
-				kind, cue, action, categoryID, companyID, "candidate", true)
+				kind, cue, action, categoryID, companyID, "candidate", true,
+				MapAttackTechniques(cue+" "+action))
 			if err != nil {
 				return err
 			}
@@ -323,13 +328,21 @@ func extractLessonsForTaskQ(ctx context.Context, q sqlExecQuerier, taskID int64)
 // lesson with no remaining live evidence is revived to 'candidate', because a
 // fresh occurrence shows it is live again. A non-injectable lesson passes false:
 // it is non-transferable by nature, not merely stale, so it must stay 'retired'.
-func upsertLessonQ(ctx context.Context, q sqlExecQuerier, key, kind, cue, action string, categoryID, companyID int64, initialStatus string, resurrectRetired bool) (int64, error) {
+//
+// attackTechniques are the MITRE ATT&CK ids for the lesson (already validated by
+// LintAttackTechniques; may be empty). They are refreshed on conflict: the ids
+// are a deterministic function of the cue/action that the dedupe key is built
+// from, so EXCLUDED equals the stored value for an unchanged lesson, and a
+// lesson written before the attack_techniques column existed is backfilled the
+// next time extraction touches it.
+func upsertLessonQ(ctx context.Context, q sqlExecQuerier, key, kind, cue, action string, categoryID, companyID int64, initialStatus string, resurrectRetired bool, attackTechniques []string) (int64, error) {
 	var id int64
 	err := q.QueryRowContext(ctx, `
-		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,category_id,company_id,status)
-		VALUES($1,$2,$3,$4,NULLIF($5,0),NULLIF($6,0),$7)
+		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,category_id,company_id,status,attack_techniques)
+		VALUES($1,$2,$3,$4,NULLIF($5,0),NULLIF($6,0),$7,$9::text[])
 		ON CONFLICT (dedupe_key) DO UPDATE SET
 			updated_at=now(),
+			attack_techniques=EXCLUDED.attack_techniques,
 			status=CASE
 				WHEN $8::bool
 				 AND rsi_lessons.status='retired'
@@ -340,7 +353,8 @@ func upsertLessonQ(ctx context.Context, q sqlExecQuerier, key, kind, cue, action
 				THEN 'candidate'
 				ELSE rsi_lessons.status
 			END
-		RETURNING id`, key, kind, cue, action, categoryID, companyID, initialStatus, resurrectRetired).Scan(&id)
+		RETURNING id`, key, kind, cue, action, categoryID, companyID, initialStatus, resurrectRetired,
+		marshalStringArray(attackTechniques)).Scan(&id)
 	return id, err
 }
 
@@ -480,7 +494,8 @@ func (d *DB) TaskLessonsForContext(ctx context.Context, taskID int64, limit int,
 		                  ORDER BY e.source_kind, e.source_id)
 		           FROM rsi_lesson_evidence e
 		           WHERE e.lesson_id=l.id AND e.withdrawn_at IS NULL
-		       ), '[]'::jsonb)
+		       ), '[]'::jsonb),
+		       array_to_json(l.attack_techniques)::text
 		FROM rsi_lessons l
 		WHERE l.status <> 'retired'
 		  AND (
@@ -501,13 +516,15 @@ func (d *DB) TaskLessonsForContext(ctx context.Context, taskID int64, limit int,
 	for rows.Next() {
 		var l Lesson
 		var evidence []byte
+		var attack []byte
 		if err := rows.Scan(&l.ID, &l.Kind, &l.Cue, &l.Action,
-			&l.CategoryID, &l.CompanyID, &l.Status, &l.Support, &evidence); err != nil {
+			&l.CategoryID, &l.CompanyID, &l.Status, &l.Support, &evidence, &attack); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(evidence, &l.Evidence); err != nil {
 			return nil, err
 		}
+		unmarshalIfPresent(attack, &l.AttackTechniques)
 		out = append(out, l)
 	}
 	if err := rows.Err(); err != nil {
@@ -560,6 +577,7 @@ func (d *DB) AllLessons(ctx context.Context, kind, q string, offset, limit int) 
 		           FROM rsi_lesson_evidence e
 		           WHERE e.lesson_id=l.id AND e.withdrawn_at IS NULL
 		       ), '[]'::jsonb),
+		       array_to_json(l.attack_techniques)::text,
 		       COUNT(*) OVER() AS total
 		FROM rsi_lessons l
 		LEFT JOIN companies c ON c.id=l.company_id
@@ -580,14 +598,16 @@ func (d *DB) AllLessons(ctx context.Context, kind, q string, offset, limit int) 
 	for rows.Next() {
 		var l Lesson
 		var evidence []byte
+		var attack []byte
 		if err := rows.Scan(&l.ID, &l.Kind, &l.Cue, &l.Action,
 			&l.CategoryID, &l.CompanyID, &l.Status, &l.CompanyName, &l.CategoryName,
-			&l.Support, &evidence, &total); err != nil {
+			&l.Support, &evidence, &attack, &total); err != nil {
 			return nil, 0, err
 		}
 		if err := json.Unmarshal(evidence, &l.Evidence); err != nil {
 			return nil, 0, err
 		}
+		unmarshalIfPresent(attack, &l.AttackTechniques)
 		out = append(out, l)
 	}
 	return out, total, rows.Err()

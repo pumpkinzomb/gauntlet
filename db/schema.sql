@@ -1645,9 +1645,14 @@ CREATE TABLE IF NOT EXISTS rsi_lessons (
     company_id  BIGINT REFERENCES companies(id) ON DELETE SET NULL,
     status      TEXT NOT NULL DEFAULT 'candidate'
                 CHECK (status IN ('candidate','adopted','retired')),
+    -- MITRE ATT&CK technique ids, derived deterministically at distillation from
+    -- the cue/action keywords (db/attack.go). Metadata for the operator library
+    -- and the lesson linter; never injected into prompts, so empty is harmless.
+    attack_techniques TEXT[] NOT NULL DEFAULT '{}',
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE rsi_lessons ADD COLUMN IF NOT EXISTS attack_techniques TEXT[] NOT NULL DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS idx_rsi_lessons_scope ON rsi_lessons(company_id, category_id, status);
 CREATE INDEX IF NOT EXISTS idx_rsi_lessons_kind  ON rsi_lessons(kind, updated_at DESC);
 

@@ -74,7 +74,8 @@ func UpsertDebriefLessonsForTaskTx(ctx context.Context, tx *sql.Tx, taskID int64
 			initialStatus, resurrectRetired = "retired", false
 		}
 		id, err := upsertLessonQ(ctx, tx, lessonDedupeKey(l.Kind, categoryID, companyID, cue, action),
-			l.Kind, cue, action, categoryID, companyID, initialStatus, resurrectRetired)
+			l.Kind, cue, action, categoryID, companyID, initialStatus, resurrectRetired,
+			MapAttackTechniques(cue+" "+action))
 		if err != nil {
 			return 0, err
 		}
