@@ -12,6 +12,7 @@ import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
 import { pendingScopeApprovals, type ScopeApproval } from "@/lib/scope-approval";
+import { toneClasses } from "@/lib/status";
 import type { TaskScopeResponse, TaskScopeRisk } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +40,7 @@ function ScopeRiskBadge({ risk }: { risk: TaskScopeRisk }) {
           className={cn(
             "cursor-help px-1.5",
             tier === "safe" && "border-success/40 bg-success/12 text-success",
-            tier === "caution" && "border-warning/40 bg-warning/12 text-warning",
+            tier === "caution" && toneClasses.red,
             tier === "danger" && "border-destructive/60 font-semibold",
           )}
         >
@@ -57,7 +58,8 @@ function ScopeRiskBadge({ risk }: { risk: TaskScopeRisk }) {
 // Agent-added scope rows only cover the task until an operator promotes them;
 // without this banner the worker just 403s.
 export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
-  const [pending, setPending] = useState<ScopeApproval[]>([]);
+  const [entries, setPending] = useState<ScopeApproval[]>([]);
+  const [dismissed, setDismissed] = useState(() => new Set<string>());
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const loadedTaskID = useRef<string | null>(null);
@@ -68,6 +70,7 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
     if (loadedTaskID.current !== taskId) {
       loadedTaskID.current = taskId;
       setPending([]);
+      setDismissed(new Set());
     }
     const load = () => {
       const seq = ++requestSeq.current;
@@ -92,6 +95,8 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
     };
   }, [taskId]);
 
+  // Keep local dismissals across polls and exclude them from Approve all.
+  const pending = entries.filter((entry) => !dismissed.has(entry.key));
   if (pending.length === 0) return null;
   // A long list (an agent can add hundreds of hosts) stays folded: the banner sits in
   // the sticky page header, and every row it takes comes out of the tab below it.
@@ -173,8 +178,8 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
               key={target.key}
               className="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-background/60 py-0.5 pe-0.5 ps-1.5"
             >
-              <span className="font-mono">{target.label}</span>
               {target.risk && <ScopeRiskBadge risk={target.risk} />}
+              <span className="font-mono">{target.label}</span>
               <Button
                 size="xs"
                 variant="outline"
@@ -183,6 +188,16 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
                 onClick={() => void approve([target])}
               >
                 {t("Approve")}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setDismissed((keys) => new Set(keys).add(target.key))}
+              >
+                {t("Deny")}
+                <span className="sr-only"> {target.label}</span>
               </Button>
             </span>
           ))}
