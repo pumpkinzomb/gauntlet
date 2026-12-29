@@ -355,6 +355,12 @@ WHERE ` + whereSQL + ` ORDER BY e.ts DESC, e.rowid DESC LIMIT ?`
 		if respText != "" {
 			detectSecretLeaks(id, method, tmpl, respText, emit)
 			detectErrorDisclosure(id, method, tmpl, status, respText, emit)
+			// detectScriptLeads reads bundler manifests and window-message
+			// handlers out of recorded scripts. Upstream feeds it a longer
+			// signalJSTail; this fork lacks that JS-tail refactor, so it sees
+			// the same signalMaxBodyParse (128 KiB) respText prefix as the
+			// other body detectors above.
+			detectScriptLeads(id, method, tmpl, status, mime, respText, emit)
 		}
 		if len(reqBody) <= signalMaxBodyParse {
 			params := extractReflectableParams(rawURL, reqCT, reqBody)
@@ -2346,8 +2352,8 @@ func (t *Traffic) signalsTool(scope TaskScope) actool.CoreTool {
 		Name: "traffic_signals",
 		Description: "Run deterministic passive vulnerability detectors over already-recorded HTTP traffic for a host. " +
 			"Surfaces deduplicated high-signal leads (reflected parameters and context, SQL/template/stack-trace error disclosures, " +
-			"served JS source maps, CORS with credentials misconfigurations, accepted/issued weak JWTs, missing session cookie flags, " +
-			"redacted secret leaks, causal dirty-state mutations, timing anomalies, passive proxy-stack topology, suspected decoy routes and generated (LLM honeypot) hosts, and access gaps: " +
+			"served JS source maps, page and chunk lists of JS builds, window message listeners without an origin check, CORS with credentials misconfigurations, accepted/issued weak JWTs, missing session cookie flags, " +
+			"redacted secret leaks, causal dirty-state mutations, timing anomalies, passive proxy-stack topology, suspected decoy routes and generated (LLM honeypot) hosts, routes that only the shared browser requested, and access gaps: " +
 			"routes refused to one identity that other recorded identities never requested, " +
 			"object routes answered to a single identity) with sample exchange IDs for direct inspection via traffic_get. " +
 			"Read-only: sends no network requests and never exposes cookie, JWT, or secret values.",
@@ -2390,7 +2396,11 @@ func (t *Traffic) signalsTool(scope TaskScope) actool.CoreTool {
 				return actool.Errorf(err.Error()), nil
 			}
 			includeSub := args.IncludeSubdomains && net.ParseIP(hostName) == nil && port == ""
-			rep = mergeCausalSignalReport(rep, t.causalSignalsForSignalTool(taskIDs, hostName, port, includeSub), args.Limit)
+			browserOnly, err := t.browserOnlySignals(ctx, hostName, port, includeSub, taskIDs)
+			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			rep = mergeCausalSignalReport(rep, append(t.causalSignalsForSignalTool(taskIDs, hostName, port, includeSub), browserOnly...), args.Limit)
 			if len(rep.Signals) == 0 {
 				return actool.Text(fmt.Sprintf("No passive signals detected in recorded traffic for host %s (%d exchange(s) scanned).", rep.Host, rep.Scanned)), nil
 			}

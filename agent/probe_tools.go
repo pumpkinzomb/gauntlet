@@ -36,7 +36,16 @@ const (
 
 // probeToolsRule is code-owned and sent only while traffic is recorded, when
 // the probe tools exist.
-const probeToolsRule = "\n- Injection checks: use batch_probe to try many values or parameters of one request in one call, verify_sqli to decide on a possible SQL injection and verify_timing to decide on a delay payload, instead of curl loops and single slow answers. They compare in code, record every request, and cost one call. Only a verdict of confirmed is evidence, with the exchange ids of its steps."
+const probeToolsRule = "\n- Injection checks: use batch_probe to try many values or parameters of one request in one call, verify_sqli to decide on a possible SQL injection and verify_timing to decide on a delay payload, instead of curl loops and single slow answers. They compare in code, record every request, and cost one call. Only a verdict of confirmed is evidence, with the exchange ids of its steps." +
+	"\n- API checks of the same kind: verify_graphql on a recorded GraphQL query (introspection, name suggestions, limits, and with an exchange_id of each other account in actors which fields that account gets), verify_jwt_oidc on a recorded request that needs its JWT (whether the signature is verified, and what the OpenID provider announces)."
+
+// withProtocolVerifiers adds the verifiers for GraphQL and JWT while the tools of withWireTools exist.
+func withProtocolVerifiers(ctx context.Context, tsx *ToolSet, tools []actool.CoreTool) []actool.CoreTool {
+	if WireRecorderFrom(ctx) == nil {
+		return tools
+	}
+	return append(tools, tsx.verifyGraphQLTool(), tsx.verifyJWTTool())
+}
 
 // probeRequest names the request that is probed and the place of the value.
 type probeRequest struct {
@@ -119,6 +128,13 @@ type prober struct {
 	mutation       bool
 	allowMutations bool
 	timeoutMS      int
+	// blind marks that the exchange carries a live browser session whose
+	// credentials must not be recorded. Upstream sets this from an identity's
+	// fromSession flag and routes delivery through sender.deliverExchange to
+	// skip recording. This fork never ported the session identity source, so
+	// blind is always false and deliver records every exchange as before; the
+	// field exists only so the ported probes that set it compile.
+	blind bool
 }
 
 // probeSafetyCheck enforces request-safety rules on a rendered request after

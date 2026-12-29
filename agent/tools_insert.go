@@ -820,6 +820,9 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// finding or a fact, or look up a test while executing an intent.
 		t.knowledgeLookup(),
 		t.cveLookup(),
+		// ingest_openapi_surface: read an OpenAPI/Swagger/GraphQL-SDL description and
+		// seed a coverage frontier of its operations (openapi_ingest_tool.go).
+		t.ingestOpenAPISurface(),
 		// lease_status: check live per-host mutation leases before hitting lease conflicts.
 		t.leaseStatus(),
 		t.waitForLease(),
