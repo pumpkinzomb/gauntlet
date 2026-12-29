@@ -244,7 +244,7 @@ func extractLessonsForTaskQ(ctx context.Context, q sqlExecQuerier, taskID int64)
 			}
 			id, err := upsertLessonQ(ctx, q, lessonDedupeKey(kind, categoryID, companyID, cue, action),
 				kind, cue, action, categoryID, companyID, "candidate", true,
-				MapAttackTechniques(cue+" "+action))
+				LintAttackTechniques(MapAttackTechniques(cue+" "+action)))
 			if err != nil {
 				return err
 			}
