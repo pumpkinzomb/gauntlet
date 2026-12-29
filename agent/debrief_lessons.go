@@ -28,7 +28,7 @@ const debriefLessonNodeLimit = 5000
 // db evidence gate rejects any row missing a cue, action, or source. No raw
 // secret or empty row reaches the lesson store. Returns the number of distinct
 // lessons touched.
-func DistillDebriefLessonsForTask(ctx context.Context, pg *db.DB, store *db.ExplorationStore, taskID int64, abstract func(context.Context, []db.DebriefLesson) []db.DebriefLesson) (int, error) {
+func DistillDebriefLessonsForTask(ctx context.Context, pg *db.DB, store *db.ExplorationStore, taskID int64, abstract func(context.Context, []db.DebriefLesson) AbstractResult) (int, error) {
 	if pg == nil || store == nil {
 		return 0, nil
 	}
@@ -99,8 +99,26 @@ func DistillDebriefLessonsForTask(ctx context.Context, pg *db.DB, store *db.Expl
 	}
 	// Generalize episodic lessons into transferable methodology when a distiller
 	// is wired (opt-in). Fail-safe: abstract() returns the originals on any error.
+	//
+	// Contamination guard: a lesson the abstractor RAN on but could not generalize
+	// stays raw and target-specific (names this run's app/host/paths). Raw =
+	// non-transferable = contamination risk in a sibling target's student prompt,
+	// so we persist it NON-INJECTED (NonInjectable → stored 'retired': kept for the
+	// record/audit, excluded from the injection selection) rather than dropping it
+	// (lossless) or injecting it (overfit). We only down-rank per-lesson declines:
+	// if the abstractor could not run at all for this batch (nil, LLM error, or
+	// off-contract output → res.Ran=false), we keep every lesson injectable, so a
+	// transient outage never silently kills a whole batch of learning.
 	if abstract != nil {
-		lessons = abstract(ctx, lessons)
+		res := abstract(ctx, lessons)
+		lessons = res.Lessons
+		if res.Ran {
+			for i := range lessons {
+				if i < len(res.Generalized) && !res.Generalized[i] {
+					lessons[i].NonInjectable = true
+				}
+			}
+		}
 	}
 	return pg.UpsertDebriefLessonsForTask(ctx, taskID, lessons)
 }

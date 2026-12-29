@@ -427,7 +427,7 @@ type Manager struct {
 	// lessonAbstractor, when set, generalizes a task's freshly distilled debrief
 	// lessons into transferable methodology before they are stored. nil leaves the
 	// mechanical lessons unchanged (default).
-	lessonAbstractor func(ctx context.Context, lessons []pgdb.DebriefLesson) []pgdb.DebriefLesson
+	lessonAbstractor func(ctx context.Context, lessons []pgdb.DebriefLesson) agent.AbstractResult
 }
 
 // SetTerminalHook registers a callback fired whenever a task reaches a terminal
@@ -441,7 +441,7 @@ func (m *Manager) SetTerminalHook(fn func(taskID string)) {
 // SetLessonAbstractor registers an optional distiller that rewrites a task's
 // debrief lessons into generalized, transferable methodology at distillation
 // time. nil (the default) keeps the mechanical lessons unchanged.
-func (m *Manager) SetLessonAbstractor(fn func(ctx context.Context, lessons []pgdb.DebriefLesson) []pgdb.DebriefLesson) {
+func (m *Manager) SetLessonAbstractor(fn func(ctx context.Context, lessons []pgdb.DebriefLesson) agent.AbstractResult) {
 	m.mu.Lock()
 	m.lessonAbstractor = fn
 	m.mu.Unlock()

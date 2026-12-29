@@ -83,6 +83,59 @@ func TestUpsertDebriefLessonsWritesAndIsIdempotent(t *testing.T) {
 	}
 }
 
+func debriefLessonStatus(t *testing.T, d *DB, pattern string) string {
+	t.Helper()
+	var s string
+	if err := d.QueryRow(`SELECT status FROM rsi_lessons WHERE action LIKE $1`, pattern).Scan(&s); err != nil {
+		t.Fatalf("read status: %v", err)
+	}
+	return s
+}
+
+// TestUpsertDebriefLessonsNonInjectable checks that a lesson flagged
+// NonInjectable (the abstractor ran but could not generalize it) is persisted
+// with status 'retired' so it never gets injected into student prompts, while a
+// sibling without the flag lands as an injectable 'candidate'. Both rows are
+// still written — the design is lossless, just non-injecting.
+func TestUpsertDebriefLessonsNonInjectable(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		SkipPGUnavailable(t, err)
+	}
+	t.Cleanup(func() { d.Close() })
+
+	stamp := time.Now().UnixNano()
+	task, err := d.CreateTaskWithOptions("debrief noninject", "goal", TaskCreateOptions{
+		Name: fmt.Sprintf("debrief-noinject-%d", stamp),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pat := fmt.Sprintf("%%debrief-noinject-%d%%", stamp)
+	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM rsi_lessons WHERE action LIKE $1`, pat) })
+	t.Cleanup(func() { cleanupErr(t, "task", d.DeleteTask(task.ID)) })
+
+	injectablePat := fmt.Sprintf("%%debrief-noinject-%d inj%%", stamp)
+	retiredPat := fmt.Sprintf("%%debrief-noinject-%d raw%%", stamp)
+
+	lessons := []DebriefLesson{
+		{Kind: "positive", Cue: "generalized cue",
+			Action: fmt.Sprintf("debrief-noinject-%d inj: transferable method", stamp), SourceID: 7001, Detail: "evidence: ok"},
+		{Kind: "negative", Cue: "target-specific cue",
+			Action: fmt.Sprintf("debrief-noinject-%d raw: overfit to one host", stamp), SourceID: 7001, Detail: "evidence: ok",
+			NonInjectable: true},
+	}
+	if _, err := d.UpsertDebriefLessonsForTask(context.Background(), task.ID, lessons); err != nil {
+		t.Fatal(err)
+	}
+	if got := debriefLessonStatus(t, d, injectablePat); got != "candidate" {
+		t.Fatalf("generalized lesson status = %q, want candidate", got)
+	}
+	if got := debriefLessonStatus(t, d, retiredPat); got != "retired" {
+		t.Fatalf("non-injectable lesson status = %q, want retired", got)
+	}
+}
+
 // TestUpsertDebriefLessonsEvidenceGate checks the gate drops any lesson missing a
 // cue, an action, or a source, and any lesson with a kind the schema forbids.
 func TestUpsertDebriefLessonsEvidenceGate(t *testing.T) {

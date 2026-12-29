@@ -239,7 +239,7 @@ func extractLessonsForTaskQ(ctx context.Context, q sqlExecQuerier, taskID int64)
 				return nil // evidence gate: no write without cue + action + source
 			}
 			id, err := upsertLessonQ(ctx, q, lessonDedupeKey(kind, categoryID, companyID, cue, action),
-				kind, cue, action, categoryID, companyID)
+				kind, cue, action, categoryID, companyID, "candidate", true)
 			if err != nil {
 				return err
 			}
@@ -315,15 +315,24 @@ func extractLessonsForTaskQ(ctx context.Context, q sqlExecQuerier, taskID int64)
 	return len(touched), nil
 }
 
-func upsertLessonQ(ctx context.Context, q sqlExecQuerier, key, kind, cue, action string, categoryID, companyID int64) (int64, error) {
+// upsertLessonQ inserts a lesson or, on dedupe_key conflict, refreshes it.
+// initialStatus is the status a brand-new row gets (normally 'candidate'; a
+// non-injectable lesson passes 'retired' so it is never fed to a student
+// prompt). resurrectRetired controls the conflict path: when true (the default
+// for finding- and ordinary debrief-sourced lessons) a previously-retired
+// lesson with no remaining live evidence is revived to 'candidate', because a
+// fresh occurrence shows it is live again. A non-injectable lesson passes false:
+// it is non-transferable by nature, not merely stale, so it must stay 'retired'.
+func upsertLessonQ(ctx context.Context, q sqlExecQuerier, key, kind, cue, action string, categoryID, companyID int64, initialStatus string, resurrectRetired bool) (int64, error) {
 	var id int64
 	err := q.QueryRowContext(ctx, `
-		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,category_id,company_id)
-		VALUES($1,$2,$3,$4,NULLIF($5,0),NULLIF($6,0))
+		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,category_id,company_id,status)
+		VALUES($1,$2,$3,$4,NULLIF($5,0),NULLIF($6,0),$7)
 		ON CONFLICT (dedupe_key) DO UPDATE SET
 			updated_at=now(),
 			status=CASE
-				WHEN rsi_lessons.status='retired'
+				WHEN $8::bool
+				 AND rsi_lessons.status='retired'
 				 AND NOT EXISTS (
 				     SELECT 1 FROM rsi_lesson_evidence e
 				     WHERE e.lesson_id=rsi_lessons.id AND e.withdrawn_at IS NULL
@@ -331,7 +340,7 @@ func upsertLessonQ(ctx context.Context, q sqlExecQuerier, key, kind, cue, action
 				THEN 'candidate'
 				ELSE rsi_lessons.status
 			END
-		RETURNING id`, key, kind, cue, action, categoryID, companyID).Scan(&id)
+		RETURNING id`, key, kind, cue, action, categoryID, companyID, initialStatus, resurrectRetired).Scan(&id)
 	return id, err
 }
 

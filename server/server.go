@@ -6351,20 +6351,22 @@ func (s *Server) wireLessonAbstractor() {
 		log.Printf("[rsi] ignoring %s=%q (want a positive profile id): %v", lessonDistillerProfileEnv, raw, err)
 		return
 	}
-	s.m.SetLessonAbstractor(func(ctx context.Context, lessons []db.DebriefLesson) []db.DebriefLesson {
+	s.m.SetLessonAbstractor(func(ctx context.Context, lessons []db.DebriefLesson) agent.AbstractResult {
 		prov, _, ok := s.providerForProfile(pid)
 		if !ok {
+			// Profile unavailable == the abstractor could not run for this batch.
+			// Return Ran=false so the distiller keeps the batch injectable (fail-
+			// safe); a missing profile must not mass-exclude a task's learning.
 			log.Printf("[rsi] lesson distiller profile %d unavailable; storing mechanical lessons", pid)
-			return lessons
+			return agent.AbstractResult{Lessons: lessons, Generalized: make([]bool, len(lessons))}
 		}
-		out := agent.AbstractDebriefLessons(ctx, func(ctx context.Context, system, user string) (string, error) {
+		return agent.AbstractDebriefLessons(ctx, func(ctx context.Context, system, user string) (string, error) {
 			text, err := streamCollectPlain(ctx, prov, system, user, lessonAbstractMaxTokens)
 			if err != nil {
 				log.Printf("[rsi] lesson distiller call failed (keeping mechanical lessons): %v", err)
 			}
 			return text, err
 		}, lessons)
-		return out
 	})
 	log.Printf("[rsi] lesson distiller enabled: profile %d", pid)
 }

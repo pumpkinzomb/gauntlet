@@ -67,16 +67,41 @@ type lessonAbstractOut struct {
 	Action string `json:"action"`
 }
 
+// AbstractResult reports the outcome of a batch abstraction so the distill→
+// persist path can decide what is safe to inject into student prompts.
+//
+//   - Ran is true only when the abstractor actually executed AND returned on-
+//     contract output for the batch. It is false when the abstractor is nil,
+//     the LLM call errored, or the response could not be parsed — i.e. the
+//     whole batch failed, not one lesson. Callers MUST treat Ran=false as "no
+//     generalization signal" and fall back to current behavior, so a transient
+//     LLM outage never mass-excludes a whole batch of learning.
+//   - Generalized[i] (parallel to Lessons) is meaningful only when Ran is true:
+//     true means lesson i was successfully rewritten into a transferable form;
+//     false means the model declined that lesson, or its rewrite was off-
+//     contract/unsafe, so the raw, target-specific original was kept. A raw
+//     lesson is non-transferable, so injecting it is contamination — the caller
+//     persists it non-injected (see DistillDebriefLessonsForTask).
+type AbstractResult struct {
+	Lessons     []db.DebriefLesson
+	Ran         bool
+	Generalized []bool
+}
+
 // AbstractDebriefLessons rewrites each lesson's cue/action into generalized,
 // transferable methodology via one bounded LLM call, so the existing token
 // relevance ranker can match a lesson to sibling targets by vulnerability class
 // instead of by one challenge's exact endpoints. It is fail-safe and lossless:
 // on any error, off-contract output, or a secret-bearing rewrite, the original
-// mechanical lesson is kept unchanged. complete must be non-nil; with no
-// lessons it is never called.
-func AbstractDebriefLessons(ctx context.Context, complete LessonCompleteFn, lessons []db.DebriefLesson) []db.DebriefLesson {
+// mechanical lesson is kept unchanged (and reported as not-generalized).
+// complete may be nil; with no lessons the LLM is never called. The returned
+// AbstractResult.Ran distinguishes "the abstractor could not run at all for
+// this batch" (fall back) from "it ran and declined this one lesson" (down-
+// rank just that lesson) — see AbstractResult.
+func AbstractDebriefLessons(ctx context.Context, complete LessonCompleteFn, lessons []db.DebriefLesson) AbstractResult {
+	res := AbstractResult{Lessons: lessons, Generalized: make([]bool, len(lessons))}
 	if complete == nil || len(lessons) == 0 {
-		return lessons
+		return res // Ran stays false: no generalization signal, caller falls back
 	}
 	in := make([]lessonAbstractIn, len(lessons))
 	for i, l := range lessons {
@@ -84,16 +109,19 @@ func AbstractDebriefLessons(ctx context.Context, complete LessonCompleteFn, less
 	}
 	user, err := json.Marshal(in)
 	if err != nil {
-		return lessons
+		return res
 	}
 	raw, err := complete(ctx, lessonAbstractSystem, string(user))
 	if err != nil {
-		return lessons
+		return res // whole-batch LLM failure: Ran=false, fall back (no mass exclusion)
 	}
 	out, ok := parseLessonAbstractions(raw)
 	if !ok {
-		return lessons
+		return res // whole-batch off-contract output: Ran=false, fall back
 	}
+	// The abstractor ran and produced parseable output for the batch. From here,
+	// a lesson left raw is a per-lesson decline, not a batch failure.
+	res.Ran = true
 	result := make([]db.DebriefLesson, len(lessons))
 	copy(result, lessons)
 	for _, o := range out {
@@ -103,7 +131,7 @@ func AbstractDebriefLessons(ctx context.Context, complete LessonCompleteFn, less
 		cue := strings.TrimSpace(o.Cue)
 		action := strings.TrimSpace(o.Action)
 		if cue == "" || action == "" {
-			continue // model declined to generalize this one: keep original
+			continue // model declined to generalize this one: keep original (Generalized stays false)
 		}
 		if !lessonAbstractionSafe(cue) || !lessonAbstractionSafe(action) {
 			continue // secret-bearing or off-contract: keep original
@@ -113,8 +141,10 @@ func AbstractDebriefLessons(ctx context.Context, complete LessonCompleteFn, less
 		}
 		result[o.ID].Cue = cue
 		result[o.ID].Action = action
+		res.Generalized[o.ID] = true
 	}
-	return result
+	res.Lessons = result
+	return res
 }
 
 // parseLessonAbstractions decodes the model's JSON array, tolerating a fenced
