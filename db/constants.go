@@ -55,6 +55,16 @@ const FactSubtypeGateConstant = "gate_constant"
 // that ended unfinished without one.
 const FactSubtypeAutoCheckpoint = "auto_checkpoint"
 
+// Reasons of an automatic checkpoint ("Stopped: <reason>...") for a run that was cut
+// off rather than exhausted by its own work. DeadEnds and StalledIntents match them
+// (LIKE 'Stopped: <reason>%') to drop runs that say nothing about the approach, so the
+// engine must keep writing these exact phrases as the prefix of the checkpoint reason.
+const (
+	StopTaskEnding = "the task was ending"
+	StopByPlanner  = "the planner stopped this intent"
+	StopNoModel    = "no model of the task could answer"
+)
+
 // FactSubtypeTargetFingerprint tags kind=fact nodes capturing the initial
 // read-only baseline fingerprint of a task's goal URL at task creation.
 const FactSubtypeTargetFingerprint = "target_fingerprint"
