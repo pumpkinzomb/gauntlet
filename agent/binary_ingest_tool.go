@@ -36,7 +36,7 @@ const (
 	binaryIngestMaxHosts   = 50     // hosts in the fact about other hosts
 	binarySurfaceSummary   = "binary surface ingested:"
 	binaryIngestReadNext   = "Read next: the skill binary-security-review tells how to judge the checks. A missing protection alone is a hardening observation, not a finding, and an import category only says what to read first."
-	binaryIngestReadGhidra = " For the code: ghidra_analyze with the file in your working directory, then ghidra_attack_surface for the functions to read first, ghidra_imports and ghidra_xrefs from an import to its callers, and ghidra_decompile."
+	binaryIngestReadGhidra = " For the code: ghidra_analyze with the file in your working directory, then ghidra_attack_surface for the functions to read first, and ghidra_decompile."
 )
 
 // binaryIngestBackend is what the tool needs of the stores.
