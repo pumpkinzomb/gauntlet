@@ -91,6 +91,9 @@ export interface TaskBudgetUpdate {
   cost_usd?: number;
 }
 
+// Budget of one worker run (GET/POST /tasks/{id}/intent-budget). A null cap means unlimited.
+export type IntentBudget = Pick<TaskBudget, "id" | "tokens" | "turns" | "cost_micros" | "cost_usd">;
+
 // TaskPlanning is the planner_progress row of GET /tasks/{id}.
 export interface TaskPlanning {
   state: "active" | "waiting" | "stalled" | "retrying" | "needs_attention" | string;

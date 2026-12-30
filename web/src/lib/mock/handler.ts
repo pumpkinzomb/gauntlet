@@ -23,6 +23,7 @@ import type {
   FindingTraffic,
   FindingTrafficBinding,
   IntentAsset,
+  IntentBudget,
   NotificationFilter,
   ScopeRow,
   Task,
@@ -252,6 +253,7 @@ let nextMockTaskArchiveID = 1;
 const mockTaskAssetIDs = new Map(D.tasks.map((task, index) => [task.id, index + 1]));
 const mockTaskScopes = new Map<string, TaskScopeRow[]>();
 const mockTaskBudgets = new Map<string, Required<TaskBudgetUpdate>>();
+const mockIntentBudgets = new Map<string, Required<TaskBudgetUpdate>>();
 const mockDreamerSettings = new Map<string, { enabled: boolean; revision: string }>();
 type MockTaskAssetSource = Pick<Asset, "task_source" | "task_source_summary" | "task_source_node_id">;
 const mockTaskAssetSources = new Map<string, MockTaskAssetSource>();
@@ -1011,6 +1013,19 @@ function mockTaskBudget(task: Task, update?: TaskBudgetUpdate): TaskBudget {
   };
 }
 
+function mockIntentBudget(task: Task, update?: TaskBudgetUpdate): IntentBudget {
+  const caps = { tokens: 1_500_000, turns: 60, cost_usd: 15, ...mockIntentBudgets.get(task.id), ...update };
+  if (update) mockIntentBudgets.set(task.id, caps);
+  const cap = (value: number) => (value > 0 ? value : null);
+  return {
+    id: task.id,
+    tokens: cap(caps.tokens),
+    turns: cap(caps.turns),
+    cost_micros: cap(Math.round(caps.cost_usd * 1_000_000)),
+    cost_usd: cap(caps.cost_usd),
+  };
+}
+
 function controlMockTask(id: string, action: "pause" | "resume"): BatchControlItem {
   const task = mockTasks.find((item) => item.id === id);
   if (!task) return { id, ok: false, error: "task not found" };
@@ -1608,6 +1623,13 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     if (m === "GET") return mockTaskBudget(task);
     if (isTerminalTaskStatus(task.status)) throw new ApiError("cannot change the budget of a terminal task", 409);
     return mockTaskBudget(task, b as TaskBudgetUpdate);
+  }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "intent-budget" && (m === "GET" || m === "POST")) {
+    const task = mockTasks.find((item) => item.id === seg[1]);
+    if (!task) throw new ApiError("task not found", 404);
+    if (m === "GET") return mockIntentBudget(task);
+    if (isTerminalTaskStatus(task.status)) throw new ApiError("cannot change the budget of a terminal task", 409);
+    return mockIntentBudget(task, b as TaskBudgetUpdate);
   }
   if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "cancel" && m === "POST") {
     const task = mockTasks.find((item) => item.id === seg[1]);

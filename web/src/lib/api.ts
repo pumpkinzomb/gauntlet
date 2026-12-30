@@ -65,6 +65,7 @@ import type {
   FindingTrafficDetail,
   FrontierKey,
   IntentAsset,
+  IntentBudget,
   InterceptApprovalFilter,
   InterceptApprovalRow,
   InterceptDetail,
@@ -549,6 +550,8 @@ export const api = {
   taskBudget: (id: string) => get<TaskBudget>(`/tasks/${id}/budget`),
   // Omitted caps stay as they are; 0 means unlimited.
   updateTaskBudget: (id: string, input: TaskBudgetUpdate) => post<TaskBudget>(`/tasks/${id}/budget`, input),
+  intentBudget: (id: string) => get<IntentBudget>(`/tasks/${id}/intent-budget`),
+  updateIntentBudget: (id: string, input: TaskBudgetUpdate) => post<IntentBudget>(`/tasks/${id}/intent-budget`, input),
   // ---- shared browser (Function → Browser) ----
   browserStatus: () => get<SharedBrowserStatus>("/browser/status").then((s) => ({ ...s, tabs: arr(s.tabs) })),
   browserStart: () => post<SharedBrowserStatus>("/browser/start"),
