@@ -35,6 +35,7 @@ func (e *Engine) budgetFor(taskID string) (*agent.BudgetLedger, error) {
 	}
 	taskBudget, intentBudget := agent.BudgetsFromEnvOrDefault()
 	taskBudget = e.applyBudgetOverride(taskID, taskBudget)
+	intentBudget = e.applyIntentBudgetOverride(taskID, intentBudget)
 	created := agent.NewBudgetLedgerWithCacheFactor(taskBudget, intentBudget, agent.BudgetCacheFactorFromEnv())
 	if err := e.seedBudget(taskID, created); err != nil {
 		// Leave the cache empty so a later successful read can restore the total.
@@ -501,4 +502,75 @@ func (e *Engine) SetTaskBudgetOverrideLive(taskID string, o db.TaskBudgetOverrid
 		return merged, &st, nil
 	}
 	return merged, nil, nil
+}
+
+// applyIntentBudgetOverride overlays any stored per-task per-intent (worker-run)
+// budget override onto the env/default per-intent caps. Mirrors applyBudgetOverride.
+func (e *Engine) applyIntentBudgetOverride(taskID string, envIntent agent.Budget) agent.Budget {
+	if e == nil || e.m == nil || e.m.pg == nil {
+		return envIntent
+	}
+	id, err := strconv.ParseInt(taskID, 10, 64)
+	if err != nil || id <= 0 {
+		return envIntent
+	}
+	ov, err := e.m.pg.TaskIntentBudgetOverride(id)
+	if err != nil {
+		if !errors.Is(err, db.ErrTaskNotFound) {
+			log.Printf("[budget] task %s: read intent budget override: %v", taskID, err)
+		}
+		return envIntent
+	}
+	if !ov.Any() {
+		return envIntent
+	}
+	tokens, turns, cost := envIntent.Tokens, envIntent.Turns, envIntent.CostMicros
+	if ov.Tokens != nil {
+		tokens = *ov.Tokens
+	}
+	if ov.Turns != nil {
+		turns = *ov.Turns
+	}
+	if ov.CostMicros != nil {
+		cost = *ov.CostMicros
+	}
+	return agent.NewBudgetWithCost(tokens, turns, cost)
+}
+
+// intentBudgetSnapshot returns the effective per-intent caps: the live ledger's
+// current intent budget when the task is running, otherwise env/default overlaid
+// with any persisted override.
+func (e *Engine) intentBudgetSnapshot(taskID string) agent.Budget {
+	_, envIntent := agent.BudgetsFromEnvOrDefault()
+	merged := e.applyIntentBudgetOverride(taskID, envIntent)
+	if e != nil {
+		if v, ok := e.budgets.Load(taskID); ok {
+			l := v.(*agent.BudgetLedger)
+			return l.IntentBudget()
+		}
+	}
+	return merged
+}
+
+// SetTaskIntentBudgetOverrideLive persists a per-task per-intent budget override
+// and applies it to the running task's ledger when one exists (future worker runs
+// pick up the new caps). Mirrors SetTaskBudgetOverrideLive.
+func (e *Engine) SetTaskIntentBudgetOverrideLive(taskID string, o db.TaskBudgetOverride) (agent.Budget, error) {
+	if e == nil || e.m == nil || e.m.pg == nil {
+		return agent.Budget{}, fmt.Errorf("engine not ready")
+	}
+	id, err := strconv.ParseInt(taskID, 10, 64)
+	if err != nil || id <= 0 {
+		return agent.Budget{}, fmt.Errorf("invalid task id %q", taskID)
+	}
+	if err := e.m.pg.SetTaskIntentBudgetOverride(id, o); err != nil {
+		return agent.Budget{}, err
+	}
+	_, envIntent := agent.BudgetsFromEnvOrDefault()
+	merged := e.applyIntentBudgetOverride(taskID, envIntent)
+	if v, ok := e.budgets.Load(taskID); ok {
+		l := v.(*agent.BudgetLedger)
+		l.SetIntentBudget(merged.Tokens, merged.Turns, merged.CostMicros)
+	}
+	return merged, nil
 }

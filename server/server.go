@@ -1257,6 +1257,8 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "POST /api/tasks/{id}/extend", perm.Authenticated, s.extendTaskHandler)
 	s.handle(mux, "GET /api/tasks/{id}/budget", perm.Authenticated, s.taskBudgetReadHandler)
 	s.handle(mux, "POST /api/tasks/{id}/budget", perm.Authenticated, s.taskBudgetHandler)
+	s.handle(mux, "GET /api/tasks/{id}/intent-budget", perm.Authenticated, s.taskIntentBudgetReadHandler)
+	s.handle(mux, "POST /api/tasks/{id}/intent-budget", perm.Authenticated, s.taskIntentBudgetHandler)
 	s.handle(mux, "GET /api/config/default-budget", perm.Authenticated, s.defaultBudgetReadHandler)
 	s.handle(mux, "POST /api/config/default-budget", perm.Authenticated, s.defaultBudgetHandler)
 	s.handle(mux, "DELETE /api/tasks/{id}/timeout", perm.Authenticated, s.clearTaskTimeoutHandler)
@@ -6435,4 +6437,132 @@ func streamCollectPlain(ctx context.Context, prov llm.Provider, system, user str
 		}
 	}
 	return sb.String(), nil
+}
+
+// taskIntentBudgetReadHandler returns the task's effective per-intent (worker-run)
+// budget caps (env/default overlaid with any live override, or the running
+// ledger's current intent caps). GET is safe on a terminal task.
+func (s *Server) taskIntentBudgetReadHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := s.m.Task(id); !ok {
+		writeErr(w, 404, "task not found")
+		return
+	}
+	if s.engine == nil {
+		writeErr(w, 500, "engine unavailable")
+		return
+	}
+	eff := s.engine.intentBudgetSnapshot(id)
+	writeJSON(w, 200, map[string]any{
+		"id":          id,
+		"tokens":      budgetCapToJSON(eff.Tokens),
+		"turns":       budgetCapToJSON(eff.Turns),
+		"cost_micros": budgetCapToJSON(eff.CostMicros),
+		"cost_usd":    budgetCostUSD(eff.CostMicros),
+	})
+}
+
+// taskIntentBudgetHandler sets a live per-task override of the per-intent
+// (worker-run) budget. Each of tokens, turns and cost_usd is optional; a provided
+// field replaces that dimension (0 means unlimited), an omitted field keeps the
+// current override. Persisted and, when the task is running, applied so future
+// worker runs pick up the new caps without a restart. Rejected on a terminal task.
+func (s *Server) taskIntentBudgetHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	t, ok := s.m.Task(id)
+	if !ok {
+		writeErr(w, 404, "task not found")
+		return
+	}
+	var req struct {
+		Tokens  *int64   `json:"tokens"`
+		Turns   *int64   `json:"turns"`
+		CostUSD *float64 `json:"cost_usd"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if req.Tokens == nil && req.Turns == nil && req.CostUSD == nil {
+		writeErr(w, 400, "provide at least one of tokens, turns, cost_usd")
+		return
+	}
+	const (
+		maxIntentTokens int64   = 50_000_000_000
+		maxIntentTurns  int64   = 1_000_000
+		maxIntentCost   float64 = 100_000
+	)
+	if req.Tokens != nil && (*req.Tokens < 0 || *req.Tokens > maxIntentTokens) {
+		writeErr(w, 400, fmt.Sprintf("tokens must be between 0 (unlimited) and %d", maxIntentTokens))
+		return
+	}
+	if req.Turns != nil && (*req.Turns < 0 || *req.Turns > maxIntentTurns) {
+		writeErr(w, 400, fmt.Sprintf("turns must be between 0 (unlimited) and %d", maxIntentTurns))
+		return
+	}
+	if req.CostUSD != nil && (*req.CostUSD < 0 || *req.CostUSD > maxIntentCost) {
+		writeErr(w, 400, fmt.Sprintf("cost_usd must be between 0 (unlimited) and %g", maxIntentCost))
+		return
+	}
+	if isTerminalStatus(s.resolvedTaskStatus(t)) {
+		writeErr(w, 409, "cannot change the budget of a terminal task")
+		return
+	}
+	if s.engine == nil {
+		writeErr(w, 500, "engine unavailable")
+		return
+	}
+	if !s.engine.beginTaskOperation(id) {
+		writeErr(w, 409, "task is being deleted")
+		return
+	}
+	defer s.engine.decInflight(id)
+	idn, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		writeErr(w, 400, "invalid task id")
+		return
+	}
+	cur, err := s.m.pg.TaskIntentBudgetOverride(idn)
+	if err != nil {
+		if errors.Is(err, db.ErrTaskNotFound) {
+			writeErr(w, 404, "task not found")
+			return
+		}
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if req.Tokens != nil {
+		v := *req.Tokens
+		cur.Tokens = &v
+	}
+	if req.Turns != nil {
+		v := *req.Turns
+		cur.Turns = &v
+	}
+	if req.CostUSD != nil {
+		v := int64(*req.CostUSD*float64(agent.CostMicrosUnit) + 0.5)
+		cur.CostMicros = &v
+	}
+	eff, err := s.engine.SetTaskIntentBudgetOverrideLive(id, cur)
+	if err != nil {
+		if errors.Is(err, db.ErrTaskNotFound) {
+			writeErr(w, 404, "task not found")
+			return
+		}
+		writeErr(w, 500, err.Error())
+		return
+	}
+	s.engine.emitActivity(t, db.Activity{
+		Worker: "system",
+		Kind:   "text",
+		Summary: fmt.Sprintf("Per-intent budget updated (tokens=%d, turns=%d, cost_micros=%d)",
+			eff.Tokens, eff.Turns, eff.CostMicros),
+	})
+	writeJSON(w, 200, map[string]any{
+		"id":          id,
+		"tokens":      budgetCapToJSON(eff.Tokens),
+		"turns":       budgetCapToJSON(eff.Turns),
+		"cost_micros": budgetCapToJSON(eff.CostMicros),
+		"cost_usd":    budgetCostUSD(eff.CostMicros),
+	})
 }

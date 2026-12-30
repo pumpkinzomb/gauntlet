@@ -620,6 +620,9 @@ ALTER TABLE tasks ADD COLUMN IF NOT EXISTS active_llm_profile_id BIGINT REFERENC
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS budget_tokens_override BIGINT;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS budget_turns_override BIGINT;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS budget_cost_micros_override BIGINT;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS intent_budget_tokens_override BIGINT;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS intent_budget_turns_override BIGINT;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS intent_budget_cost_micros_override BIGINT;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS llm_chain_revision BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 -- Widen the status whitelist to admit 'cancelled' (operator-cancelled tasks are a

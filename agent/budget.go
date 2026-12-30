@@ -542,6 +542,32 @@ func (l *BudgetLedger) SetTaskBudget(tokens, turns, costMicros int64) Budget {
 	return l.task
 }
 
+// IntentBudget returns the current per-intent (worker-run) caps (zero value on a
+// nil ledger).
+func (l *BudgetLedger) IntentBudget() Budget {
+	if l == nil {
+		return NewBudget(0, 0)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.intent
+}
+
+// SetIntentBudget replaces the per-intent (worker-run) caps on a live ledger so a
+// running task's future worker runs get more (or less) room without a restart.
+// Each dimension follows the NewBudgetWithCost convention: <=0 means Unlimited.
+// Only worker runs started after this call see the new caps; a run already in
+// flight keeps the budget it captured. Returns the resulting caps; no-op on nil.
+func (l *BudgetLedger) SetIntentBudget(tokens, turns, costMicros int64) Budget {
+	if l == nil {
+		return NewBudget(0, 0)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.intent = NewBudgetWithCost(tokens, turns, costMicros)
+	return l.intent
+}
+
 // Record meters one task-level call (the planner's own rounds).
 func (l *BudgetLedger) Record(u llm.Usage) {
 	l.RecordWithCost(u, 0)
