@@ -3821,19 +3821,38 @@ function CreateTaskSheet({
                   <div className="flex items-center gap-2">
                     <Switch
                       id="task-shared-browser"
-                      aria-describedby="task-shared-browser-note"
-                      checked={sharedBrowser}
-                      onCheckedChange={(checked) =>
-                        dispatch({ type: "formFieldChanged", patch: { sharedBrowser: checked } })
+                      aria-describedby={
+                        sharedBrowser
+                          ? "task-shared-browser-note task-shared-browser-caution"
+                          : "task-shared-browser-note"
                       }
+                      checked={sharedBrowser}
+                      onCheckedChange={(checked) => {
+                        dispatch({ type: "formFieldChanged", patch: { sharedBrowser: checked } });
+                        // Last control of the sheet: its caution would otherwise open below the fold.
+                        if (checked) {
+                          requestAnimationFrame(() =>
+                            document
+                              .getElementById("task-shared-browser-caution")
+                              ?.scrollIntoView({ block: "nearest" }),
+                          );
+                        }
+                      }}
                     />
-                    <Label htmlFor="task-shared-browser">{t("Shared browser (watch and take over live)")}</Label>
+                    <Label htmlFor="task-shared-browser">{t("Shared browser (live view, experimental)")}</Label>
                   </div>
                   <p id="task-shared-browser-note" className="text-muted-foreground text-xs">
                     {t(
-                      "Off by default: browser work runs headless in the task's own worker. While on, the agents of this task drive the server's one shared browser, which you can watch and take over on the Browser page. The server needs the shared browser switched on, traffic capture on and the browser MCP server enabled; without them the task is not created. Only matters in sandbox mode. Spawned tasks never inherit it.",
+                      "Off by default: each worker uses its own headless browser. When on, this task's agents can use the server's one shared browser, which you can watch and take over on the Browser page. Meant for client-side challenges; sandbox mode only.",
                     )}
                   </p>
+                  {sharedBrowser && (
+                    <p id="task-shared-browser-caution" className="text-warning text-xs">
+                      {t(
+                        "Use it for one task at a time: tasks can take the shared browser from each other, and a run that cannot get it falls back to its own headless browser. The task is not created unless the server has the shared browser switched on, traffic capture on and the browser MCP server enabled.",
+                      )}
+                    </p>
+                  )}
                 </div>
               </CollapsibleContent>
             </Collapsible>
