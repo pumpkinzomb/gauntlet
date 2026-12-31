@@ -4,11 +4,12 @@ import test from "node:test";
 
 const reduce = (actions, state = initialCreateTaskSheetState) => actions.reduce(createTaskSheetReducer, state);
 
-test("defaults to goal mode with web_api profile, coverage enabled, and turbo enabled", () => {
+test("defaults to goal mode with web_api profile, coverage enabled, turbo enabled, and shared browser off", () => {
   assert.equal(initialCreateTaskSheetState.form.taskMode, "goal");
   assert.equal(initialCreateTaskSheetState.form.coverageProfile, "web_api");
   assert.equal(initialCreateTaskSheetState.form.coverageEnabled, true);
   assert.equal(initialCreateTaskSheetState.form.turbo, true);
+  assert.equal(initialCreateTaskSheetState.form.sharedBrowser, false);
 });
 
 test("switching to coverage mode forces coverageEnabled on; disabling coverage resets mode to goal", () => {

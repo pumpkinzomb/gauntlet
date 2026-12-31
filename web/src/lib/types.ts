@@ -48,6 +48,7 @@ export interface Task {
   planning?: TaskPlanning; // planner recovery state; task detail only, absent without a planner_progress row
   target_gate?: boolean; // target approval gate (opt-in; defaults on for scoped tasks); off = no network-target approval and no target rule enforcement
   turbo?: boolean; // Turbo mode (on by default): the platform accepts this task's approvals automatically; block rules and network controls still apply
+  shared_browser?: boolean; // opt-in to the panel-hosted shared browser in sandbox mode (off by default)
 }
 
 // TaskPlanning is the planner_progress row of GET /tasks/{id}.

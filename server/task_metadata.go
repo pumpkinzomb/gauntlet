@@ -30,6 +30,7 @@ func (s *Server) updateTaskMetadata(w http.ResponseWriter, r *http.Request) {
 		PlanQuietMode *bool   `json:"plan_quiet_mode"`
 		TargetGate    *bool   `json:"target_gate"`
 		Turbo         *bool   `json:"turbo"`
+		SharedBrowser *bool   `json:"shared_browser"`
 	}
 	if err := decode(w, r, &request); err != nil {
 		var tooLarge *http.MaxBytesError
@@ -40,8 +41,8 @@ func (s *Server) updateTaskMetadata(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if request.Name == nil && request.Pinned == nil && request.PlanQuietMode == nil && request.TargetGate == nil && request.Turbo == nil {
-		writeErr(w, http.StatusBadRequest, "at least one of name, pinned, plan_quiet_mode, target_gate or turbo must be provided")
+	if request.Name == nil && request.Pinned == nil && request.PlanQuietMode == nil && request.TargetGate == nil && request.Turbo == nil && request.SharedBrowser == nil {
+		writeErr(w, http.StatusBadRequest, "at least one of name, pinned, plan_quiet_mode, target_gate, turbo or shared_browser must be provided")
 		return
 	}
 	if request.Name != nil {
@@ -56,8 +57,12 @@ func (s *Server) updateTaskMetadata(w http.ResponseWriter, r *http.Request) {
 		}
 		request.Name = &name
 	}
-	patch := db.TaskPatch{Name: request.Name, Pinned: request.Pinned, PlanQuietMode: request.PlanQuietMode, TargetGate: request.TargetGate, Turbo: request.Turbo}
-	if patch.TargetGate != nil || patch.Turbo != nil {
+	// Switching it off always works; switching it on needs its prerequisites.
+	if request.SharedBrowser != nil && *request.SharedBrowser && !s.requireSharedBrowserReady(w) {
+		return
+	}
+	patch := db.TaskPatch{Name: request.Name, Pinned: request.Pinned, PlanQuietMode: request.PlanQuietMode, TargetGate: request.TargetGate, Turbo: request.Turbo, SharedBrowser: request.SharedBrowser}
+	if patch.TargetGate != nil || patch.Turbo != nil || patch.SharedBrowser != nil {
 		patch.ChangedBy = s.approver(r)
 		patch.ClientIP = clientIP(r, s.trustedProxies)
 	}

@@ -335,11 +335,53 @@ ARTEX_SANDBOX_DOCKER_TEST=1 go test ./sandbox -run TestDockerTimeoutRemovesDetac
 - **Tamper-proof egress audit log**: `artex-egress-<id>` writes JSONL connection logs to a proxy-only bind mount (`/app/data/egress-audit/<id>/egress.jsonl`, mounted at `/audit:rw` inside the proxy) and stdout. The worker container only mounts `/app/data/tasks/<id>:/workspace:rw` and cannot read, truncate, or forge the egress audit log.
 - **Worker filesystem policy (Linux Landlock)**. In releases with [#1394](https://github.com/BaaRai/ARTEX/pull/1394), the [worker policy](LANDLOCK.md#what-is-enforced) can restrict filesystem access for commands and their descendants. Mount options and file permissions can further limit access. Keep sensitive data out of worker mounts. [Runner health](LANDLOCK.md#runner-health) cannot confirm isolation for an individual worker. See [policy modes](LANDLOCK.md#modes) for behavior when enforcement is unavailable.
 - **Kernel-backed kill-switch (no agent-writable state)**: `artex-worker-<id>` runs `/usr/local/bin/artex-exec-wrap --init` as PID 1 (reaping all orphaned children). On `POST /v1/tasks/{id}/kill`, `artex-runner` executes `/usr/local/bin/artex-exec-wrap --kill-uid 10001` as uid `10001` (preserving `--cap-drop ALL`) scanning `/proc` directly (defeating `setsid`, `nohup`, nested double-forked daemons, `trap '' TERM`, and `/tmp` tampering), verifies zero non-PID-1 uid-10001 processes remain, and falls back to force-removing the worker container if any check fails.
-- **Browser & `WebFetch` containment**: In `ARTEX_SANDBOX=required` mode, local stdio MCP servers (including the default private browser MCP) are skipped on the panel; `WebFetch` enforces the task's `sandbox.EgressPolicy` on every URL, redirect hop, and pinned dial (with direct retry disabled); and the opt-in panel-hosted shared browser MCP is only attached when `target_gate` is enabled or an explicit egress proxy is configured, with every browser navigation URL gated against the task's `sandbox.EgressPolicy` (execution containment + scope-gated panel fetch/browser; full subresource browser network isolation requires running the shared browser behind `egress-guard` in `EGRESS_MODE=enforce`).
+- **Browser & `WebFetch` containment**: In `ARTEX_SANDBOX=required` mode, local stdio MCP servers (including the default private browser MCP) are skipped on the panel; `WebFetch` enforces the task's `sandbox.EgressPolicy` on every URL, redirect hop, and pinned dial (with direct retry disabled); and the panel-hosted shared browser MCP is only attached to a task opted in to it (see [Shared browser per task](#shared-browser-per-task)).
 
 - **Traffic capture and the panel tools**: with traffic capture on, `WebFetch` and http tools with `use_recording_proxy` go through the recording proxy (`traffic.ProxyAddr()`, `127.0.0.1:8788` by default). The sandbox dialer opens exactly that `host:port` as a proxy hop, registered by the panel at startup (`agent.SetSandboxRecordingProxy`), and only for a call whose proxy it is; the target URL and every redirect hop are checked against the task's `sandbox.EgressPolicy` before the proxy is asked for them, as behind any proxy. The recording proxy has no destination check and would resolve the name again, so the dialer also pins each connection it opens to the proxy (`traffic.PinUpstream`): the proxy sends every upstream connection of that client connection to a loopback leg of the panel, where the same policy (the task's current one at each connection) resolves, checks and dials the target. The address it approves is opened the way the recording proxy leaves the panel: through the global egress proxy when one is set, directly otherwise. A name that rebinds to loopback or a metadata address between the URL check and the dial is refused there. Without a registered pin there is no hop. Loopback is not added to the task scope, and any other loopback address, port or proxy is still checked as a target.
 
 - **No scope drift (`approved_by_operator`)**: Only operator-approved `task_scope` rows (`approved_by_operator = true`, set exclusively via the operator API/UI or `TaskCreateOptions.CompanyIDs`) and operator `task_intercept_rules` grant sandbox egress to Bash, `WebFetch`, and the shared browser. Agent-added (`add_task_scope`), auto-added (`insert_assets`), and expanded rows are coverage-only (`approved_by_operator = false`). Tasks with no approved scope deny all egress by default.
+
+### Shared browser per task
+
+By default the agents of a sandboxed task do browser work with `playwright-cli` and
+a headless Chromium inside the task's own worker. The panel-hosted shared browser
+(Function → Browser: live view, operator take-over for CAPTCHAs and logins) is an
+opt-in per task, `shared_browser`, off by default. Set it in the new-task form, with
+`POST /api/tasks`, or mid-run with `PATCH /api/tasks/{id}`
+(`{"shared_browser": true}`); each switch is recorded in the task activity as
+`shared_browser_changed`.
+
+An opted-in task needs all of these on the server, and the API answers `409` naming
+the missing ones otherwise:
+
+| Prerequisite | Why |
+|---|---|
+| Shared browser switched on (`-shared-browser` or `ARTEX_SHARED_BROWSER=true`) | The panel starts Chromium only then |
+| Traffic capture on | The task's browser proxy, which applies its egress policy, is part of it |
+| The `browser` MCP server enabled | It provides the `mcp__browser__*` tools; an agent sees them when the server is assigned to it or a skill it loads names it under `mcps:` |
+
+- **The opt-in is the only switch.** The target gate or a configured proxy no longer
+  attaches the shared browser. A chat or a finding retest is not a task run, so
+  neither gets it in required mode.
+- **Children never inherit it.** `spawn_task` has no such parameter and creates every
+  task with it off, whatever the parent has. Only an operator request sets it.
+- **Fallback.** There is one shared browser, on one task's profile at a time. When it
+  is in use by another task, cannot start, or the flag cannot be read, the run gets no
+  `mcp__browser__*` tools and keeps `playwright-cli` in its worker.
+- **Switching it off mid-run** refuses the agent's next browser call. Switching it on
+  takes effect with the next agent run.
+- **Egress.** Every connection of the page, subresources, XHR and WebSockets included,
+  goes through a loopback proxy bound to the task, which applies the task's scope and
+  block rules and records the exchange. Loopback and link-local addresses are not
+  exempt from the proxy, and WebRTC sends no UDP around it. An agent run never gets a
+  browser without that proxy. URLs in tool arguments are checked against the same
+  policy first. These are settings of the browser process, not a network boundary:
+  Chromium runs on the panel, so a renderer exploit is contained by the panel container
+  and the executor uid, not by the task's worker. Run the panel behind `egress-guard`
+  with `EGRESS_MODE=enforce` for a boundary at the network level.
+
+With the sandbox off the flag has no effect: the shared browser then follows the
+server switch alone.
 
 ### Worker memory limits
 

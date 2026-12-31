@@ -73,6 +73,7 @@ type TaskDTO struct {
 	PlanQuietMode       bool               `json:"plan_quiet_mode"` // planner quiet-mode switch (#86), editable mid-run
 	TargetGate          bool               `json:"target_gate"`     // approval gate for asset targets, opt-in, editable mid-run
 	Turbo               bool               `json:"turbo"`           // Turbo mode: approval requests of the task are accepted automatically; on by default, editable mid-run
+	SharedBrowser       bool               `json:"shared_browser"`  // opt-in to the panel-hosted shared browser in sandbox required mode; off by default, editable mid-run
 	// Planner recovery state; task detail only, absent without a planner_progress row.
 	Planning *PlanningDTO `json:"planning,omitempty"`
 }
@@ -184,6 +185,7 @@ func taskDTO(t *Task, status string) TaskDTO {
 		PlanQuietMode:       t.PlanQuietMode,
 		TargetGate:          t.targetGate.Load(),
 		Turbo:               t.turbo.Load(),
+		SharedBrowser:       t.sharedBrowser.Load(),
 	}
 }
 

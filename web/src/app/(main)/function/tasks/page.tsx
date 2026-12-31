@@ -3210,6 +3210,7 @@ function CreateTaskSheet({
     interceptRules,
     targetGateMode,
     turbo,
+    sharedBrowser,
     credentials,
   } = form;
   const { profiles, companies } = state.options;
@@ -3289,6 +3290,7 @@ function CreateTaskSheet({
         coverageProfile: taskMode === "coverage" ? coverageProfile : undefined,
         targetGate: targetGateMode === "auto" ? undefined : targetGateMode === "on",
         turbo, // always sent explicitly because the server defaults omitted turbo to true
+        sharedBrowser,
         interceptRules: interceptRules
           .map((r) => ({ ...r, pattern: r.pattern.trim() }))
           .filter((r) => r.pattern !== ""),
@@ -3708,7 +3710,7 @@ function CreateTaskSheet({
                   </NativeSelect>
                   <p className="text-muted-foreground text-xs">
                     {t(
-                      'The gate checks the targets an agent call declares, and it is the only place where the "block" rules above are evaluated against network targets: with it off, those rules never stop a connection. A declared target that no approval pin covers waits about five minutes for your decision, then the call is refused — a timeout cannot approve. "Auto" leaves the backend default: on when the task links a company or carries any asset rule, off otherwise, so an allow-only list also turns it on. In sandbox mode the gate sees the call, not the worker\'s sockets, which the sandbox egress list governs; the gate also switches on the panel-hosted shared browser. Editable mid-run from the task overview.',
+                      'The gate checks the targets an agent call declares, and it is the only place where the "block" rules above are evaluated against network targets: with it off, those rules never stop a connection. A declared target that no approval pin covers waits about five minutes for your decision, then the call is refused — a timeout cannot approve. "Auto" leaves the backend default: on when the task links a company or carries any asset rule, off otherwise, so an allow-only list also turns it on. In sandbox mode the gate sees the call, not the worker\'s sockets, which the sandbox egress list governs. Editable mid-run from the task overview.',
                     )}
                   </p>
                   {targetGateMode === "off" &&
@@ -3733,6 +3735,24 @@ function CreateTaskSheet({
                   <p id="task-turbo-note" className="text-muted-foreground text-xs">
                     {t(
                       "On by default. While on, approval requests of this task are accepted automatically and recorded as Turbo decisions instead of waiting for an operator. Block rules, the target gate, sandbox egress and other network controls still apply. Approvals of persistent changes (custom tools, MCP servers, skills) and of commands a deny rule may match still wait for an operator. Editable mid-run from the task overview.",
+                    )}
+                  </p>
+                </div>
+                <div className="grid gap-2">
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      id="task-shared-browser"
+                      aria-describedby="task-shared-browser-note"
+                      checked={sharedBrowser}
+                      onCheckedChange={(checked) =>
+                        dispatch({ type: "formFieldChanged", patch: { sharedBrowser: checked } })
+                      }
+                    />
+                    <Label htmlFor="task-shared-browser">{t("Shared browser (watch and take over live)")}</Label>
+                  </div>
+                  <p id="task-shared-browser-note" className="text-muted-foreground text-xs">
+                    {t(
+                      "Off by default: browser work runs headless in the task's own worker. While on, the agents of this task drive the server's one shared browser, which you can watch and take over on the Browser page. The server needs the shared browser switched on, traffic capture on and the browser MCP server enabled; without them the task is not created. Only matters in sandbox mode. Spawned tasks never inherit it.",
                     )}
                   </p>
                 </div>

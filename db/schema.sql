@@ -596,6 +596,9 @@ ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_gate_opt_out BOOLEAN NOT NULL 
 -- Turbo mode, per task: its approval requests are accepted automatically and recorded as decided by
 -- turbo. false (default) = every request waits for an operator. Also added by migration 0031.
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS turbo BOOLEAN NOT NULL DEFAULT false;
+-- Shared browser, opt-in per task: agents drive the panel-hosted browser in sandbox required mode.
+-- false (default) = the headless browser of the task's worker. Also added by migration 0060.
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS shared_browser BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS llm_rotate BOOLEAN NOT NULL DEFAULT false;
 -- Concurrency-limit hold state; backfills old databases. true=queued due to the concurrency limit, auto-starts when a slot frees up.
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS queued BOOLEAN NOT NULL DEFAULT false;

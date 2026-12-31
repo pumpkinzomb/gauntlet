@@ -255,9 +255,15 @@ type sharedBrowserTool struct {
 	b      *sharedBrowser
 	holder string
 	label  string
+	// optedIn reads the task's opt-in on every call, so switching it off stops a
+	// running agent at its next browser call. nil = no opt-in needed (sandbox off).
+	optedIn func() bool
 }
 
 func (t *sharedBrowserTool) Call(ctx context.Context, in json.RawMessage, tc *actool.ToolContext) (actool.Result, error) {
+	if t.optedIn != nil && !t.optedIn() {
+		return actool.Errorf("the shared browser is switched off for this task; use playwright-cli in Bash for browser work instead"), nil
+	}
 	if blockedSharedBrowserTool(t.Name()) {
 		return actool.Errorf("tool is disabled for the shared browser"), nil
 	}
@@ -456,5 +462,5 @@ func prepareSharedBrowserMCP(ctx context.Context, b *sharedBrowser, m *db.MCPSer
 // logSharedBrowserFallback logs a failed shared-browser start once per distinct
 // error, so a missing Chromium does not repeat on every agent run.
 func logSharedBrowserFallback(err error) {
-	logExecOnce("[browser] shared browser unavailable, agents fall back to a private headless browser: %v", err)
+	logExecOnce("[browser] shared browser unavailable, agents fall back to a headless browser of their own: %v", err)
 }

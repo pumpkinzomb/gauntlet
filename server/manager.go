@@ -118,8 +118,11 @@ type Task struct {
 	// automatically while it is on. Atomic and separate from targetGate, which
 	// it never changes; the database flag is the one a decision is checked
 	// against (db.ResolveTargetRequestTurbo, db.ResolveInterceptTurbo).
-	turbo       atomic.Bool
-	interceptor *intercept.Interceptor // owner of the target gate, handed to the scope
+	turbo atomic.Bool
+	// sharedBrowser mirrors the task's shared-browser opt-in for the DTO. The
+	// browser gate reads the database flag (db.TaskSharedBrowser).
+	sharedBrowser atomic.Bool
+	interceptor   *intercept.Interceptor // owner of the target gate, handed to the scope
 
 	assessmentIdentity config.AssessmentIdentity // assigned by the manager before publishing the task
 
@@ -1405,6 +1408,7 @@ func taskFromPG(pt *pgdb.Task, store *pgdb.ExplorationStore, ic *intercept.Inter
 	}
 	t.targetGate.Store(pt.TargetGate)
 	t.turbo.Store(pt.Turbo)
+	t.sharedBrowser.Store(pt.SharedBrowser)
 	return t
 }
 
@@ -1491,6 +1495,7 @@ func (m *Manager) UpdateTaskMetadata(taskID string, patch pgdb.TaskPatch) (*Task
 	// Turbo: the committed flag is what a decision is checked against, so a
 	// switch off holds from the commit above even before this store.
 	task.turbo.Store(updated.Turbo)
+	task.sharedBrowser.Store(updated.SharedBrowser)
 	wasTargetGateEnabled := task.targetGate.Load()
 	task.targetGate.Store(updated.TargetGate)
 	if wasTargetGateEnabled && !updated.TargetGate {

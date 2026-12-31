@@ -5,15 +5,14 @@ import (
 	"encoding/json"
 	"io"
 	"log"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/skill"
 	actool "github.com/Autumn-27/norma/tool"
@@ -120,9 +119,8 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func(context.Context
 				// take over, instead of a private headless one (sharedbrowser.go).
 				dial, shared := m, false
 				if browser != nil && isSharedBrowserMCP(m) {
-					if agent.SandboxRequired() && !sharedBrowserAllowedInSandbox(ctx, m) {
-						log.Printf("[sandbox] skipping direct-network shared browser MCP %q (ARTEX_SANDBOX=required requires target_gate=on or explicit browser/egress proxy)", m.Name)
-						continue
+					if agent.SandboxRequired() && !sharedBrowserAllowedInSandbox(ctx, pg, browserRunInfo.TaskID) {
+						continue // default: playwright-cli in the task's worker
 					}
 					var revoke func()
 					dial, shared, revoke = prepareSharedBrowserMCP(ctx, browser, m, browserRunInfo, browserHolder)
@@ -132,6 +130,11 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func(context.Context
 					if dial == nil {
 						// Explicit headed configuration failed; do not fall back to the
 						// stock headless browser MCP.
+						continue
+					}
+					if agent.SandboxRequired() && !shared {
+						// Busy or not startable. The unprepared row must not reach
+						// connectMCP, which would look for a runner profile of that name.
 						continue
 					}
 					usedSharedBrowser = usedSharedBrowser || shared
@@ -196,7 +199,11 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func(context.Context
 					tool := t
 					if shared {
 						desc += sharedBrowserToolNote
-						tool = &sharedBrowserTool{CoreTool: t, b: browser, holder: browserHolder, label: browserLabel}
+						guarded := &sharedBrowserTool{CoreTool: t, b: browser, holder: browserHolder, label: browserLabel}
+						if agent.SandboxRequired() {
+							guarded.optedIn = func() bool { return sharedBrowserAllowedInSandbox(ctx, pg, browserRunInfo.TaskID) }
+						}
+						tool = guarded
 					}
 					extra = append(extra, agent.DecorateTool(tool, desc, nil))
 					allNames = append(allNames, t.Name())
@@ -584,23 +591,20 @@ func jsonStrMap(raw json.RawMessage) map[string]string {
 	return out
 }
 
-// sharedBrowserAllowedInSandbox requires either the task's target gate to be
-// enabled or an explicit proxy to be configured on the browser/panel before
-// attaching the opt-in panel-hosted shared browser in ARTEX_SANDBOX=required mode.
-func sharedBrowserAllowedInSandbox(ctx context.Context, m *db.MCPServer) bool {
-	if scope, ok := intercept.TargetScopeFromContext(ctx); ok && scope.Enabled != nil && scope.Enabled() {
-		return true
+// sharedBrowserAllowedInSandbox reports whether the run's task is opted in to the
+// panel-hosted shared browser (tasks.shared_browser), the only thing that
+// attaches it in ARTEX_SANDBOX=required mode. A run outside a task has no opt-in,
+// and an unreadable flag counts as off.
+func sharedBrowserAllowedInSandbox(ctx context.Context, pg *db.DB, taskID int64) bool {
+	if taskID <= 0 {
+		return false
 	}
-	if m != nil {
-		proxy, _ := browserMCPProxy(jsonStrSlice(m.Args), jsonStrMap(m.Env))
-		if strings.TrimSpace(proxy) != "" {
-			return true
-		}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	on, err := pg.TaskSharedBrowser(ctx, taskID)
+	if err != nil {
+		log.Printf("[browser] shared-browser opt-in of task %d unreadable, treated as off: %v", taskID, err)
+		return false
 	}
-	for _, k := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ARTEX_EGRESS_PROXY"} {
-		if strings.TrimSpace(os.Getenv(k)) != "" {
-			return true
-		}
-	}
-	return false
+	return on
 }

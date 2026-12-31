@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/server/perm"
 )
 
@@ -36,6 +38,33 @@ func (s *Server) browserStatus(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, 200, s.browser.Status())
+}
+
+// requireSharedBrowserReady checks what a task opted in to the shared browser
+// needs from the server and otherwise answers 409 naming each missing part, so
+// the switch is never on without effect.
+func (s *Server) requireSharedBrowserReady(w http.ResponseWriter) bool {
+	var missing []string
+	if s.browser == nil {
+		missing = append(missing, "the server switch (-shared-browser or ARTEX_SHARED_BROWSER=true)")
+	}
+	// The same condition under which browserProxyForTask returns a task proxy.
+	if s.m.traffic == nil || !s.m.TrafficEnabled() {
+		missing = append(missing, "traffic capture")
+	}
+	servers, err := s.m.pg.ListMCP()
+	if err != nil {
+		writeErr(w, 500, "read the MCP servers: "+err.Error())
+		return false
+	}
+	if !slices.ContainsFunc(servers, func(m *db.MCPServer) bool { return m.Enabled && isSharedBrowserMCP(m) }) {
+		missing = append(missing, fmt.Sprintf("the enabled %q MCP server (Playwright MCP over stdio)", browserMCPName))
+	}
+	if len(missing) > 0 {
+		writeErr(w, 409, "the shared browser is not available to tasks on this server; missing: "+strings.Join(missing, "; "))
+		return false
+	}
+	return true
 }
 
 // browserStart starts the browser with the proxy the browser MCP row carries, so
