@@ -3,7 +3,7 @@
 import * as React from "react";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRoundIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
+import { DownloadIcon, KeyRoundIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { CopyButton } from "@/components/copy-button";
@@ -40,6 +40,16 @@ const MAX_EXPIRY_DAYS = 3650;
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const formatTime = (value: string | null) => formatShortDateTime(value, { seconds: false, year: true });
+
+function downloadToken({ name, token }: APITokenCreated) {
+  const filename = name.replace(/[^\p{L}\p{M}\p{N}._-]+/gu, "-").replace(/^[.-]+|[.-]+$/g, "") || "api-token";
+  const url = URL.createObjectURL(new Blob([token], { type: "text/plain;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${filename}.token`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 function StatusBadge({ token }: { token: APIToken }) {
   if (token.revoked_at) return <Badge variant="destructive">{t("Revoked")}</Badge>;
@@ -229,6 +239,15 @@ export function APITokensCard() {
               onFocus={(e) => e.target.select()}
             />
             <CopyButton text={created?.token} size="default" />
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!created}
+              onClick={() => created && downloadToken(created)}
+            >
+              <DownloadIcon />
+              {t("Download")}
+            </Button>
           </div>
           <DialogFooter>
             <Button onClick={() => setCreated(null)}>{t("I have copied the token")}</Button>
