@@ -1,5 +1,6 @@
 ---
 name: client-side-web
+mcps: browser
 description: "Invoke this skill when the task is authorized testing of client-side / browser-trust web vulnerabilities on an in-scope target: DOM-based XSS and sanitizer / Trusted-Types bypass, Content-Security-Policy bypass, prototype pollution (client-side gadgets and server-side pollution), postMessage abuse, CORS misconfiguration, and clickjacking. Work source-to-sink, enumerate the page's defenses before crafting payloads, and prove execution in a real browser context rather than from a reflected string."
 ---
 

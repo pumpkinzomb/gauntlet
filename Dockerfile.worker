@@ -188,6 +188,27 @@ RUN chmod -R a+rX /opt/wordlists
 COPY skills/ /app/skills/
 RUN chmod -R a+rX /app/skills
 
+# --- Browser tooling (Path A): node + playwright-cli + Chromium from the panel image ---
+# Sandboxed workers need a real headless browser to prove client-side bugs (DOM XSS,
+# CSP, clickjacking) that HTTP probing cannot trigger. Copied from the already-built,
+# pinned main image (same build platform) so there is no re-download / checksum / xz.
+# The Chromium cache goes to /opt (not /root) so the uid 10001 executor can reach it.
+COPY --from=artex:local /usr/local/bin/node /usr/local/bin/node
+COPY --from=artex:local /usr/local/lib/node_modules /usr/local/lib/node_modules
+COPY --from=artex:local /root/.cache/ms-playwright /opt/ms-playwright
+RUN set -eux; \
+    ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm; \
+    ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx; \
+    ln -sf ../lib/node_modules/playwright/cli.js /usr/local/bin/playwright; \
+    ln -sf ../lib/node_modules/@playwright/cli/playwright-cli.js /usr/local/bin/playwright-cli; \
+    chmod -R a+rX /usr/local/lib/node_modules /opt/ms-playwright; \
+    node --version; \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright playwright-cli --help >/dev/null; \
+    apt-get update; \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright playwright install-deps chromium; \
+    rm -rf /var/lib/apt/lists/*
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+
 USER 10001:10001
 WORKDIR /workspace
 ENV HOME=/home/exec \
