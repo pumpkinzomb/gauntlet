@@ -221,6 +221,8 @@ func classifyVulnText(low string) string {
 	switch {
 	case containsWord(low, "rce", "cmdi") || containsAny(low, "command injection", "command_injection", "code execution", "code_execution"):
 		return "rce"
+	case containsWord(low, "unserialize", "deserialize", "deserialization", "phar", "pickle") || containsAny(low, "insecure deserialization", "insecure_deserialization", "readobject", "objectinputstream", "yaml.load", "gadget chain", "gadget_chain", "pop chain", "pop_chain", "marshal.loads"):
+		return "deser"
 	case containsWord(low, "lfi") || containsAny(low, "path traversal", "path_traversal", "arbitrary file read", "file_read", "file read", "directory traversal", "directory_traversal"):
 		return "file_read"
 	case containsWord(low, "ssrf") || containsAny(low, "server-side request forgery", "server_side_request_forgery"):
@@ -705,6 +707,21 @@ func perceiveUnlockedChains(facts, findings, openIntents []*db.Node, creds []map
 			Host:            host,
 			Preconditions:   []string{fmt.Sprintf("vuln_confirmed(file_read, %s)", chainHostLabel(host))},
 			NextAction:      "chain file read to inspect app config, signing secrets (.env, framework SECRET_KEY, /proc/self/environ) and test session forgery or RCE",
+			EvidenceNodeIDs: ids,
+		})
+	}
+
+	// Rule 2c: insecure deserialization sink -> gadget/POP-chain payload -> RCE.
+	for host, ids := range vulnHosts["deser"] {
+		if hasRCEOnHost(host) || isAlreadyOpen(host, "gadget", "pop chain", "deserialization rce", "unserialize payload") {
+			continue
+		}
+		chains = append(chains, UnlockedChain{
+			RuleID:          "deser_to_rce",
+			Priority:        92,
+			Host:            host,
+			Preconditions:   []string{fmt.Sprintf("vuln_confirmed(deser, %s)", chainHostLabel(host))},
+			NextAction:      "chain the deserialization sink to RCE: identify the exact sink and runtime (PHP unserialize/phar, Java readObject/ObjectInputStream, Python pickle/yaml.load, .NET), build a matching gadget/POP-chain payload and stage it in ../shared so a follow-up run reuses it instead of rebuilding, then deliver it to the sink via the fitting carrier (file upload, phar:// or other stream wrapper, HTTP body, or session) to trigger execution; confirm the runtime version first, as some sinks are restricted (e.g. PHP 8+ phar metadata auto-unserialize) and need an upload/session/direct-unserialize trigger instead",
 			EvidenceNodeIDs: ids,
 		})
 	}
