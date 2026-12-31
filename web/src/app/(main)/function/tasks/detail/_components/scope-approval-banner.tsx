@@ -18,6 +18,32 @@ import { cn } from "@/lib/utils";
 
 const SCOPE_BANNER_INLINE_LIMIT = 6;
 
+// Operator "Deny" was in-memory only, so re-entering the task re-raised every denied
+// entry. Persist denials per task in localStorage so a denied entry stays hidden across
+// remounts/reloads. The scope row itself is untouched (still pending server-side and
+// visible in the full scope list), so a denial is reversible by approving it there.
+const DENIED_SCOPE_PREFIX = "gauntlet.scope.denied.";
+
+function loadDeniedScope(taskId: string): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.localStorage.getItem(DENIED_SCOPE_PREFIX + taskId);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveDeniedScope(taskId: string, keys: Set<string>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(DENIED_SCOPE_PREFIX + taskId, JSON.stringify([...keys]));
+  } catch {
+    // storage unavailable/full: the denial still holds for this session via React state.
+  }
+}
+
 function pendingFromResponse(result: TaskScopeResponse, taskId: string) {
   return pendingScopeApprovals(
     Array.isArray(result.scope) ? result.scope : [],
@@ -59,7 +85,7 @@ function ScopeRiskBadge({ risk }: { risk: TaskScopeRisk }) {
 // without this banner the worker just 403s.
 export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
   const [entries, setPending] = useState<ScopeApproval[]>([]);
-  const [dismissed, setDismissed] = useState(() => new Set<string>());
+  const [dismissed, setDismissed] = useState<Set<string>>(() => loadDeniedScope(taskId));
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const loadedTaskID = useRef<string | null>(null);
@@ -70,7 +96,7 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
     if (loadedTaskID.current !== taskId) {
       loadedTaskID.current = taskId;
       setPending([]);
-      setDismissed(new Set());
+      setDismissed(loadDeniedScope(taskId));
     }
     const load = () => {
       const seq = ++requestSeq.current;
@@ -194,7 +220,13 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
                 size="xs"
                 variant="outline"
                 disabled={busy}
-                onClick={() => setDismissed((keys) => new Set(keys).add(target.key))}
+                onClick={() =>
+                  setDismissed((keys) => {
+                    const next = new Set(keys).add(target.key);
+                    saveDeniedScope(taskId, next);
+                    return next;
+                  })
+                }
               >
                 {t("Deny")}
                 <span className="sr-only"> {target.label}</span>
