@@ -7,13 +7,10 @@ import (
 )
 
 func TestAPITokenLifecycle(t *testing.T) {
-	d, _, _ := testSetup(t)
-	t.Cleanup(func() { d.Close() })
-
-	u, err := d.CreateUser(NewUser{Username: "ARTEX"})
-	if err != nil {
-		t.Fatalf("create user: %v", err)
-	}
+	// A scratch database: the fixed token hashes and the list length below
+	// assume no tokens are left over from another run.
+	_, d := openScratch(t, "api_tokens")
+	u := mustBreakGlass(t, d) // ARTEX is seeded by migration 0029
 
 	tok, err := d.CreateAPIToken("bench", "hash_abc123", u.ID, nil)
 	if err != nil {
