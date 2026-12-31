@@ -12,7 +12,6 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/sandbox"
 	actool "github.com/Autumn-27/norma/tool"
 	"github.com/google/uuid"
 )
@@ -347,17 +346,14 @@ func sharedBrowserArgNonEmpty(v any) bool {
 }
 
 // sandboxCheckBrowserInput extracts every URL argument from a browser MCP tool
-// invocation and enforces the task's sandbox.EgressPolicy (deny by default;
-// blocks non-scope IPs, IMDS, loopback, RFC1918, non-scope domains, and
-// dangerous schemes like file:// or chrome://).
+// invocation and enforces the task's current sandbox.EgressPolicy (deny by
+// default; blocks non-scope IPs, IMDS, loopback, RFC1918, non-scope domains, and
+// dangerous schemes like file:// or chrome://). It is the policy the browser's
+// task proxy applies to each connection, the task's block rules included, so a
+// blocked target is refused here with a reason instead of as a failed page load.
 func sandboxCheckBrowserInput(ctx context.Context, toolName string, raw json.RawMessage) error {
-	info, _ := agent.ResolveSandboxRunInfo(ctx)
-	policy, err := sandbox.NewEgressPolicy(info.TaskID, info.ScopeDomains, info.ScopeCIDRs, nil)
-	if err != nil {
-		return fmt.Errorf("invalid task egress policy: %w", err)
-	}
-	urls := extractBrowserInputURLs(toolName, raw)
-	for _, u := range urls {
+	policy := agent.SandboxEgressPolicy(ctx)
+	for _, u := range extractBrowserInputURLs(toolName, raw) {
 		if err := policy.CheckURL(ctx, u); err != nil {
 			return err
 		}

@@ -275,6 +275,7 @@ func TestSharedBrowserArgsKeepPasswordStoreAndDisableBackgroundNoise(t *testing.
 	want := map[string]bool{
 		"--password-store=basic": false, "--disable-background-networking": false,
 		"--disable-component-update": false, "--proxy-server=http://127.0.0.1:9999": false,
+		"--proxy-bypass-list=<-loopback>": false, "--webrtc-ip-handling-policy=disable_non_proxied_udp": false,
 	}
 	for _, a := range args {
 		if _, ok := want[a]; ok {
@@ -284,6 +285,11 @@ func TestSharedBrowserArgsKeepPasswordStoreAndDisableBackgroundNoise(t *testing.
 	for flag, ok := range want {
 		if !ok {
 			t.Fatalf("sharedBrowserArgs missing %q: %v", flag, args)
+		}
+	}
+	for _, a := range sharedBrowserArgs("/tmp/profile", "", "", "linux", false) {
+		if strings.HasPrefix(a, "--proxy-") || strings.HasPrefix(a, "--webrtc-") {
+			t.Fatalf("proxy flag %q without a proxy", a)
 		}
 	}
 }

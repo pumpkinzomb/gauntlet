@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/traffic"
 )
 
@@ -316,6 +317,8 @@ func findChromium() (string, error) {
 //     TCP port so agent Bash cannot connect directly to Chromium).
 //   - Never passes --ignore-certificate-errors; trusts only ARTEX's capture CA
 //     SPKI pin (--ignore-certificate-errors-spki-list) when caSPKI is non-empty.
+//   - With a proxy, nothing may leave beside it: loopback and link-local URLs go
+//     through the proxy too, and WebRTC sends no UDP of its own.
 //   - Never passes anti-bot stealth flags (--disable-blink-features=AutomationControlled
 //     or --user-agent HeadlessChrome rewriting).
 func sharedBrowserArgs(profileDir, proxy, caSPKI, goos string, headed bool) []string {
@@ -349,7 +352,18 @@ func sharedBrowserArgs(profileDir, proxy, caSPKI, goos string, headed bool) []st
 		args = append(args, "--no-sandbox")
 	}
 	if proxy != "" {
-		args = append(args, "--proxy-server="+proxy)
+		args = append(args,
+			"--proxy-server="+proxy,
+			// Chromium connects to localhost, 127.0.0.0/8, [::1] and link-local
+			// (169.254.0.0/16, the cloud metadata address included) directly even
+			// with a proxy set. <-loopback> removes that implicit bypass, so the
+			// task proxy sees, and refuses, those targets as well.
+			"--proxy-bypass-list=<-loopback>",
+			// STUN/TURN over UDP ignores an HTTP proxy. The switch has no "force-"
+			// prefix in the pinned Chromium (159): the older
+			// --force-webrtc-ip-handling-policy is silently ignored there.
+			"--webrtc-ip-handling-policy=disable_non_proxied_udp",
+		)
 	}
 	if caSPKI != "" {
 		// Pin only ARTEX's recording-proxy CA public key; never disable TLS verification globally.
@@ -414,14 +428,28 @@ func (b *sharedBrowser) Ensure(ctx context.Context, scope, proxy, caCertPath, ho
 	return err
 }
 
+// errSharedBrowserNoTaskProxy refuses an agent run a browser whose traffic no
+// task egress policy would check.
+var errSharedBrowserNoTaskProxy = errors.New("no task-scoped browser proxy: with ARTEX_SANDBOX=required an agent run uses the shared browser only inside a task and with traffic capture on")
+
 // EnsureTask starts or reuses the shared browser with a loopback proxy
 // dedicated to taskID when a task proxy factory is configured. The shared
 // browser is single-profile at a time; changing task switches the Chromium
 // process to the new task-scoped proxy and closes the previous listener after
 // the new browser is up. A factory error fails closed rather than falling back
 // to an unscoped capture route.
+//
+// In ARTEX_SANDBOX=required mode an agent run (holder != "") gets a browser only
+// behind such a task proxy, because that proxy is what applies the task's egress
+// policy to every request of the page. Without a task, a factory or a proxy
+// (traffic capture off) it gets an error. The operator's Start button passes an
+// empty holder and may still run a browser without one.
 func (b *sharedBrowser) EnsureTask(ctx context.Context, scope, proxy, caCertPath, holder, taskID string) error {
+	needTaskProxy := agent.SandboxRequired() && holder != ""
 	if taskID == "" || b.cfg.TaskProxy == nil {
+		if needTaskProxy {
+			return errSharedBrowserNoTaskProxy
+		}
 		return b.Ensure(ctx, scope, proxy, caCertPath, holder)
 	}
 	// Serialize proxy creation, browser launch and ownership commit with Stop so
@@ -440,6 +468,9 @@ func (b *sharedBrowser) EnsureTask(ctx context.Context, scope, proxy, caCertPath
 		return fmt.Errorf("task browser proxy: %w", err)
 	}
 	if tp == nil {
+		if needTaskProxy {
+			return errSharedBrowserNoTaskProxy
+		}
 		return b.Ensure(ctx, scope, proxy, caCertPath, holder)
 	}
 	if err := b.Ensure(ctx, scope, tp.URL(), caCertPath, holder); err != nil {
