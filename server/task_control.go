@@ -293,6 +293,55 @@ func (s *Server) applyTaskControlWithCauseCheck(t *Task, action string, pauseCau
 	return out, nil
 }
 
+// applyTaskCancel performs an explicit operator cancel. It tears live
+// execution down the same way a pause does — so no planner or worker run
+// survives the cancel — then records the terminal cancelled state with
+// end_reason=operator_cancelled. This is deliberately distinct from a budget
+// cut, which keeps end_reason=budget and the timeout status; a cancel always
+// settles as status=cancelled. It is idempotent: a task already cancelled
+// returns its committed state unchanged, and a task already in another
+// terminal state (done/failed/timeout) is left as-is with its committed state
+// returned (changed=false). The returned result carries the committed
+// lifecycle status; the HTTP handler projects the full TaskDTO.
+func (s *Server) applyTaskCancel(t *Task) (taskControlResult, error) {
+	if t == nil {
+		return taskControlResult{}, fmt.Errorf("task not found")
+	}
+	out := taskControlResult{ID: t.ID}
+	// A cancel must stay available even when the runner cannot report health,
+	// so it acquires the control lock the same way a pause does.
+	unlock, err := s.lockTaskControl(t, "pause")
+	if err != nil {
+		return out, err
+	}
+	defer unlock()
+	// Tear execution down before recording the terminal state so no run
+	// outlives the cancel. A cleanup error does not block the cancel — the
+	// task is going terminal regardless — but it is noted so a later pause
+	// retry can finish any local process teardown.
+	if cleanupErr := s.engine.pause(t.ID, agent.AbortPausedByUser); cleanupErr != nil {
+		t.localPauseIncomplete = true
+	} else {
+		t.supersedeMirroredStopCleanup()
+	}
+	pt, changed, err := s.m.CancelTask(t.ID)
+	if err != nil {
+		return out, err
+	}
+	if pt == nil {
+		return out, fmt.Errorf("task not found")
+	}
+	if changed {
+		// Cancel the independent chat turn and free the concurrency slot the
+		// now-terminal task occupied.
+		s.cancelTaskChat(t.ID, agent.AbortChatPausedWithTask)
+		go s.reconcileConcurrency()
+	}
+	out.Status = pt.Status
+	slog.Info("[task] task cancelled", "task_id", t.ID, "changed", changed)
+	return out, nil
+}
+
 // cleanupMirroredStop runs the operator-Pause cleanup for a stop mirrored
 // from the persisted task row (#2035): cancel live execution contexts,
 // kill task processes, and for a pause or terminal state cancel the chat

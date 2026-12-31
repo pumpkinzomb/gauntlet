@@ -442,7 +442,7 @@ func workerArtifactSpec(runDir string) string {
 	if SandboxRequired() {
 		containerNote = "; the absolute path above is the container path for shell commands only"
 	}
-	return "\n\n**Intermediate artifact output rules**: all intermediate artifacts — scripts, payloads, captured response bodies, temporary data — **must be written to this intent's dedicated work directory " + dir + "** (already created automatically and set as your current working directory; just write with relative paths — no manual mkdir needed" + containerNote + ") — **do NOT write to /tmp, do NOT use other absolute paths, and do NOT invent paths under /app**." + workerSharedDirRule
+	return "\n\n**Intermediate artifact output rules**: throwaway intermediates — scratch scripts, captured response bodies, temporary data — **must be written to this intent's dedicated work directory " + dir + "** (already created automatically and set as your current working directory; just write with relative paths — no manual mkdir needed" + containerNote + ") — **do NOT write to /tmp, do NOT use other absolute paths, and do NOT invent paths under /app**." + workerSharedDirRule
 }
 
 // mainRunDirName is the run directory of a task's main agent and planner.
@@ -688,6 +688,7 @@ func renderWorkerGraphOverview(data map[string]any, env dataEnvelope) string {
 	delete(data, "planning_continuations_error")
 	delete(data, "stagnation_warning")
 	delete(data, "unlocked_chains")
+	delete(data, "gap_chains")
 	delete(data, "hypothesis_reassessment")
 	delete(data, "host_cooldowns")
 	delete(data, "host_budget")
@@ -796,9 +797,11 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	// phase, Bash is hidden via Settlement.DisabledTools (no local gating needed).
 	base := append(tsx.DropUnconfiguredGhidraTools(tsx.DropCoverageTools(tsx.WorkerTools())), w.extraTools...)
 	base = withWireTools(ctx, tsx, base)
+	base = withProtocolVerifiers(ctx, tsx, base)
 	base = withScopedFetch(ctx, tsx, base)
 	// Keep Glob and MultiEdit excluded. Grep uses the same root as Read.
 	base = append(base, workerDefaultTools(w.workDir)...)
+	base = dropUnavailablePyExec(ctx, base)
 	ctx = WithRunInfo(ctx, RunInfo{TaskID: taskID, ExplorationID: explorationID(ts), IntentID: intent.ID})
 	// Worker-only loop guards: the failure-loop guard pauses the intent for
 	// operator input after three identical deterministic tool failures (#894);
@@ -849,6 +852,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 			overview += brief
 		}
 	}
+	overview += deadEndsBlock(ts, workerEnv)
 	staticPart, dynamicTail := workerSystemParts(w.proxyAddr, w.proxyCACert, w.workDir, runDir)
 	staticPart += workerSearchNotice(staticPart, tools)
 	dynamicTail += toolAvailabilityBlock(ctx)
@@ -901,9 +905,9 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		effBudget = seedCap
 	}
 	maxDur, clamped := clampMaxDuration(tc.DeadlineUnix, effBudget)
-	settle := wrapupSettlement("worker", []string{"Bash", "shell_open", "shell_send"})
+	settle := wrapupSettlement("worker", []string{"Bash", "shell_open", "shell_send", pyExecToolName})
 	if tc.DeadlineUnix > 0 {
-		settle = wrapupSettlementForTask("worker", []string{"Bash", "shell_open", "shell_send"}, clamped)
+		settle = wrapupSettlementForTask("worker", []string{"Bash", "shell_open", "shell_send", pyExecToolName}, clamped)
 	}
 	opts := agentcore.Options{
 		Provider:        w.prov,
@@ -945,6 +949,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		// On by default; ARTEX_UNTRUSTED_BOUNDARY=0 opts out: nonce-frame tool output as untrusted data.
 		UntrustedOutputBoundary: untrustedBoundaryEnabled(),
 	}
+	applySecondModel(ctx, &opts)
 	w.webSearch.applyTo(&opts)
 	if hooks != nil { // typed-nil guard: only set when concrete (avoids harness panic)
 		opts.Hooks = hooks

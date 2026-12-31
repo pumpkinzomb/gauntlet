@@ -68,7 +68,10 @@ type Task struct {
 	LLMFailoverReason string  `json:"llm_failover_reason,omitempty"`
 	SourceTaskIDs     []int64 `json:"source_task_ids,omitempty"`
 	CompanyIDs        []int64 `json:"company_ids,omitempty"`
-	Status            string  `json:"status"` // persisted lifecycle status (done/failed/timeout are terminal; empty/other is derived from runtime state)
+	Status            string  `json:"status"` // persisted lifecycle status (done/failed/timeout/cancelled are terminal; empty/other is derived from runtime state)
+	// EndReason mirrors db.Task.EndReason: why a terminal task ended (empty,
+	// budget, deadline, operator_cancelled). Per run — cleared on revive.
+	EndReason string `json:"end_reason,omitempty"`
 	// Task-level timeout (see docs/task-timeout-and-settle-design.md). DeadlineAt/FirstRunAt are unix seconds, 0 = unset/not yet run.
 	TimeoutSeconds       int                    `json:"timeout_seconds"`
 	PlanHeartbeatSeconds int                    `json:"plan_heartbeat_seconds"` // planner heartbeat trigger interval (seconds)
@@ -83,6 +86,7 @@ type Task struct {
 	Guard                *guard.Guard           `json:"-"`
 	TargetGuard          *guard.Guard           `json:"-"` // planner and main-agent hooks: target gate only
 	notify               chan struct{}
+	seedGrace            atomic.Pointer[seedGrace] // window of the last seed run, open or closed
 	lifecycleMu          sync.RWMutex
 	// lifecycleGen counts lifecycle commits (updateLifecycle calls). The
 	// planner gate reads the persisted task row outside taskStateMu, then
@@ -146,6 +150,7 @@ type taskLifecycleState struct {
 	Name           string
 	PinnedAt       int64
 	Status         string
+	EndReason      string
 	Paused         bool
 	Queued         bool
 	QueuedAt       int64
@@ -209,6 +214,7 @@ func (t *Task) lifecycleSnapshotLocked() taskLifecycleState {
 		Name:           t.Name,
 		PinnedAt:       t.PinnedAt,
 		Status:         t.Status,
+		EndReason:      t.EndReason,
 		Paused:         t.Paused,
 		Queued:         t.Queued,
 		QueuedAt:       t.QueuedAt,
@@ -234,6 +240,7 @@ func (t *Task) updateLifecycle(update func(*taskLifecycleState)) {
 	t.Name = state.Name
 	t.PinnedAt = state.PinnedAt
 	t.Status = state.Status
+	t.EndReason = state.EndReason
 	t.Paused = state.Paused
 	t.Queued = state.Queued
 	t.QueuedAt = state.QueuedAt
@@ -427,6 +434,10 @@ type Manager struct {
 	// onTerminal is notified after a task transitions into a terminal status
 	// (SetTaskStatus / won SetTaskStatusGuarded). Guarded by mu.
 	onTerminal func(taskID string)
+	// lessonAbstractor, when set, generalizes a task's freshly distilled debrief
+	// lessons into transferable methodology before they are stored. nil leaves the
+	// mechanical lessons unchanged (default).
+	lessonAbstractor func(ctx context.Context, lessons []pgdb.DebriefLesson) agent.AbstractResult
 }
 
 // SetTerminalHook registers a callback fired whenever a task reaches a terminal
@@ -434,6 +445,15 @@ type Manager struct {
 func (m *Manager) SetTerminalHook(fn func(taskID string)) {
 	m.mu.Lock()
 	m.onTerminal = fn
+	m.mu.Unlock()
+}
+
+// SetLessonAbstractor registers an optional distiller that rewrites a task's
+// debrief lessons into generalized, transferable methodology at distillation
+// time. nil (the default) keeps the mechanical lessons unchanged.
+func (m *Manager) SetLessonAbstractor(fn func(ctx context.Context, lessons []pgdb.DebriefLesson) agent.AbstractResult) {
+	m.mu.Lock()
+	m.lessonAbstractor = fn
 	m.mu.Unlock()
 }
 
@@ -1362,8 +1382,9 @@ func (m *Manager) Close() error {
 	return m.pg.Close()
 }
 
-// isTerminalStatus reports whether a task status is terminal (done/failed/timeout).
-// Package-local shim over db.IsTerminal so all server files share one definition.
+// isTerminalStatus reports whether a task status is terminal
+// (done/failed/timeout/cancelled). Package-local shim over db.IsTerminal so all
+// server files share one definition.
 func isTerminalStatus(status string) bool { return pgdb.IsTerminal(status) }
 
 // unixOrZero returns t's unix seconds, or 0 when the time is nil.
@@ -1389,7 +1410,7 @@ func taskFromPG(pt *pgdb.Task, store *pgdb.ExplorationStore, ic *intercept.Inter
 		PinnedAt:    unixOrZero(pt.PinnedAt),
 		Description: pt.Description, Goal: pt.Goal, CreatedAt: pt.CreatedAt.Unix(), Paused: pt.Paused, Queued: pt.Queued,
 		QueuedAt: unixNanoOrZero(pt.QueuedAt), QueueMode: pt.QueueMode,
-		CompletedAt: unixOrZero(pt.CompletedAt), Status: pt.Status, ParentRef: pt.ParentRef,
+		CompletedAt: unixOrZero(pt.CompletedAt), Status: pt.Status, EndReason: pt.EndReason, ParentRef: pt.ParentRef,
 		LLMProfileID:  pt.LLMProfileID,
 		LLMProfileIDs: append([]int64(nil), pt.LLMProfileIDs...), ActiveLLMProfileID: pt.ActiveLLMProfileID, LLMRotate: pt.LLMRotate,
 		LLMChainRevision: pt.LLMChainRevision,
@@ -2041,6 +2062,11 @@ func (m *Manager) ApplyTaskAdmission(id, expectedStatus, status string, queued b
 	if t := m.tasks[id]; t != nil {
 		t.updateLifecycle(func(state *taskLifecycleState) {
 			state.Status = status
+			// Mirror admitSQL: a revive to a non-terminal state drops the
+			// previous run's end reason so stale display data cannot survive.
+			if !isTerminalStatus(status) {
+				state.EndReason = ""
+			}
 			state.Paused = false
 			state.Queued = queued
 			state.QueueMode = committedMode
@@ -2235,6 +2261,7 @@ func (m *Manager) SetTaskStatusGuarded(id, status, endReason string) (won bool, 
 	if t := m.tasks[id]; t != nil {
 		t.updateLifecycle(func(state *taskLifecycleState) {
 			state.Status = status
+			state.EndReason = endReason
 			if state.CompletedAt == 0 {
 				state.CompletedAt = time.Now().Unix()
 			}
@@ -2270,6 +2297,8 @@ func (m *Manager) SetTaskStatus(id, status string) error {
 				}
 			} else {
 				state.CompletedAt = 0
+				// Mirror SetStatus: a non-terminal state carries no end reason.
+				state.EndReason = ""
 			}
 		})
 	}
@@ -2333,6 +2362,7 @@ func (m *Manager) SettleTaskTerminal(id string, met bool, endReason string) (str
 	if t := m.tasks[id]; t != nil {
 		t.updateLifecycle(func(state *taskLifecycleState) {
 			state.Status = status
+			state.EndReason = endReason
 			if state.CompletedAt == 0 {
 				state.CompletedAt = time.Now().Unix()
 			}
@@ -2342,6 +2372,49 @@ func (m *Manager) SettleTaskTerminal(id string, met bool, endReason string) (str
 	m.extractLessons(n)
 	m.notifyTerminal(id)
 	return status, true, nil
+}
+
+// CancelTask records an operator cancellation (see db.CancelTask): the task
+// moves to status='cancelled' with end_reason='operator_cancelled' and a
+// completed_at stamp, distinct from a budget-cut timeout. It is idempotent —
+// re-cancelling an already-cancelled task re-affirms the reason without error —
+// but a task that already reached done/failed/timeout is left untouched (its
+// terminal outcome wins). Returns the committed db.Task so the handler can
+// echo back the authoritative state, plus whether this call changed a row.
+//
+// The in-memory lifecycle mirror and terminal side effects follow the committed
+// state exactly as SettleTaskTerminal does, so a cancelled task stops being
+// scheduled and runs lesson extraction once like any other terminal task.
+func (m *Manager) CancelTask(id string) (*pgdb.Task, bool, error) {
+	m.taskStateMu.Lock()
+	defer m.taskStateMu.Unlock()
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return nil, false, err
+	}
+	pt, changed, err := m.pg.CancelTask(n)
+	if err != nil {
+		return nil, false, err
+	}
+	if pt == nil {
+		return nil, false, nil
+	}
+	m.mu.Lock()
+	if t := m.tasks[id]; t != nil {
+		t.updateLifecycle(func(state *taskLifecycleState) {
+			state.Status = pt.Status
+			state.EndReason = pt.EndReason
+			if state.CompletedAt == 0 {
+				state.CompletedAt = time.Now().Unix()
+			}
+		})
+	}
+	m.mu.Unlock()
+	if changed {
+		m.extractLessons(n)
+		m.notifyTerminal(id)
+	}
+	return pt, changed, nil
 }
 
 // extractLessons derives RSI candidate lessons from a task that just reached a
@@ -2357,8 +2430,22 @@ func (m *Manager) extractLessons(taskID int64) {
 	// a failure here must never fail the status update.
 	if pt, err := m.pg.GetTask(taskID); err == nil && pt != nil {
 		store := m.pg.Exploration(pt.ExplorationID)
-		if _, err := agent.DistillDebriefLessonsForTask(context.Background(), m.pg, store, taskID); err != nil {
+		m.mu.Lock()
+		abstract := m.lessonAbstractor
+		m.mu.Unlock()
+		if _, err := agent.DistillDebriefLessonsForTask(context.Background(), m.pg, store, taskID, abstract); err != nil {
 			log.Printf("[rsi] debrief lesson distillation failed for task %d: %v", taskID, err)
+		}
+	}
+	// Bounded self-pruning: keep the candidate store from growing without limit.
+	// Opt-in (ARTEX_RSI_LESSON_PRUNE) and best-effort — a prune failure must never
+	// fail the status update, and pruning only retires candidate lessons (evidence
+	// preserved, resurrectable), so it cannot drop operator-adopted knowledge.
+	if opts, ok := lessonPruneOptionsFromEnv(); ok {
+		if stats, err := m.pg.PruneLessons(context.Background(), opts); err != nil {
+			log.Printf("[rsi] lesson pruning failed: %v", err)
+		} else if stats.TTLRetired > 0 || stats.LRURetired > 0 {
+			log.Printf("[rsi] lesson pruning retired candidates: ttl=%d lru=%d", stats.TTLRetired, stats.LRURetired)
 		}
 	}
 }
@@ -2838,10 +2925,16 @@ func (t *Task) NotifyDoneWithResult(intentID, resultActivityID int64) {
 // NotifyFinding records that a worker reported a finding on intentID (summary),
 // then wakes the planner — so the round spells out which intent found what.
 func (t *Task) NotifyFinding(intentID int64, summary string) {
+	t.queueFinding(intentID, summary)
+	t.Notify()
+}
+
+// queueFinding is NotifyFinding without the wake: the next round, whatever wakes it,
+// is told about the finding.
+func (t *Task) queueFinding(intentID int64, summary string) {
 	t.trigMu.Lock()
 	t.pendingTriggers = append(t.pendingTriggers, agent.TriggerEvent{Kind: "finding", IntentID: intentID, Detail: summary})
 	t.trigMu.Unlock()
-	t.Notify()
 }
 
 // NotifyOOB records that an asynchronous out-of-band DNSLog callback arrived
@@ -2854,6 +2947,7 @@ func (t *Task) NotifyOOB(intentID int64, detail string) {
 	t.trigMu.Lock()
 	t.pendingTriggers = append(t.pendingTriggers, agent.TriggerEvent{Kind: "oob_callback", IntentID: intentID, Detail: detail})
 	t.trigMu.Unlock()
+	t.endSeedGrace()
 	t.Notify()
 }
 
@@ -2928,6 +3022,9 @@ func (t *Task) NotifyGoal(texts []string) {
 // new hint folded into the graph overview.
 // One call → one trigger event (a batched add_hint counts as one, not one per hint).
 func (t *Task) NotifyHint(origin string, texts []string) {
+	if origin == "human" && len(texts) > 0 {
+		t.endSeedGrace()
+	}
 	t.notifyHint(origin, texts, false)
 }
 

@@ -558,7 +558,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     exploration_id BIGINT NOT NULL UNIQUE
                      REFERENCES explorations(id) ON DELETE RESTRICT,
     status         TEXT NOT NULL DEFAULT 'created'
-                     CHECK (status IN ('created','running','paused','done','failed','timeout')),
+                     CHECK (status IN ('created','running','paused','done','failed','timeout','cancelled')),
     paused         BOOLEAN NOT NULL DEFAULT false,
     queued         BOOLEAN NOT NULL DEFAULT false,
     queued_at      TIMESTAMPTZ,
@@ -620,8 +620,20 @@ ALTER TABLE tasks ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT '';
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS category_id BIGINT REFERENCES task_categories(id) ON DELETE SET NULL;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS pinned_at TIMESTAMPTZ;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS active_llm_profile_id BIGINT REFERENCES llm_profiles(id) ON DELETE SET NULL;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS budget_tokens_override BIGINT;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS budget_turns_override BIGINT;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS budget_cost_micros_override BIGINT;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS intent_budget_tokens_override BIGINT;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS intent_budget_turns_override BIGINT;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS intent_budget_cost_micros_override BIGINT;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS llm_chain_revision BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+-- Widen the status whitelist to admit 'cancelled' (operator-cancelled tasks are a
+-- distinct terminal state from 'timeout'). Idempotent so existing databases pick
+-- up the new value on the next startup; backward-compatible (only adds a value).
+ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_status_check;
+ALTER TABLE tasks ADD CONSTRAINT tasks_status_check
+    CHECK (status IN ('created','running','paused','done','failed','timeout','cancelled'));
 CREATE INDEX IF NOT EXISTS idx_tasks_category ON tasks(category_id, created_at DESC)
     WHERE deleted_at IS NULL AND category_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_tasks_pinned ON tasks(pinned_at DESC)
@@ -653,6 +665,8 @@ CREATE TABLE IF NOT EXISTS task_archives (
     task_description           TEXT NOT NULL DEFAULT '',
     task_goal                  TEXT NOT NULL DEFAULT '',
     original_status            TEXT NOT NULL DEFAULT '',
+    original_end_reason        TEXT,
+    original_display_status    TEXT,
     category_id_snapshot       BIGINT,
     category_name_snapshot     TEXT NOT NULL DEFAULT '',
     source_task_ids            BIGINT[] NOT NULL DEFAULT '{}',
@@ -1637,9 +1651,20 @@ CREATE TABLE IF NOT EXISTS rsi_lessons (
     company_id  BIGINT REFERENCES companies(id) ON DELETE SET NULL,
     status      TEXT NOT NULL DEFAULT 'candidate'
                 CHECK (status IN ('candidate','adopted','retired')),
+    -- MITRE ATT&CK technique ids, derived deterministically at distillation from
+    -- the cue/action keywords (db/attack.go). Metadata for the operator library
+    -- and the lesson linter; never injected into prompts, so empty is harmless.
+    attack_techniques TEXT[] NOT NULL DEFAULT '{}',
+    -- Count of times live evidence collapsed to zero via a reversed disposition
+    -- (genuine falsification). At lessonStrikeThreshold (db/lessons.go) the lesson
+    -- is no longer resurrected on fresh evidence, so a repeatedly-falsified lesson
+    -- stays benched. Default 0 preserves the prior resurrect behaviour.
+    strike_count INTEGER NOT NULL DEFAULT 0,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE rsi_lessons ADD COLUMN IF NOT EXISTS attack_techniques TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE rsi_lessons ADD COLUMN IF NOT EXISTS strike_count INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_rsi_lessons_scope ON rsi_lessons(company_id, category_id, status);
 CREATE INDEX IF NOT EXISTS idx_rsi_lessons_kind  ON rsi_lessons(kind, updated_at DESC);
 
@@ -1706,6 +1731,11 @@ CREATE INDEX IF NOT EXISTS idx_coverage_ledger_history_task ON coverage_ledger_h
 -- written with the guarded terminal status, cleared when the task moves back to a
 -- non-terminal state (revive), so an earlier run's reason never marks a later one.
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS end_reason TEXT NOT NULL DEFAULT '';
+-- Frozen display taxonomy for cold task archives (mirrors migration 0055). Nullable
+-- so existing archive rows made before the taxonomy keep NULL (unknown snapshot)
+-- rather than a fabricated status; new archives write the resolved values.
+ALTER TABLE task_archives ADD COLUMN IF NOT EXISTS original_end_reason TEXT;
+ALTER TABLE task_archives ADD COLUMN IF NOT EXISTS original_display_status TEXT;
 -- Active-SLAM coverage mode and frontier columns (mirrors migrations 0030 and 0037).
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS task_mode TEXT NOT NULL DEFAULT 'goal';
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS coverage_profile TEXT NOT NULL DEFAULT '';
@@ -1800,3 +1830,19 @@ CREATE TABLE IF NOT EXISTS task_path_scope (
     UNIQUE (task_id, path, access)
 );
 CREATE INDEX IF NOT EXISTS idx_task_path_scope_task ON task_path_scope(task_id);
+
+-- Long-lived, revocable API tokens for automation (see migration 0059). Plaintext
+-- shown once; only the SHA-256 hash is stored. Independent of password version.
+CREATE TABLE IF NOT EXISTS api_tokens (
+    id           BIGSERIAL PRIMARY KEY,
+    name         TEXT NOT NULL
+                 CONSTRAINT api_tokens_name_nonblank CHECK (btrim(name) <> '')
+                 CONSTRAINT api_tokens_name_limit CHECK (length(name) <= 128),
+    token_hash   TEXT NOT NULL UNIQUE,
+    user_id      BIGINT NOT NULL REFERENCES users(id),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_used_at TIMESTAMPTZ,
+    expires_at   TIMESTAMPTZ,
+    revoked_at   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_api_tokens_hash ON api_tokens(token_hash);

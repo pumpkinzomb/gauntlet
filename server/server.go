@@ -303,6 +303,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		log.Fatalf("[browser] %v", errSharedBrowserHeadedNoDisplay)
 	}
 	s.engine.SetKillSwitchConfig(dataDir, s.execPriv)
+	agent.SetPyExecCommand(s.pyExecCommand)
 	s.engine.SetSandbox(s.sandboxClient, s.sandboxMode, dataDir)
 	if s.sandboxMode != "" {
 		agent.SetSandboxExecutor(&agent.SandboxExecutor{
@@ -331,6 +332,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		return b.pl, b.wk
 	})
 	s.engine.SetFrontierGateResetter(s.resetTaskFrontierGate)
+	s.engine.stallEscalation = s.withStallEscalation
 	s.engine.llmParked = s.llmParked
 	// Global readiness (Ready()/llm_configured): a global active LLM provider is
 	// installed. Task-level runnability is separate (ReadyFor → the resolver above).
@@ -369,6 +371,14 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 			}
 			return a.WrapupMaxTurns, true
 		})
+		// Wire the DB-stored default task token budget. Missing / invalid → built-in default.
+		agent.SetDefaultTaskBudgetTokensOverride(func() (int64, bool) {
+			n, ok, err := storedDefaultTaskBudgetTokens(m.pg)
+			if err != nil {
+				log.Printf("[budget] read %s: %v", settingDefaultTaskBudgetTokens, err)
+			}
+			return n, ok
+		})
 		// Wire DB-stored TASK-TIMEOUT wrap-up prompt/turns (worker/planner). Empty/0 → default.
 		agent.SetWrapupTaskTimeoutOverride(func(key string) (string, bool) {
 			a, err := m.pg.GetAgentByKey(key)
@@ -391,6 +401,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 				Headed:              s.sharedBrowserHeaded,
 				OperatorLockTimeout: s.sharedBrowserLockTimeout,
 				TaskProxy:           s.browserProxyForTask,
+				Harvest:             s.cdpHarvestHooks(),
 			})
 		}
 		wireAgentAugment(m.pg, s.skillDir, s.hostTools, s.execPriv, s.browser, s.browserProxyForTask) // wire visible skills/MCP + traffic/orchestration host tools into the agent toolset
@@ -455,7 +466,8 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	// Fill the tool cache for any enabled MCP that has none yet (notably the
 	// seeded browser MCP on first run). Async so it never blocks startup.
 	go s.discoverEmptyMCPsOnStartup()
-	m.SetTerminalHook(s.releaseFinishedTaskSandbox)
+	m.SetTerminalHook(s.releaseFinishedTask)
+	s.wireLessonAbstractor()
 	s.restoreTaskRuntimes()
 	s.startStaleSandboxReap()
 	go s.reconcileConcurrency()
@@ -1177,6 +1189,11 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/jepa/status", perm.Authenticated, s.jepaStatus)
 	s.handle(mux, "GET /api/tasks/{id}/lessons", perm.Authenticated, s.taskLessons)
 	s.handle(mux, "GET /api/lessons", perm.Authenticated, s.allLessons)
+	// RSI Progress dashboard (System → Progress)
+	s.handle(mux, "GET /api/rsi/progress/overview", perm.Authenticated, s.progressOverview)
+	s.handle(mux, "GET /api/rsi/progress/efficiency", perm.Authenticated, s.progressEfficiency)
+	s.handle(mux, "GET /api/rsi/progress/lessons", perm.Authenticated, s.progressLessons)
+	s.handle(mux, "GET /api/rsi/progress/weakness", perm.Authenticated, s.progressWeakness)
 	s.handle(mux, "GET /api/tasks/{id}/dreamer/candidates", perm.Authenticated, s.taskDreamerCandidates)
 	s.handle(mux, "GET /api/tasks/{id}/dreamer/settings", perm.Authenticated, s.taskDreamerSettings)
 	s.handle(mux, "PUT /api/tasks/{id}/dreamer/settings", perm.Authenticated, s.taskDreamerSettings)
@@ -1235,8 +1252,15 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "PATCH /api/tasks/{id}/constraints/{cid}", perm.Authenticated, s.editConstraint)    // constraint management: edit a constraint
 	s.handle(mux, "DELETE /api/tasks/{id}/constraints/{cid}", perm.Authenticated, s.deleteConstraint) // constraint management: delete a constraint
 	s.handle(mux, "POST /api/tasks/{id}/control", perm.Authenticated, s.control)
+	s.handle(mux, "POST /api/tasks/{id}/cancel", perm.Authenticated, s.cancel)
 	s.handle(mux, "POST /api/tasks/{id}/retarget", perm.Authenticated, s.retargetTaskHandler)
 	s.handle(mux, "POST /api/tasks/{id}/extend", perm.Authenticated, s.extendTaskHandler)
+	s.handle(mux, "GET /api/tasks/{id}/budget", perm.Authenticated, s.taskBudgetReadHandler)
+	s.handle(mux, "POST /api/tasks/{id}/budget", perm.Authenticated, s.taskBudgetHandler)
+	s.handle(mux, "GET /api/tasks/{id}/intent-budget", perm.Authenticated, s.taskIntentBudgetReadHandler)
+	s.handle(mux, "POST /api/tasks/{id}/intent-budget", perm.Authenticated, s.taskIntentBudgetHandler)
+	s.handle(mux, "GET /api/config/default-budget", perm.Authenticated, s.defaultBudgetReadHandler)
+	s.handle(mux, "POST /api/config/default-budget", perm.Authenticated, s.defaultBudgetHandler)
 	s.handle(mux, "DELETE /api/tasks/{id}/timeout", perm.Authenticated, s.clearTaskTimeoutHandler)
 	s.handle(mux, "PUT /api/tasks/{id}/llm", perm.Authenticated, s.updateTaskLLMProfiles)
 	s.handle(mux, "GET /api/tasks/{id}/llm/resolution", perm.Authenticated, s.taskLLMResolutionHandler)
@@ -1296,6 +1320,9 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/tokens/daily", perm.Authenticated, s.tokenDailyStats)
 	s.handle(mux, "GET /api/tokens/conversations", perm.Authenticated, s.conversationTokens)
 	s.handle(mux, "GET /api/tokens/usage", perm.Authenticated, s.pgUsageStats) // global llm_usage aggregation (new dashboard view)
+	s.handle(mux, "GET /api/tokens", perm.Authenticated, s.apiTokensList)
+	s.handle(mux, "POST /api/tokens", perm.Authenticated, s.apiTokensCreate)
+	s.handle(mux, "DELETE /api/tokens/{id}", perm.Authenticated, s.apiTokensRevoke)
 
 	s.handle(mux, "GET /api/audit", perm.Authenticated, s.getAudit)
 	s.handle(mux, "POST /api/gc", perm.Authenticated, s.gc)
@@ -1775,6 +1802,24 @@ func (s *Server) control(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, result)
 }
 
+// cancel settles a task as operator-cancelled (status=cancelled,
+// end_reason=operator_cancelled). It is idempotent and distinct from a budget
+// cut; the response is the committed TaskDTO so the client can render the
+// resolved display_status without a refetch.
+func (s *Server) cancel(w http.ResponseWriter, r *http.Request) {
+	t, ok := s.m.Task(r.PathValue("id"))
+	if !ok {
+		writeErr(w, 404, "task not found")
+		return
+	}
+	if _, err := s.applyTaskCancel(t); err != nil {
+		writeErr(w, 409, err.Error())
+		return
+	}
+	dto := taskDTO(t, s.resolvedTaskStatus(t))
+	writeJSON(w, 200, dto)
+}
+
 // controlIntent pauses, resumes, or cancels one local worker intent. A running
 // worker is always stopped before state mutation/cleanup, preventing tool output
 // that arrives after the user action from recreating deleted blackboard records.
@@ -2179,7 +2224,7 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	if len(extra) > 0 && cfg.Format != llm.FormatOpenAIResponses {
+	if len(extra) > 0 && cfg.Format != llm.FormatOpenAIResponses && !agent.IsOpenRouterBaseURL(cfg.BaseURL) {
 		writeErr(w, 400, "extra arguments require the OpenAI Responses format")
 		return
 	}
@@ -2348,7 +2393,13 @@ type createTaskReq struct {
 	TaskMode             string   `json:"task_mode,omitempty"`         // "goal" (default), "coverage" (Active-SLAM frontier mode) or "ctf" (isolated lab or benchmark: no pacing rules for production targets, see docs/ctf-mode.md)
 	// SkipGoalDecomposition makes the goal, as typed, the single goal of the task, without
 	// the model call that decomposes it. Omitted = false (true in ctf mode).
-	SkipGoalDecomposition *bool    `json:"skip_goal_decomposition,omitempty"`
+	SkipGoalDecomposition *bool `json:"skip_goal_decomposition,omitempty"`
+	// EscalationLLMProfileID: the LLM profile that takes over the task's workers after
+	// repeated dead ends (stall escalation). Omitted = ARTEX_ESCALATION_LLM_PROFILE, 0 = off.
+	EscalationLLMProfileID *int64 `json:"escalation_llm_profile_id,omitempty"`
+	// BootstrapGraceSeconds: how long the seed intent works alone before its own writes
+	// wake the planner, 0 (default) to 600. It has no effect without seed_first_intent.
+	BootstrapGraceSeconds int      `json:"bootstrap_grace_seconds,omitempty"`
 	CoverageProfile       string   `json:"coverage_profile,omitempty"` // built-in profile: web_api, auth_access, recon_surface
 	CoverageRiskClasses   []string `json:"coverage_risk_classes,omitempty"`
 	// InterceptRules: task-level asset interception/allow rules (entered at creation, stored in task_intercept_rules, never the global table).
@@ -2379,6 +2430,16 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.validateTaskProfileIDs(req.LLMProfileIDs); err != nil {
 		writeErr(w, 400, err.Error())
+		return
+	}
+	if id := req.EscalationLLMProfileID; id != nil && *id != 0 {
+		if err := s.validateTaskProfileIDs([]int64{*id}); err != nil {
+			writeErr(w, 400, "escalation_llm_profile_id: "+err.Error())
+			return
+		}
+	}
+	if req.BootstrapGraceSeconds < 0 || req.BootstrapGraceSeconds > db.MaxBootstrapGraceSeconds {
+		writeErr(w, 400, fmt.Sprintf("bootstrap_grace_seconds must be between 0 and %d", db.MaxBootstrapGraceSeconds))
 		return
 	}
 	if err := goalGateCheck(req.Goal); err != nil {
@@ -2466,6 +2527,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		Turbo:               req.Turbo == nil || *req.Turbo,
 		TurboChangedBy:      s.approver(r), TurboClientIP: clientIP(r, s.trustedProxies),
 		SharedBrowser: req.SharedBrowser,
+		Launch:        db.TaskLaunchOptions{EscalationLLMProfileID: req.EscalationLLMProfileID, BootstrapGraceSeconds: req.BootstrapGraceSeconds},
 	}, finalizeTask)
 	if err != nil {
 		if errors.Is(err, db.ErrTaskCategoryInvalid) || errors.Is(err, db.ErrTaskCategoryNotFound) {
@@ -3041,7 +3103,22 @@ func (s *Server) taskScopeList(w http.ResponseWriter, r *http.Request) {
 	if grants == nil {
 		grants = []db.ScopeEgress{}
 	}
-	writeJSON(w, 200, map[string]any{"scope": rows, "egress": grants})
+	// Advisory per-row egress risk hint (safe|caution|danger) so the approval UI
+	// can flag what an operator is about to allow. Purely informational: it never
+	// blocks and the sandbox deny/Never guards are unaffected.
+	risk := make(map[string]map[string]string, len(rows))
+	for _, rr := range rows {
+		host := rr.Domain
+		if host == "" {
+			host = rr.Value
+		}
+		if strings.TrimSpace(host) == "" {
+			continue
+		}
+		tier, reason := ClassifyScopeEgressRisk(host)
+		risk[strconv.FormatInt(rr.ID, 10)] = map[string]string{"tier": tier, "reason": reason}
+	}
+	writeJSON(w, 200, map[string]any{"scope": rows, "egress": grants, "risk": risk})
 }
 
 func (s *Server) taskScopeAdd(w http.ResponseWriter, r *http.Request) {
@@ -3076,6 +3153,27 @@ func (s *Server) taskScopeAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	s.resetTaskFrontierGate(t.ID)
 	notifyScopeApproval(t, ts)
+	// Sticky-remember an operator-approved PUBLIC host so it auto-allows on every
+	// future task without another approval click (persisted + RSI-backed). Public
+	// DNS names only; IPs/loopback/private/sandbox targets are skipped by
+	// NormalizeStickyEgressHost so a task target cannot bleed across tasks. The
+	// agent cannot reach this path. Best-effort: never blocks the approval.
+	if s.m.pg != nil {
+		switch ts.Kind {
+		case "domain", "root_domain", "subdomain", "exact_host":
+			host := ts.Domain
+			if host == "" {
+				host = ts.Value
+			}
+			if norm := db.NormalizeStickyEgressHost(host); norm != "" {
+				if err := s.m.pg.AddEgressAllowlistHost(norm, "operator", "operator scope approval, task "+t.ID); err != nil {
+					log.Printf("[egress] sticky-allow %q: %v", norm, err)
+				} else {
+					log.Printf("[egress] sticky-allow added %q (operator approval, task %s)", norm, t.ID)
+				}
+			}
+		}
+	}
 	writeJSON(w, 200, ts)
 }
 
@@ -5960,7 +6058,7 @@ func atoiDefault(s string, d int) int {
 	return d
 }
 
-const maxExtendTaskSeconds = 3600
+const maxExtendTaskSeconds = 21600 // up to +6h per call, so the editable time field can make a large single jump
 
 func (s *Server) extendTaskHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -6099,5 +6197,380 @@ func (s *Server) clearTaskTimeoutHandler(w http.ResponseWriter, r *http.Request)
 		"timeout_seconds":   0,
 		"deadline_at":       0,
 		"remaining_seconds": 0,
+	})
+}
+
+// budget director: live per-task run-budget editing. budgetCapToJSON/budgetCostUSD
+// render an Unlimited cap as JSON null so the UI shows an empty (unlimited) field.
+func budgetCapToJSON(v int64) any {
+	if v == agent.Unlimited {
+		return nil
+	}
+	return v
+}
+
+func budgetCostUSD(micros int64) any {
+	if micros == agent.Unlimited {
+		return nil
+	}
+	return float64(micros) / float64(agent.CostMicrosUnit)
+}
+
+func budgetCapLabel(v int64) string {
+	if v == agent.Unlimited {
+		return "unlimited"
+	}
+	return strconv.FormatInt(v, 10)
+}
+
+func budgetCostLabel(micros int64) string {
+	if micros == agent.Unlimited {
+		return "unlimited"
+	}
+	return agent.FormatCostMicros(micros)
+}
+
+func budgetStateJSON(resp map[string]any, state *agent.BudgetState) {
+	if state == nil {
+		return
+	}
+	resp["spent_tokens"] = state.Spent.Tokens
+	resp["spent_turns"] = state.Spent.Turns
+	resp["spent_cost_micros"] = state.Spent.CostMicros
+	resp["remaining_tokens"] = budgetCapToJSON(state.Remaining.Tokens)
+	resp["remaining_turns"] = budgetCapToJSON(state.Remaining.Turns)
+	resp["remaining_cost_micros"] = budgetCapToJSON(state.Remaining.CostMicros)
+	resp["hard_exhausted"] = state.HardExhausted
+}
+
+// taskBudgetReadHandler returns the task's effective run-budget caps (env/default
+// overlaid with any live override) and, when the task is running, its spend so
+// far. GET is safe on a terminal task.
+func (s *Server) taskBudgetReadHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := s.m.Task(id); !ok {
+		writeErr(w, 404, "task not found")
+		return
+	}
+	if s.engine == nil {
+		writeErr(w, 500, "engine unavailable")
+		return
+	}
+	eff, state := s.engine.taskBudgetSnapshot(id)
+	resp := map[string]any{
+		"id":          id,
+		"tokens":      budgetCapToJSON(eff.Tokens),
+		"turns":       budgetCapToJSON(eff.Turns),
+		"cost_micros": budgetCapToJSON(eff.CostMicros),
+		"cost_usd":    budgetCostUSD(eff.CostMicros),
+	}
+	budgetStateJSON(resp, state)
+	writeJSON(w, 200, resp)
+}
+
+// taskBudgetHandler sets a live per-task run-budget override. Each of tokens,
+// turns and cost_usd is optional; a provided field replaces that dimension
+// (0 means unlimited), an omitted field keeps the current override. The change
+// is persisted and, when the task is running, applied to its live ledger without
+// a restart. Rejected on a terminal task.
+func (s *Server) taskBudgetHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	t, ok := s.m.Task(id)
+	if !ok {
+		writeErr(w, 404, "task not found")
+		return
+	}
+	var req struct {
+		Tokens  *int64   `json:"tokens"`
+		Turns   *int64   `json:"turns"`
+		CostUSD *float64 `json:"cost_usd"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if req.Tokens == nil && req.Turns == nil && req.CostUSD == nil {
+		writeErr(w, 400, "provide at least one of tokens, turns, cost_usd")
+		return
+	}
+	const (
+		maxBudgetTokens int64   = 50_000_000_000 // 50B
+		maxBudgetTurns  int64   = 1_000_000
+		maxBudgetCost   float64 = 100_000
+	)
+	if req.Tokens != nil && (*req.Tokens < 0 || *req.Tokens > maxBudgetTokens) {
+		writeErr(w, 400, fmt.Sprintf("tokens must be between 0 (unlimited) and %d", maxBudgetTokens))
+		return
+	}
+	if req.Turns != nil && (*req.Turns < 0 || *req.Turns > maxBudgetTurns) {
+		writeErr(w, 400, fmt.Sprintf("turns must be between 0 (unlimited) and %d", maxBudgetTurns))
+		return
+	}
+	if req.CostUSD != nil && (*req.CostUSD < 0 || *req.CostUSD > maxBudgetCost) {
+		writeErr(w, 400, fmt.Sprintf("cost_usd must be between 0 (unlimited) and %g", maxBudgetCost))
+		return
+	}
+	if isTerminalStatus(s.resolvedTaskStatus(t)) {
+		writeErr(w, 409, "cannot change the budget of a terminal task")
+		return
+	}
+	if s.engine == nil {
+		writeErr(w, 500, "engine unavailable")
+		return
+	}
+	if !s.engine.beginTaskOperation(id) {
+		writeErr(w, 409, "task is being deleted")
+		return
+	}
+	defer s.engine.decInflight(id)
+
+	idn, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		writeErr(w, 400, "invalid task id")
+		return
+	}
+	cur, err := s.m.pg.TaskBudgetOverride(idn)
+	if err != nil {
+		if errors.Is(err, db.ErrTaskNotFound) {
+			writeErr(w, 404, "task not found")
+			return
+		}
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if req.Tokens != nil {
+		v := *req.Tokens
+		cur.Tokens = &v
+	}
+	if req.Turns != nil {
+		v := *req.Turns
+		cur.Turns = &v
+	}
+	if req.CostUSD != nil {
+		v := int64(*req.CostUSD*float64(agent.CostMicrosUnit) + 0.5)
+		cur.CostMicros = &v
+	}
+	eff, state, err := s.engine.SetTaskBudgetOverrideLive(id, cur)
+	if err != nil {
+		if errors.Is(err, db.ErrTaskNotFound) {
+			writeErr(w, 404, "task not found")
+			return
+		}
+		writeErr(w, 500, err.Error())
+		return
+	}
+	s.engine.emitActivity(t, db.Activity{
+		Worker: "system",
+		Kind:   "text",
+		Summary: fmt.Sprintf("Task budget updated (tokens=%s, turns=%s, cost=%s)",
+			budgetCapLabel(eff.Tokens), budgetCapLabel(eff.Turns), budgetCostLabel(eff.CostMicros)),
+	})
+	t.Notify()
+	resp := map[string]any{
+		"id":          id,
+		"tokens":      budgetCapToJSON(eff.Tokens),
+		"turns":       budgetCapToJSON(eff.Turns),
+		"cost_micros": budgetCapToJSON(eff.CostMicros),
+		"cost_usd":    budgetCostUSD(eff.CostMicros),
+	}
+	budgetStateJSON(resp, state)
+	writeJSON(w, 200, resp)
+}
+
+// lessonDistillerProfileEnv names the LLM profile id used to generalize distilled
+// debrief lessons into transferable methodology. Unset or 0 disables abstraction
+// (mechanical lessons are stored as-is), so there is no default LLM cost.
+const lessonDistillerProfileEnv = "ARTEX_LESSON_DISTILLER_PROFILE"
+
+// lessonAbstractMaxTokens bounds the distiller's JSON output; a task yields only
+// a handful of lessons, so this is ample.
+const lessonAbstractMaxTokens = 4096
+
+// wireLessonAbstractor opts the manager into LLM lesson generalization when a
+// distiller profile is configured. The abstraction is fail-safe (originals kept
+// on any error or unavailable profile) and runs once per task completion over
+// that task's freshly distilled lessons.
+func (s *Server) wireLessonAbstractor() {
+	raw := strings.TrimSpace(os.Getenv(lessonDistillerProfileEnv))
+	if raw == "" {
+		return
+	}
+	pid, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || pid <= 0 {
+		log.Printf("[rsi] ignoring %s=%q (want a positive profile id): %v", lessonDistillerProfileEnv, raw, err)
+		return
+	}
+	s.m.SetLessonAbstractor(func(ctx context.Context, lessons []db.DebriefLesson) agent.AbstractResult {
+		prov, _, ok := s.providerForProfile(pid)
+		if !ok {
+			// Profile unavailable == the abstractor could not run for this batch.
+			// Return Ran=false so the distiller keeps the batch injectable (fail-
+			// safe); a missing profile must not mass-exclude a task's learning.
+			log.Printf("[rsi] lesson distiller profile %d unavailable; storing mechanical lessons", pid)
+			return agent.AbstractResult{Lessons: lessons, Generalized: make([]bool, len(lessons))}
+		}
+		return agent.AbstractDebriefLessons(ctx, func(ctx context.Context, system, user string) (string, error) {
+			text, err := streamCollectPlain(ctx, prov, system, user, lessonAbstractMaxTokens)
+			if err != nil {
+				log.Printf("[rsi] lesson distiller call failed (keeping mechanical lessons): %v", err)
+			}
+			return text, err
+		}, lessons)
+	})
+	log.Printf("[rsi] lesson distiller enabled: profile %d", pid)
+}
+
+// streamCollectPlain runs one bounded, non-streaming-style completion and
+// returns the concatenated assistant text, inheriting the provider's thinking
+// and temperature defaults. It differs from streamCollectText, which forces
+// thinking "disabled" and temperature 0 — a pair some Anthropic models reject
+// as invalid_request, because they refuse "disabled" and the SDK then re-enables
+// thinking, where temperature 0 is illegal. The lesson distiller profile may be
+// such a model, so it uses this instead. NoAutoCache keeps a one-shot prompt out
+// of the write-premium cache.
+func streamCollectPlain(ctx context.Context, prov llm.Provider, system, user string, maxTokens int) (string, error) {
+	req := llm.CompletionRequest{
+		System:      []string{system},
+		Messages:    []llm.Message{llm.UserText(user)},
+		MaxTokens:   maxTokens,
+		NoAutoCache: true,
+	}
+	var sb strings.Builder
+	for ev, err := range prov.Stream(ctx, req) {
+		if err != nil {
+			return "", err
+		}
+		if ev.Type == llm.SETextDelta {
+			sb.WriteString(ev.Text)
+		}
+	}
+	return sb.String(), nil
+}
+
+// taskIntentBudgetReadHandler returns the task's effective per-intent (worker-run)
+// budget caps (env/default overlaid with any live override, or the running
+// ledger's current intent caps). GET is safe on a terminal task.
+func (s *Server) taskIntentBudgetReadHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := s.m.Task(id); !ok {
+		writeErr(w, 404, "task not found")
+		return
+	}
+	if s.engine == nil {
+		writeErr(w, 500, "engine unavailable")
+		return
+	}
+	eff := s.engine.intentBudgetSnapshot(id)
+	writeJSON(w, 200, map[string]any{
+		"id":          id,
+		"tokens":      budgetCapToJSON(eff.Tokens),
+		"turns":       budgetCapToJSON(eff.Turns),
+		"cost_micros": budgetCapToJSON(eff.CostMicros),
+		"cost_usd":    budgetCostUSD(eff.CostMicros),
+	})
+}
+
+// taskIntentBudgetHandler sets a live per-task override of the per-intent
+// (worker-run) budget. Each of tokens, turns and cost_usd is optional; a provided
+// field replaces that dimension (0 means unlimited), an omitted field keeps the
+// current override. Persisted and, when the task is running, applied so future
+// worker runs pick up the new caps without a restart. Rejected on a terminal task.
+func (s *Server) taskIntentBudgetHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	t, ok := s.m.Task(id)
+	if !ok {
+		writeErr(w, 404, "task not found")
+		return
+	}
+	var req struct {
+		Tokens  *int64   `json:"tokens"`
+		Turns   *int64   `json:"turns"`
+		CostUSD *float64 `json:"cost_usd"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if req.Tokens == nil && req.Turns == nil && req.CostUSD == nil {
+		writeErr(w, 400, "provide at least one of tokens, turns, cost_usd")
+		return
+	}
+	const (
+		maxIntentTokens int64   = 50_000_000_000
+		maxIntentTurns  int64   = 1_000_000
+		maxIntentCost   float64 = 100_000
+	)
+	if req.Tokens != nil && (*req.Tokens < 0 || *req.Tokens > maxIntentTokens) {
+		writeErr(w, 400, fmt.Sprintf("tokens must be between 0 (unlimited) and %d", maxIntentTokens))
+		return
+	}
+	if req.Turns != nil && (*req.Turns < 0 || *req.Turns > maxIntentTurns) {
+		writeErr(w, 400, fmt.Sprintf("turns must be between 0 (unlimited) and %d", maxIntentTurns))
+		return
+	}
+	if req.CostUSD != nil && (*req.CostUSD < 0 || *req.CostUSD > maxIntentCost) {
+		writeErr(w, 400, fmt.Sprintf("cost_usd must be between 0 (unlimited) and %g", maxIntentCost))
+		return
+	}
+	if isTerminalStatus(s.resolvedTaskStatus(t)) {
+		writeErr(w, 409, "cannot change the budget of a terminal task")
+		return
+	}
+	if s.engine == nil {
+		writeErr(w, 500, "engine unavailable")
+		return
+	}
+	if !s.engine.beginTaskOperation(id) {
+		writeErr(w, 409, "task is being deleted")
+		return
+	}
+	defer s.engine.decInflight(id)
+	idn, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		writeErr(w, 400, "invalid task id")
+		return
+	}
+	cur, err := s.m.pg.TaskIntentBudgetOverride(idn)
+	if err != nil {
+		if errors.Is(err, db.ErrTaskNotFound) {
+			writeErr(w, 404, "task not found")
+			return
+		}
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if req.Tokens != nil {
+		v := *req.Tokens
+		cur.Tokens = &v
+	}
+	if req.Turns != nil {
+		v := *req.Turns
+		cur.Turns = &v
+	}
+	if req.CostUSD != nil {
+		v := int64(*req.CostUSD*float64(agent.CostMicrosUnit) + 0.5)
+		cur.CostMicros = &v
+	}
+	eff, err := s.engine.SetTaskIntentBudgetOverrideLive(id, cur)
+	if err != nil {
+		if errors.Is(err, db.ErrTaskNotFound) {
+			writeErr(w, 404, "task not found")
+			return
+		}
+		writeErr(w, 500, err.Error())
+		return
+	}
+	s.engine.emitActivity(t, db.Activity{
+		Worker: "system",
+		Kind:   "text",
+		Summary: fmt.Sprintf("Per-intent budget updated (tokens=%d, turns=%d, cost_micros=%d)",
+			eff.Tokens, eff.Turns, eff.CostMicros),
+	})
+	writeJSON(w, 200, map[string]any{
+		"id":          id,
+		"tokens":      budgetCapToJSON(eff.Tokens),
+		"turns":       budgetCapToJSON(eff.Turns),
+		"cost_micros": budgetCapToJSON(eff.CostMicros),
+		"cost_usd":    budgetCostUSD(eff.CostMicros),
 	})
 }

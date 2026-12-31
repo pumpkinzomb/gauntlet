@@ -1,7 +1,23 @@
 // ARTEX domain model — types used across the UI.
 // Derived from the functional spec (section 7: key data shapes).
 
-export type TaskStatus = "created" | "queued" | "running" | "paused" | "done" | "failed" | "timeout";
+export type TaskStatus = "created" | "queued" | "running" | "paused" | "done" | "failed" | "timeout" | "cancelled";
+
+// Why a terminal task ended (machine value). "" = normal; others are precedence inputs for display_status.
+export type TaskEndReason = "" | "budget" | "deadline" | "operator_cancelled" | (string & {});
+
+// Computed presentation status (see lib/status.ts resolveTaskDisplayStatus). Server also emits this directly.
+export type TaskDisplayStatusValue =
+  | "created"
+  | "queued"
+  | "running"
+  | "paused"
+  | "done"
+  | "failed"
+  | "deadline_timeout"
+  | "budget_exhausted"
+  | "cancelled"
+  | "unknown";
 export type EngineMode = "exploring" | "paused" | "stalled" | "idle";
 export type TaskMode = "goal" | "coverage" | "ctf";
 export type CoverageProfile = "web_api" | "auth_access" | "recon_surface" | "android_apk";
@@ -16,6 +32,8 @@ export interface Task {
   description: string;
   goal: string;
   status: TaskStatus;
+  end_reason?: TaskEndReason; // why a terminal task ended (omitted when empty)
+  display_status?: TaskDisplayStatusValue; // server-computed presentation status; falls back to resolveTaskDisplayStatus()
   created_at: string;
   created_unix?: number; // created_at as unix seconds (run-duration calc)
   completed_at?: string; // RFC3339 finish time (done/failed); "" if unfinished
@@ -50,6 +68,32 @@ export interface Task {
   turbo?: boolean; // Turbo mode (on by default): the platform accepts this task's approvals automatically; block rules and network controls still apply
   shared_browser?: boolean; // opt-in to the panel-hosted shared browser in sandbox mode (off by default)
 }
+
+// Run budget of a task (GET/POST /tasks/{id}/budget). A null cap or remainder means unlimited.
+export interface TaskBudget {
+  id: string;
+  tokens: number | null;
+  turns: number | null;
+  cost_micros: number | null;
+  cost_usd: number | null; // cost_micros / 1,000,000
+  // Present only while the task has a live budget ledger.
+  spent_tokens?: number;
+  spent_turns?: number;
+  spent_cost_micros?: number;
+  remaining_tokens?: number | null;
+  remaining_turns?: number | null;
+  remaining_cost_micros?: number | null;
+  hard_exhausted?: boolean;
+}
+
+export interface TaskBudgetUpdate {
+  tokens?: number;
+  turns?: number;
+  cost_usd?: number;
+}
+
+// Budget of one worker run (GET/POST /tasks/{id}/intent-budget). A null cap means unlimited.
+export type IntentBudget = Pick<TaskBudget, "id" | "tokens" | "turns" | "cost_micros" | "cost_usd">;
 
 // TaskPlanning is the planner_progress row of GET /tasks/{id}.
 export interface TaskPlanning {
@@ -134,6 +178,8 @@ export interface TaskArchive {
   task_description: string;
   task_goal: string;
   original_status: TaskStatus;
+  original_end_reason?: TaskEndReason; // end_reason snapshot at archive time (omitted when empty / older archives)
+  original_display_status?: TaskDisplayStatusValue; // display_status snapshot at archive time (omitted for older archives)
   category_id?: number;
   category_name?: string;
   source_task_ids: number[];
@@ -413,6 +459,17 @@ export interface WorkspaceFile {
   content?: string;
 }
 
+export interface TaskScopeRisk {
+  tier: "safe" | "caution" | "danger";
+  reason: string;
+}
+
+export interface TaskScopeResponse {
+  scope: TaskScopeRow[];
+  egress: TaskEgressGrant[];
+  risk?: Record<string, TaskScopeRisk>;
+}
+
 // One row of a task's test scope (coverage denominator; coverage scope, not enforced).
 export interface TaskScopeRow {
   id: number;
@@ -617,6 +674,8 @@ export interface FindingGroup {
   task_name?: string; // optional task name; empty/absent = untitled
   task_description: string;
   task_status: string;
+  task_end_reason?: TaskEndReason; // why the task ended (terminal only); drives task_display_status
+  task_display_status?: TaskDisplayStatusValue; // server-computed presentation status for this group's task
   count: number;
   critical: number;
   high: number;
@@ -768,7 +827,7 @@ export interface LLMAuditProfile {
 }
 
 export interface LLMTransition {
-  mode: "automatic" | "manual" | "exhausted";
+  mode: "automatic" | "manual" | "exhausted" | "stall_escalation";
   reason: string;
   previous?: LLMAuditProfile;
   next?: LLMAuditProfile;
@@ -1206,6 +1265,19 @@ export type ProxyPoolEntry = {
   applied?: ProxyPoolApplied;
   check?: ProxyCheckResult;
 };
+
+// A long-lived API token for automation. The list never carries the token or its hash.
+export type APIToken = {
+  id: number;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string | null; // null: never expires
+  revoked_at: string | null;
+};
+
+// POST /api/tokens: the only response that carries the plaintext token.
+export type APITokenCreated = Pick<APIToken, "id" | "name" | "expires_at"> & { token: string; note: string };
 
 export type NoiseProfileName = "off" | "quiet" | "balanced" | "aggressive";
 
@@ -2170,4 +2242,99 @@ export interface SharedBrowserInput {
 export interface InterceptPendingSummary {
   total: number;
   agents: { agent_name: string; count: number }[];
+}
+
+// ---- RSI Progress dashboard (System → Progress) ----
+// Which series the solve-rate / efficiency charts show: both, the seeded
+// (lessons injected) run, or the shadow baseline alone.
+export type Series = "both" | "inject" | "shadow";
+// Which efficiency metric the Efficiency panel plots.
+export type EffMetric = "tokens" | "duration";
+
+// One point on the solve-rate history (one benchmark sweep). pass-rate values
+// are 0..100; either series may be null if that run is missing for the sweep.
+export interface SolvePoint {
+  sweep_id: string;
+  sweep_label: string;
+  ts: string;
+  inject: number | null;
+  shadow: number | null;
+}
+
+export interface ProgressOverview {
+  current: {
+    sweep_id: string;
+    sweep_label: string;
+    ts: string;
+    passed: number;
+    total: number;
+    pass_rate_pct: number;
+    delta_passed: number | null;
+  } | null;
+  sweeps_recorded: number;
+  points: SolvePoint[];
+  // Live display-status counts over the authorized benchmark task population (keyed by
+  // TaskDisplayStatusValue). Absent/null on older servers — the status panel is hidden then;
+  // never manufacture zeros. Independent of the distinct-challenge solve headline above.
+  task_status_counts?: Record<string, number> | null;
+}
+
+// One point on the efficiency history. All metric fields may be null when the
+// corresponding run is absent. tokens_per_solve = total_tokens / passed.
+export interface EfficiencyPoint {
+  sweep_id: string;
+  sweep_label: string;
+  ts: string;
+  inject_tokens_per_solve: number | null;
+  shadow_tokens_per_solve: number | null;
+  inject_median_duration_sec: number | null;
+  shadow_median_duration_sec: number | null;
+}
+
+export interface ProgressEfficiency {
+  points: EfficiencyPoint[];
+}
+
+// Cumulative lesson-library growth over time plus live totals.
+export interface LessonGrowth {
+  totals: {
+    positive: number;
+    negative: number;
+    caution: number;
+    injected: number;
+  };
+  cumulative: {
+    date: string;
+    positive: number;
+    negative: number;
+    caution: number;
+  }[];
+}
+
+// A per-level or per-tag solve breakdown for the weakness panel.
+export interface Bucket {
+  key: string;
+  label: string;
+  passed: number;
+  total: number;
+  pass_rate_pct: number;
+}
+
+// A server-computed "supplement here next" recommendation, weakest first.
+export interface Prescription {
+  key: string;
+  dimension: "level" | "tag";
+  label: string;
+  passed: number;
+  total: number;
+  pass_rate_pct: number;
+  zero_solve: boolean;
+}
+
+export interface WeaknessView {
+  sweep_id: string;
+  sweep_label: string;
+  by_level: Bucket[];
+  by_tag: Bucket[];
+  prescriptions: Prescription[];
 }

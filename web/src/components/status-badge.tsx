@@ -21,7 +21,7 @@ export function StatusBadge({
         className,
       )}
     >
-      {dot && <span className={cn("size-1.5 rounded-full", toneDot[meta.tone])} />}
+      {dot && <span aria-hidden className={cn("size-1.5 rounded-full", toneDot[meta.tone])} />}
       {meta.label}
     </span>
   );

@@ -1008,3 +1008,21 @@ func TestClassifyFindingVulnClassRejectsNegatedAndUnconfirmedRCE(t *testing.T) {
 		}
 	}
 }
+
+func TestPerceiveUnlockedChainsDeserRule(t *testing.T) {
+	findings := []*db.Node{
+		makeTestNode(t, 1, db.KindFinding, "confirmed", map[string]any{
+			"vulnclass": "insecure_deserialization",
+			"summary":   "Confirmed PHP unserialize sink reachable on https://app.test/import (phar deserialization gadget path)",
+		}),
+	}
+	var got bool
+	for _, c := range perceiveUnlockedChains(nil, findings, nil, nil, chainHistory{}) {
+		if c.RuleID == "deser_to_rce" {
+			got = true
+		}
+	}
+	if !got {
+		t.Fatalf("expected deser_to_rce chain for a deserialization finding")
+	}
+}

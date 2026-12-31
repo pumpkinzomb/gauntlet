@@ -1,10 +1,11 @@
-import type { FindingQuery } from "@/lib/types";
+import type { EffMetric, FindingQuery, Series } from "@/lib/types";
 
 export const queryKeys = {
   agents: () => ["agents"] as const,
   settings: () => ["settings"] as const,
   noiseStatus: () => ["noiseStatus"] as const,
   proxyPool: () => ["proxyPool"] as const,
+  apiTokens: () => ["apiTokens"] as const,
   mcpServers: () => ["mcpServers"] as const,
   mcpTools: (id: number) => ["mcpTools", id] as const,
   resourceVisibilityOf: (kind: string) => ["resourceVisibility", kind] as const,
@@ -74,4 +75,8 @@ export const queryKeys = {
   taskJepa: (taskId: string) => ["taskJepa", taskId] as const,
   lessons: (opts?: { kind?: string; q?: string; offset?: number }) =>
     ["lessons", opts?.kind, opts?.q, opts?.offset] as const,
+  progressOverview: (series: Series) => ["progress", "overview", series] as const,
+  progressEfficiency: (series: Series, metric: EffMetric) => ["progress", "efficiency", series, metric] as const,
+  progressLessons: () => ["progress", "lessons"] as const,
+  progressWeakness: () => ["progress", "weakness"] as const,
 };

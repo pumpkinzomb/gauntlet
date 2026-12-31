@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 
 import {
   DndContext,
@@ -129,8 +130,11 @@ import { api } from "@/lib/api";
 import { COVERAGE_PROFILES } from "@/lib/coverage-frontier";
 import { formatBytes, formatTokens } from "@/lib/format";
 import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
+import { updateQuery } from "@/lib/navigation";
 import { setVisibleInterval } from "@/lib/polling";
 import { type SortDirection, useStoredSortPreference } from "@/lib/sort-preference";
+import { displayEndReason, resolveTaskDisplayStatus, type TaskDisplayStatus } from "@/lib/status";
+import { GATE_ATTENTION_PARAM, GATE_ATTENTION_VALUE, needsGateAttention } from "@/lib/target-gate-posture";
 import type {
   Company,
   CoverageProfile,
@@ -221,15 +225,39 @@ function fmtDateTime(unix?: number): string {
   return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-const STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
+// The filter selects on the display-status taxonomy, so budget-exhausted, timed-out
+// and cancelled tasks are each filterable on their own. "unknown" is deliberately
+// omitted — it is a defensive fallback, not a state a user filters for.
+const STATUS_OPTIONS: { value: TaskDisplayStatus; label: string }[] = [
   { value: "created", label: t("Created") },
   { value: "queued", label: t("Queued") },
-  { value: "running", label: t("Running") },
+  { value: "running", label: t("Task running") },
   { value: "paused", label: t("Paused") },
-  { value: "done", label: t("Completed") },
-  { value: "failed", label: t("Failed") },
-  { value: "timeout", label: t("Timed out") },
+  { value: "done", label: t("Done") },
+  { value: "failed", label: t("Stopped or failed") },
+  { value: "deadline_timeout", label: t("Timed out") },
+  { value: "budget_exhausted", label: t("Budget exhausted") },
+  { value: "cancelled", label: t("Cancelled") },
 ];
+
+// The task's display status, preferring the server-computed value and falling back to
+// the local resolver (older servers, optimistic/mock rows). Single source for the
+// row chip, the sort rank and the filter predicate so they can never disagree.
+function taskDisplayStatus(task: Task): TaskDisplayStatus {
+  if (task.display_status) return task.display_status as TaskDisplayStatus;
+  return resolveTaskDisplayStatus(task.status, displayEndReason(task.status, task.end_reason ?? ""));
+}
+
+// The archive's display status, frozen at the moment the task was archived. Prefer the
+// snapshotted display key; older archives predate the snapshot, so resolve from the
+// original (status, end_reason) pair.
+function archiveDisplayStatus(archive: TaskArchive): TaskDisplayStatus {
+  if (archive.original_display_status) return archive.original_display_status as TaskDisplayStatus;
+  return resolveTaskDisplayStatus(
+    archive.original_status,
+    displayEndReason(archive.original_status, archive.original_end_reason ?? ""),
+  );
+}
 
 // Select does not accept an empty-string value, so "no category" in the filter, the create form, and the bulk move
 // all use this sentinel value, which is translated back to the backend's null on submit.
@@ -286,7 +314,8 @@ function compareTasks(left: Task, right: Task, field: TaskSortField, direction: 
       compared = taskDuration(left, nowSec) - taskDuration(right, nowSec);
       break;
     case "status":
-      compared = (TASK_STATUS_RANK.get(left.status) ?? 0) - (TASK_STATUS_RANK.get(right.status) ?? 0);
+      compared =
+        (TASK_STATUS_RANK.get(taskDisplayStatus(left)) ?? 0) - (TASK_STATUS_RANK.get(taskDisplayStatus(right)) ?? 0);
       break;
     default:
       compared = compareTaskIDs(left.id, right.id);
@@ -295,9 +324,22 @@ function compareTasks(left: Task, right: Task, field: TaskSortField, direction: 
   return -compareTaskIDs(left.id, right.id);
 }
 
+// useSearchParams must sit under a Suspense boundary for static export.
 export default function TasksPage() {
+  return (
+    <React.Suspense fallback={null}>
+      <TasksPageInner />
+    </React.Suspense>
+  );
+}
+
+function TasksPageInner() {
+  // Set by the target-gate banner's link: show only the tasks that banner counts.
+  const gateAttention = useSearchParams().get(GATE_ATTENTION_PARAM) === GATE_ATTENTION_VALUE;
   // The sidebar's company switcher: the server returns only the tasks scoped to it.
-  const companyId = useActiveCompanyID();
+  // The banner counts every company's tasks, so its view is not narrowed by the switcher.
+  const activeCompanyId = useActiveCompanyID();
+  const companyId = gateAttention ? null : activeCompanyId;
   const [activeTab, setActiveTab] = useQueryState("tab", "current", ["current", "archived"]);
   const [state, dispatch] = React.useReducer(tasksPageReducer, undefined, () =>
     initTasksPageState(Math.floor(Date.now() / 1000)),
@@ -316,15 +358,24 @@ export default function TasksPage() {
   );
   const { field: sortField, direction: sortDirection } = sortPreference;
 
+  // The gate view starts from cleared filters, so a saved status or category cannot hide the tasks
+  // the banner is about. Filters changed there are not saved; leaving it restores the saved ones.
   React.useEffect(() => {
+    if (gateAttention) {
+      dispatch({ type: "filtersChanged", patch: { query: "", status: "all", category: "all", hydrated: false } });
+      return;
+    }
     const raw = getLocalStorageValue(TASK_FILTER_PREFERENCE_KEY);
-    let status: TaskStatus | "all" | undefined;
-    let category: string | undefined;
+    let status: TaskDisplayStatus | "all" = "all";
+    let category = "all";
     if (raw) {
       try {
         const parsed = JSON.parse(raw) as { status?: unknown; category?: unknown };
-        if (parsed.status === "all" || STATUS_OPTIONS.some((option) => option.value === parsed.status)) {
-          status = parsed.status as TaskStatus | "all";
+        // Preferences saved before the display taxonomy stored the raw "timeout"
+        // status; migrate it to the deadline-timeout display key before validating.
+        const savedStatus = parsed.status === "timeout" ? "deadline_timeout" : parsed.status;
+        if (savedStatus === "all" || STATUS_OPTIONS.some((option) => option.value === savedStatus)) {
+          status = savedStatus as TaskDisplayStatus | "all";
         }
         if (
           typeof parsed.category === "string" &&
@@ -337,7 +388,7 @@ export default function TasksPage() {
       }
     }
     dispatch({ type: "filtersHydrated", status, category });
-  }, []);
+  }, [gateAttention]);
 
   React.useEffect(() => {
     if (!filtersHydrated) return;
@@ -350,7 +401,8 @@ export default function TasksPage() {
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
     return tasks.filter((t) => {
-      if (statusFilter !== "all" && t.status !== statusFilter) return false;
+      if (gateAttention && !needsGateAttention(t)) return false;
+      if (statusFilter !== "all" && taskDisplayStatus(t) !== statusFilter) return false;
       if (categoryFilter === UNCATEGORIZED_VALUE && t.category_id != null) return false;
       if (
         categoryFilter !== "all" &&
@@ -367,7 +419,7 @@ export default function TasksPage() {
         t.id.toLowerCase().includes(q)
       );
     });
-  }, [tasks, query, statusFilter, categoryFilter]);
+  }, [tasks, query, statusFilter, categoryFilter, gateAttention]);
 
   const sortNowSec = sortField === "duration" ? nowSec : 0;
   const ordered = React.useMemo(() => {
@@ -385,10 +437,10 @@ export default function TasksPage() {
   );
 
   // reset to page 1 whenever filters or ordering change
-  // biome-ignore lint/correctness/useExhaustiveDependencies: both filters intentionally reset pagination.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the filters intentionally reset pagination.
   React.useEffect(() => {
     dispatch({ type: "pagination/pageChanged", page: 1 });
-  }, [query, statusFilter, categoryFilter, sortField, sortDirection]);
+  }, [query, statusFilter, categoryFilter, gateAttention, sortField, sortDirection]);
 
   const paginated = React.useMemo(
     () => ordered.slice((page - 1) * pageSize, page * pageSize),
@@ -423,11 +475,17 @@ export default function TasksPage() {
   // POLL_MS but usually comes back unchanged, and setTasks on an identical payload would
   // re-render the whole page for nothing. Bail out when it matches.
   const lastRef = React.useRef<string>("");
+  // The scope on screen: a response for a scope the user has since left is dropped.
+  const scopeRef = React.useRef(companyId);
+  React.useEffect(() => {
+    scopeRef.current = companyId;
+  }, [companyId]);
 
   const load = React.useCallback(() => {
     api
       .tasks(companyId)
       .then((r) => {
+        if (scopeRef.current !== companyId) return;
         const next = r.tasks.map((t) => (t.id === r.active ? { ...t, active: true } : t));
         const sig = JSON.stringify(next);
         if (sig === lastRef.current) return;
@@ -821,9 +879,11 @@ export default function TasksPage() {
               </div>
               <Select
                 value={statusFilter}
-                onValueChange={(v) => dispatch({ type: "filtersChanged", patch: { status: v as TaskStatus | "all" } })}
+                onValueChange={(v) =>
+                  dispatch({ type: "filtersChanged", patch: { status: v as TaskDisplayStatus | "all" } })
+                }
               >
-                <SelectTrigger className="w-36">
+                <SelectTrigger className="w-auto min-w-36 max-w-full" aria-label={t("Status")}>
                   <SelectValue placeholder={t("Status")} />
                 </SelectTrigger>
                 <SelectContent>
@@ -856,6 +916,19 @@ export default function TasksPage() {
                   </SelectGroup>
                 </SelectContent>
               </Select>
+              {gateAttention && (
+                <div className="flex items-center gap-1 rounded-md border border-warning/40 bg-warning/12 py-0.5 ps-2.5 pe-0.5 text-warning text-xs">
+                  <span>
+                    {activeCompanyId === null
+                      ? t("From the gate warning: approvals off or Turbo on")
+                      : t("From the gate warning: approvals off or Turbo on, all companies")}
+                  </span>
+                  <Button size="sm" variant="ghost" onClick={() => updateQuery({ [GATE_ATTENTION_PARAM]: null })}>
+                    <XIcon data-icon="inline-start" />
+                    {t("Clear filter")}
+                  </Button>
+                </div>
+              )}
               <span className="text-muted-foreground text-xs tabular-nums">
                 {t("{shown}/{total} tasks", { shown: filtered.length, total: tasks.length })}
               </span>
@@ -1239,7 +1312,7 @@ const TaskRow = React.memo(function TaskRow({
         </div>
       </TableCell>
       <TableCell>
-        <StatusBadge domain="task" value={task.status} dot />
+        <StatusBadge domain="taskDisplay" value={taskDisplayStatus(task)} dot />
       </TableCell>
       <TableCell className="hidden max-w-40 text-muted-foreground lg:table-cell">
         <Link
@@ -1421,7 +1494,13 @@ function TaskNameEditor({ task, onRename }: { task: Task; onRename: (task: Task,
         className="min-w-0 truncate rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         title={task.name?.trim() ? task.name : task.description}
       >
-        {task.name?.trim() ? task.name : <span className="text-muted-foreground">{t("Unnamed")}</span>}
+        {task.name?.trim() ? (
+          task.name
+        ) : task.description?.trim() ? (
+          task.description
+        ) : (
+          <span className="text-muted-foreground">{t("Unnamed")}</span>
+        )}
       </Link>
       <Button
         type="button"
@@ -1970,7 +2049,7 @@ function TaskArchivesPanel({ onChanged }: { onChanged: () => void }) {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <StatusBadge domain="task" value={archive.original_status} dot />
+                      <StatusBadge domain="taskDisplay" value={archiveDisplayStatus(archive)} dot />
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {archive.category_name || t("Uncategorized")}
@@ -2513,7 +2592,7 @@ function SourceTaskPicker({
                     </p>
                     {task?.goal && <p className="truncate text-muted-foreground text-xs">{task.goal}</p>}
                   </div>
-                  {task && <StatusBadge domain="task" value={task.status} />}
+                  {task && <StatusBadge domain="taskDisplay" value={taskDisplayStatus(task)} />}
                 </div>
               </ComboboxItem>
             );
@@ -2813,7 +2892,7 @@ function DraggableCategoryTask({ task, disabled, moving }: { task: Task; disable
         </ItemDescription>
       </ItemContent>
       <ItemActions>
-        <StatusBadge domain="task" value={task.status} />
+        <StatusBadge domain="taskDisplay" value={taskDisplayStatus(task)} />
       </ItemActions>
     </Item>
   );

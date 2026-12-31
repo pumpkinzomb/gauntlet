@@ -31,6 +31,10 @@ type Lesson struct {
 	Status     string   `json:"status"`
 	Support    int      `json:"support"`
 	Evidence   []string `json:"evidence"`
+	// AttackTechniques are the MITRE ATT&CK ids tagged onto the lesson at
+	// distillation (db/attack.go). Empty when nothing mapped. Metadata for the
+	// operator library and the linter; not part of the injected prompt block.
+	AttackTechniques []string `json:"attack_techniques,omitempty"`
 	// CompanyName and CategoryName are filled only by the cross-task AllLessons
 	// view so the global page can label scope by name instead of a bare id. The
 	// per-task TaskLessons path leaves them empty (omitted from JSON).
@@ -43,6 +47,33 @@ const (
 	lessonActionMax = 320
 	lessonDetailMax = 200
 )
+
+// Bounded self-pruning knobs.
+const (
+	// lessonStrikeThreshold is the number of genuine falsifications (live
+	// evidence collapsing to zero via a reversed disposition) after which a
+	// lesson is no longer resurrected on fresh evidence. Two strikes: a single
+	// reversal is routine churn (a finding re-triaged once), but a lesson whose
+	// support has been fully withdrawn twice is demonstrably unstable, so it
+	// stays benched rather than flip-flopping back into the injection pool.
+	lessonStrikeThreshold = 2
+
+	// LessonPruneDefaultTTLDays / LessonPruneDefaultMaxCandidates are the
+	// conservative defaults a caller may pass to PruneLessons. They are generous
+	// on purpose: pruning only ever retires candidate lessons (adopted lessons
+	// are operator-owned and exempt), and a retired lesson keeps its evidence and
+	// can be resurrected, so over-keeping is the safe failure mode.
+	LessonPruneDefaultTTLDays       = 90
+	LessonPruneDefaultMaxCandidates = 500
+)
+
+// strikeAllowsResurrect reports whether a lesson with strikeCount genuine
+// falsifications may still be resurrected to 'candidate' on fresh evidence. The
+// same threshold is applied in SQL by upsertLessonQ; this mirror exists so the
+// boundary is unit-testable without a database.
+func strikeAllowsResurrect(strikeCount int) bool {
+	return strikeCount < lessonStrikeThreshold
+}
 
 func lessonText(s string, limit int) string {
 	s = strings.Map(func(r rune) rune {
@@ -239,7 +270,8 @@ func extractLessonsForTaskQ(ctx context.Context, q sqlExecQuerier, taskID int64)
 				return nil // evidence gate: no write without cue + action + source
 			}
 			id, err := upsertLessonQ(ctx, q, lessonDedupeKey(kind, categoryID, companyID, cue, action),
-				kind, cue, action, categoryID, companyID)
+				kind, cue, action, categoryID, companyID, "candidate", true,
+				LintAttackTechniques(MapAttackTechniques(cue+" "+action)))
 			if err != nil {
 				return err
 			}
@@ -315,15 +347,33 @@ func extractLessonsForTaskQ(ctx context.Context, q sqlExecQuerier, taskID int64)
 	return len(touched), nil
 }
 
-func upsertLessonQ(ctx context.Context, q sqlExecQuerier, key, kind, cue, action string, categoryID, companyID int64) (int64, error) {
+// upsertLessonQ inserts a lesson or, on dedupe_key conflict, refreshes it.
+// initialStatus is the status a brand-new row gets (normally 'candidate'; a
+// non-injectable lesson passes 'retired' so it is never fed to a student
+// prompt). resurrectRetired controls the conflict path: when true (the default
+// for finding- and ordinary debrief-sourced lessons) a previously-retired
+// lesson with no remaining live evidence is revived to 'candidate', because a
+// fresh occurrence shows it is live again. A non-injectable lesson passes false:
+// it is non-transferable by nature, not merely stale, so it must stay 'retired'.
+//
+// attackTechniques are the MITRE ATT&CK ids for the lesson (already validated by
+// LintAttackTechniques; may be empty). They are refreshed on conflict: the ids
+// are a deterministic function of the cue/action that the dedupe key is built
+// from, so EXCLUDED equals the stored value for an unchanged lesson, and a
+// lesson written before the attack_techniques column existed is backfilled the
+// next time extraction touches it.
+func upsertLessonQ(ctx context.Context, q sqlExecQuerier, key, kind, cue, action string, categoryID, companyID int64, initialStatus string, resurrectRetired bool, attackTechniques []string) (int64, error) {
 	var id int64
 	err := q.QueryRowContext(ctx, `
-		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,category_id,company_id)
-		VALUES($1,$2,$3,$4,NULLIF($5,0),NULLIF($6,0))
+		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,category_id,company_id,status,attack_techniques)
+		VALUES($1,$2,$3,$4,NULLIF($5,0),NULLIF($6,0),$7,$9::text[])
 		ON CONFLICT (dedupe_key) DO UPDATE SET
 			updated_at=now(),
+			attack_techniques=EXCLUDED.attack_techniques,
 			status=CASE
-				WHEN rsi_lessons.status='retired'
+				WHEN $8::bool
+				 AND rsi_lessons.status='retired'
+				 AND rsi_lessons.strike_count < $10::int
 				 AND NOT EXISTS (
 				     SELECT 1 FROM rsi_lesson_evidence e
 				     WHERE e.lesson_id=rsi_lessons.id AND e.withdrawn_at IS NULL
@@ -331,7 +381,8 @@ func upsertLessonQ(ctx context.Context, q sqlExecQuerier, key, kind, cue, action
 				THEN 'candidate'
 				ELSE rsi_lessons.status
 			END
-		RETURNING id`, key, kind, cue, action, categoryID, companyID).Scan(&id)
+		RETURNING id`, key, kind, cue, action, categoryID, companyID, initialStatus, resurrectRetired,
+		marshalStringArray(attackTechniques), lessonStrikeThreshold).Scan(&id)
 	return id, err
 }
 
@@ -411,9 +462,14 @@ func retireLessonsIfEmptyQ(ctx context.Context, q sqlExecQuerier, ids []int64) e
 	if len(ids) == 0 {
 		return nil
 	}
+	// A lesson crossing into 'retired' here lost its last live evidence through a
+	// reversed disposition — a genuine falsification — so it earns a strike. The
+	// status<>'retired' guard means a lesson is struck once per collapse, not on
+	// every retraction pass over an already-retired row. strike_count feeds the
+	// resurrect gate in upsertLessonQ (see lessonStrikeThreshold).
 	_, err := q.ExecContext(ctx, `
 		UPDATE rsi_lessons l
-		SET status='retired', updated_at=now()
+		SET status='retired', updated_at=now(), strike_count=l.strike_count+1
 		WHERE l.id=ANY($1::bigint[])
 		  AND l.status<>'retired'
 		  AND NOT EXISTS (
@@ -429,12 +485,33 @@ func retireLessonsIfEmptyQ(ctx context.Context, q sqlExecQuerier, ids []int64) e
 // any category inside that company filter. Scope matches rank first, then
 // positive before negative before caution, then support.
 func (d *DB) TaskLessons(ctx context.Context, taskID int64, limit int) ([]Lesson, error) {
+	return d.TaskLessonsForContext(ctx, taskID, limit, "")
+}
+
+// TaskLessonsForContext is TaskLessons with task-context relevance ranking.
+// When contextText carries significant tokens (e.g. the detected target
+// technology gathered from the task goal and facts), it over-fetches a wider
+// candidate pool under the same scope and base ordering, then re-ranks the
+// candidates by how well each lesson's cue/action matches that context and
+// returns the top `limit`. With an empty contextText it is identical to the
+// plain scope-ordered selection, so existing callers are unaffected.
+func (d *DB) TaskLessonsForContext(ctx context.Context, taskID int64, limit int, contextText string) ([]Lesson, error) {
 	categoryID, companyIDs, err := taskLessonScope(ctx, d, taskID)
 	if err != nil {
 		return nil, err
 	}
 	if limit <= 0 {
 		limit = 8
+	}
+	// With a relevance context, over-fetch so the re-rank has candidates to
+	// promote into the top `limit`; otherwise fetch exactly `limit` as before.
+	relevant := len(relevanceTokens(contextText)) > 0
+	pool := limit
+	if relevant {
+		pool = limit * 5
+		if pool > 50 {
+			pool = 50
+		}
 	}
 	// A separate flag, not CARDINALITY of the array: an empty company list can
 	// arrive as SQL NULL, and CARDINALITY(NULL) is NULL.
@@ -450,7 +527,8 @@ func (d *DB) TaskLessons(ctx context.Context, taskID int64, limit int) ([]Lesson
 		                  ORDER BY e.source_kind, e.source_id)
 		           FROM rsi_lesson_evidence e
 		           WHERE e.lesson_id=l.id AND e.withdrawn_at IS NULL
-		       ), '[]'::jsonb)
+		       ), '[]'::jsonb),
+		       array_to_json(l.attack_techniques)::text
 		FROM rsi_lessons l
 		WHERE l.status <> 'retired'
 		  AND (
@@ -462,7 +540,7 @@ func (d *DB) TaskLessons(ctx context.Context, taskID int64, limit int) ([]Lesson
 		         (l.category_id IS NOT NULL AND l.category_id=$2) DESC,
 		         CASE l.kind WHEN 'positive' THEN 0 WHEN 'negative' THEN 1 ELSE 2 END,
 		         support DESC, l.id DESC
-		LIMIT $4`, companyIDs, categoryID, unscoped, limit)
+		LIMIT $4`, companyIDs, categoryID, unscoped, pool)
 	if err != nil {
 		return nil, err
 	}
@@ -471,16 +549,27 @@ func (d *DB) TaskLessons(ctx context.Context, taskID int64, limit int) ([]Lesson
 	for rows.Next() {
 		var l Lesson
 		var evidence []byte
+		var attack []byte
 		if err := rows.Scan(&l.ID, &l.Kind, &l.Cue, &l.Action,
-			&l.CategoryID, &l.CompanyID, &l.Status, &l.Support, &evidence); err != nil {
+			&l.CategoryID, &l.CompanyID, &l.Status, &l.Support, &evidence, &attack); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(evidence, &l.Evidence); err != nil {
 			return nil, err
 		}
+		unmarshalIfPresent(attack, &l.AttackTechniques)
 		out = append(out, l)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if relevant {
+		out = rankLessonsByRelevance(out, contextText)
+		if len(out) > limit {
+			out = out[:limit]
+		}
+	}
+	return out, nil
 }
 
 // AllLessons lists live lessons across every task scope for the global lessons
@@ -521,6 +610,7 @@ func (d *DB) AllLessons(ctx context.Context, kind, q string, offset, limit int) 
 		           FROM rsi_lesson_evidence e
 		           WHERE e.lesson_id=l.id AND e.withdrawn_at IS NULL
 		       ), '[]'::jsonb),
+		       array_to_json(l.attack_techniques)::text,
 		       COUNT(*) OVER() AS total
 		FROM rsi_lessons l
 		LEFT JOIN companies c ON c.id=l.company_id
@@ -541,14 +631,16 @@ func (d *DB) AllLessons(ctx context.Context, kind, q string, offset, limit int) 
 	for rows.Next() {
 		var l Lesson
 		var evidence []byte
+		var attack []byte
 		if err := rows.Scan(&l.ID, &l.Kind, &l.Cue, &l.Action,
 			&l.CategoryID, &l.CompanyID, &l.Status, &l.CompanyName, &l.CategoryName,
-			&l.Support, &evidence, &total); err != nil {
+			&l.Support, &evidence, &attack, &total); err != nil {
 			return nil, 0, err
 		}
 		if err := json.Unmarshal(evidence, &l.Evidence); err != nil {
 			return nil, 0, err
 		}
+		unmarshalIfPresent(attack, &l.AttackTechniques)
 		out = append(out, l)
 	}
 	return out, total, rows.Err()

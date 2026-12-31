@@ -55,6 +55,16 @@ const FactSubtypeGateConstant = "gate_constant"
 // that ended unfinished without one.
 const FactSubtypeAutoCheckpoint = "auto_checkpoint"
 
+// Reasons of an automatic checkpoint ("Stopped: <reason>...") for a run that was cut
+// off rather than exhausted by its own work. DeadEnds and StalledIntents match them
+// (LIKE 'Stopped: <reason>%') to drop runs that say nothing about the approach, so the
+// engine must keep writing these exact phrases as the prefix of the checkpoint reason.
+const (
+	StopTaskEnding = "the task was ending"
+	StopByPlanner  = "the planner stopped this intent"
+	StopNoModel    = "no model of the task could answer"
+)
+
 // FactSubtypeTargetFingerprint tags kind=fact nodes capturing the initial
 // read-only baseline fingerprint of a task's goal URL at task creation.
 const FactSubtypeTargetFingerprint = "target_fingerprint"
@@ -67,3 +77,8 @@ const FactSubtypeDiscoveryCoverage = "discovery_coverage"
 // reviewed project as a whole (a role, an authorization rule, a state transition,
 // a shared defense). They stay ordinary facts otherwise.
 const FactSubtypeProjectInvariant = "project_invariant"
+
+// FactSubtypeFunctionalGadget tags kind=fact nodes that state a function of the
+// application seen working (an upload, a webhook, a login callback) which an attack
+// chain may need. They stay ordinary facts otherwise.
+const FactSubtypeFunctionalGadget = "functional_gadget"

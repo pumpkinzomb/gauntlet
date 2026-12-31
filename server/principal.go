@@ -17,6 +17,10 @@ const (
 	// AuthLegacyToken is a token from a release before session rows. It has
 	// no session id, so logout cannot revoke it (legacyTokenOK).
 	AuthLegacyToken AuthMethod = "legacy_token"
+	// AuthAPIToken is a long-lived, revocable API token (api_tokens table),
+	// used by automation. It has no session row and is independent of the
+	// password version; revoke it via DELETE /api/tokens/{id}.
+	AuthAPIToken AuthMethod = "api_token"
 )
 
 // Principal is the authenticated caller of a request. principalForToken

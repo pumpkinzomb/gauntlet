@@ -46,6 +46,7 @@ import { formatBytes, formatShortDateTime, formatTokens } from "@/lib/format";
 import { setVisibleInterval } from "@/lib/polling";
 import { queryKeys } from "@/lib/query/keys";
 import { scopeAddTarget } from "@/lib/scope-approval";
+import { isTerminalTaskStatus } from "@/lib/status";
 import { taskAssetTypeLabel } from "@/lib/task-assets";
 import {
   egressEntryKey,
@@ -1625,7 +1626,7 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
       // A backend that omits the field reads as unknown, never as "off".
       setTargetGate(typeof task.target_gate === "boolean" ? task.target_gate : undefined);
       if (turboRequestRef.current === turboRequest) setTurbo(typeof task.turbo === "boolean" ? task.turbo : null);
-      setTaskFinished(task.status === "done" || task.status === "failed" || task.status === "timeout");
+      setTaskFinished(isTerminalTaskStatus(task.status));
     } catch (e) {
       if (taskIdRef.current !== taskId || gateRequestRef.current !== request) return;
       setTargetGate(undefined);

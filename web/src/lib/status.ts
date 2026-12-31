@@ -130,9 +130,33 @@ const planning: Record<string, StatusMeta> = {
   needs_attention: { label: t("Planning needs attention"), tone: "red" },
 };
 
+// Task display-status taxonomy (see .work/CANCEL_TIMEOUT_CHIP_DESIGN.md). A projection
+// of the raw (status, end_reason) lifecycle pair onto the small set of display keys the
+// UI can colour and label. Unlike the raw `task` domain above (which mirrors the stored
+// status column), this is the presentation layer: cancelled is split from failed, and a
+// timeout splits into deadline-timeout vs budget-exhausted. The backend computes it as
+// `display_status`; the resolver below mirrors db.ResolveDisplayStatus for older payloads
+// and mocks. The `unknown` entry doubles as the per-domain fallback, so an unrecognised
+// display key never echoes the raw key back to the user.
+const taskDisplay: Record<string, StatusMeta> = {
+  created: { label: t("Created"), tone: "slate" },
+  queued: { label: t("Queued"), tone: "amber" },
+  // "Task running" (진행중) is distinct from the generic Running (실행 중) used elsewhere.
+  running: { label: t("Task running"), tone: "blue" },
+  paused: { label: t("Paused"), tone: "amber" },
+  // done+budget stays 완료/green — a completed wrap-up is not a timeout.
+  done: { label: t("Done"), tone: "green" },
+  failed: { label: t("Stopped or failed"), tone: "red" },
+  deadline_timeout: { label: t("Timed out"), tone: "amber" },
+  budget_exhausted: { label: t("Budget exhausted"), tone: "slate" },
+  cancelled: { label: t("Cancelled"), tone: "amber" },
+  unknown: { label: t("Unknown status"), tone: "neutral" },
+};
+
 const maps = {
   intent,
   task,
+  taskDisplay,
   severity,
   finding,
   engine,
@@ -146,7 +170,85 @@ const maps = {
 export type StatusDomain = keyof typeof maps;
 
 export function statusMeta(domain: StatusDomain, key: string): StatusMeta {
-  return maps[domain][key] ?? { label: t(key), tone: "neutral" };
+  // A domain may define an `unknown` entry as its own fallback (the task display
+  // taxonomy does, so a bogus display key degrades to 상태 미상 rather than echoing
+  // the raw key). Only then fall back to a neutral chip of the key itself.
+  const table = maps[domain] as Record<string, StatusMeta>;
+  return table[key] ?? table.unknown ?? { label: t(key), tone: "neutral" };
+}
+
+// ── Task display-status taxonomy (see .work/CANCEL_TIMEOUT_CHIP_DESIGN.md) ──
+// The display keys and their chips live in the `taskDisplay` domain above (so the
+// shared StatusBadge renders them). These helpers expose the key constants, the
+// unknown-guarded meta lookup, and the (status, end_reason) → display-key resolver.
+export const TaskDisplay = {
+  created: "created",
+  queued: "queued",
+  running: "running",
+  paused: "paused",
+  done: "done",
+  failed: "failed",
+  deadlineTimeout: "deadline_timeout",
+  budgetExhausted: "budget_exhausted",
+  cancelled: "cancelled",
+  unknown: "unknown",
+} as const;
+
+export type TaskDisplayStatus = (typeof TaskDisplay)[keyof typeof TaskDisplay];
+
+// Unknown-key guard: an unrecognised display key resolves to the "unknown" entry,
+// never echoing the raw key back to the user.
+export function taskDisplayStatusMeta(key: string): StatusMeta {
+  return statusMeta("taskDisplay", key);
+}
+
+// The raw lifecycle statuses that are settled. Mirror of db.IsTerminal.
+const terminalTaskStatuses = new Set(["done", "failed", "timeout", "cancelled"]);
+
+export function isTerminalTaskStatus(status: string): boolean {
+  return terminalTaskStatuses.has(status);
+}
+
+// Nonterminal states never carry an end reason; drop any stale value. Mirror of
+// db.DisplayEndReason.
+export function displayEndReason(status: string, endReason: string): string {
+  return isTerminalTaskStatus(status) ? endReason : "";
+}
+
+// Mirror of db.ResolveDisplayStatus. Prefer the server-sent `display_status`; use
+// this only when it is absent (older server, mock data). The status is NEVER inferred
+// from elapsed time, cost, names or free text — only the (status, end_reason) pair.
+export function resolveTaskDisplayStatus(status: string, endReason: string): TaskDisplayStatus {
+  switch (status) {
+    case "created":
+      return TaskDisplay.created;
+    case "queued":
+      return TaskDisplay.queued;
+    case "running":
+      return TaskDisplay.running;
+    case "paused":
+      return TaskDisplay.paused;
+    case "done":
+      return TaskDisplay.done;
+    case "cancelled":
+      return TaskDisplay.cancelled;
+    case "failed":
+      return endReason === "operator_cancelled" ? TaskDisplay.cancelled : TaskDisplay.failed;
+    case "timeout":
+      switch (endReason) {
+        case "operator_cancelled":
+          return TaskDisplay.cancelled;
+        case "budget":
+          return TaskDisplay.budgetExhausted;
+        case "deadline":
+        case "":
+          return TaskDisplay.deadlineTimeout;
+        default:
+          return TaskDisplay.unknown;
+      }
+    default:
+      return TaskDisplay.unknown;
+  }
 }
 
 // HTTP response status code → text colour (5xx red, 4xx amber, 3xx blue, 2xx green).

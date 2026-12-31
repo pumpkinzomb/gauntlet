@@ -4,6 +4,8 @@ GAUNTLET can analyze native binaries with a self-hosted Ghidra sidecar: the agen
 
 This is an optional service. Without it GAUNTLET runs exactly as before: the `ghidra_*` tools stay in the catalog but answer "Ghidra is not configured", and the `ghidra` skill tells the agent to continue with the tools it has.
 
+Hash, protections, imports and embedded addresses of such a file need no sidecar: the built-in `ingest_binary_surface` reads them, see [`binary-surface.md`](binary-surface.md).
+
 ## Enabling it
 
 The bundled overlay starts the pinned `biniamfd/ghidra-headless-rest` image and points GAUNTLET at it:

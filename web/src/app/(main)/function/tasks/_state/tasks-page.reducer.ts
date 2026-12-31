@@ -14,16 +14,19 @@ import {
 } from "@/lib/reducers/request";
 import { isSelectionAction, type SelectionAction, selectionReducer } from "@/lib/reducers/selection";
 import { mergePatch, setSlice } from "@/lib/reducers/slice";
-import type { Task, TaskCategory, TaskStatus } from "@/lib/types";
+import type { TaskDisplayStatus } from "@/lib/status";
+import type { Task, TaskCategory } from "@/lib/types";
 
-export type TaskStatusFilter = TaskStatus | "all";
+// The Tasks filter selects on the display-status taxonomy (deadline_timeout vs
+// budget_exhausted vs cancelled), not the raw lifecycle status.
+export type TaskStatusFilter = TaskDisplayStatus | "all";
 
 export type TasksFilters = {
   query: string;
   status: TaskStatusFilter;
   /** "all", the uncategorized sentinel, or a category ID as a string. */
   category: string;
-  /** Set once the saved status/category filters were read from localStorage. */
+  /** Set once the saved status/category filters were read from localStorage; while unset, they are not saved. */
   hydrated: boolean;
 };
 

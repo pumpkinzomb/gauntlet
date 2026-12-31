@@ -794,6 +794,8 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// Android APK static surface JSON: app asset, scoped hosts, intel facts
 		// and declared-app frontier candidates.
 		t.ingestAndroidSurface(),
+		// Metadata of a compiled program: facts, in-scope addresses, a few cells.
+		t.ingestBinarySurface(),
 		// Grey-box web source surface JSON/dir: scoped target_host check, framed
 		// source_surface fact, and canonical coverage frontier candidates.
 		t.ingestSourceSurface(),
@@ -818,10 +820,15 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// finding or a fact, or look up a test while executing an intent.
 		t.knowledgeLookup(),
 		t.cveLookup(),
+		// ingest_openapi_surface: read an OpenAPI/Swagger/GraphQL-SDL description and
+		// seed a coverage frontier of its operations (openapi_ingest_tool.go).
+		t.ingestOpenAPISurface(),
 		// lease_status: check live per-host mutation leases before hitting lease conflicts.
 		t.leaseStatus(),
 		t.waitForLease(),
 		t.taskBriefTool(),
+		// py_exec: a Python interpreter that keeps its state between calls (py_exec.go).
+		t.pyExec(),
 		// The following tools are still [not given] to workers, reserved for
 		// planner/main (reading context, cross-work retrospection are planning duties; a
 		// worker only executes and writes back its single intent):

@@ -24,11 +24,13 @@ import { cn } from "@/lib/utils";
 import { commandsPageReducer, initialCommandsPageState } from "./_state/commands-page.reducer";
 
 // toolInput renders a tool's raw input for display. Bash's {"command":"..."} is
-// unwrapped to the bare command; other tools show their pretty-printed JSON args.
-function toolInput(raw: string): string {
+// unwrapped to the bare command and py_exec's {"code":"..."} to the code; other
+// tools show their pretty-printed JSON args.
+function toolInput(tool: string, raw: string): string {
   try {
     const obj = JSON.parse(raw);
     if (obj && typeof obj.command === "string") return obj.command;
+    if (tool === "py_exec" && obj && typeof obj.code === "string") return obj.code;
     return JSON.stringify(obj, null, 2);
   } catch {
     /* not JSON */
@@ -255,7 +257,7 @@ export default function CommandsPage() {
                       </TableCell>
                       <TableCell className="max-w-0">
                         <code className="block truncate font-mono text-xs">
-                          {truncate(toolInput(cmd.command), CMD_MAX_LEN)}
+                          {truncate(toolInput(cmd.tool, cmd.command), CMD_MAX_LEN)}
                         </code>
                       </TableCell>
                       <TableCell>
@@ -374,7 +376,7 @@ export default function CommandsPage() {
                   <div className="border-b px-4 py-2 text-xs font-medium text-muted-foreground">{t("Input")}</div>
                   <div className="min-h-0 flex-1 overflow-auto">
                     <pre className="p-4 font-mono text-xs break-all whitespace-pre-wrap">
-                      {toolInput(selected.command)}
+                      {toolInput(selected.tool, selected.command)}
                     </pre>
                   </div>
                 </div>

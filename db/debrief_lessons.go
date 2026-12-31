@@ -19,6 +19,13 @@ type DebriefLesson struct {
 	Action   string
 	SourceID int64 // the activity id the debrief was attached to
 	Detail   string
+	// NonInjectable marks a lesson the abstractor ran on but could not generalize:
+	// it stayed raw/target-specific, so it is non-transferable and must not be
+	// injected into student prompts. It is still written (lossless/auditable) but
+	// with status 'retired', which the injection selection excludes. The agent
+	// layer sets this only for a per-lesson decline, never for a whole-batch
+	// abstractor failure (see DistillDebriefLessonsForTask).
+	NonInjectable bool
 }
 
 // UpsertDebriefLessonsForTaskTx records distilled debrief lessons for one task
@@ -57,8 +64,18 @@ func UpsertDebriefLessonsForTaskTx(ctx context.Context, tx *sql.Tx, taskID int64
 		if cue == "" || action == "" || l.SourceID == 0 {
 			continue // evidence gate: no write without cue + action + source
 		}
+		// A non-generalizable lesson is inserted as 'retired' (excluded from
+		// injection) and must not be resurrected to 'candidate' on conflict — it is
+		// non-transferable by nature, not merely stale. A normal debrief lesson
+		// keeps the default 'candidate' and the usual resurrect-on-new-evidence
+		// behavior, matching finding extraction.
+		initialStatus, resurrectRetired := "candidate", true
+		if l.NonInjectable {
+			initialStatus, resurrectRetired = "retired", false
+		}
 		id, err := upsertLessonQ(ctx, tx, lessonDedupeKey(l.Kind, categoryID, companyID, cue, action),
-			l.Kind, cue, action, categoryID, companyID)
+			l.Kind, cue, action, categoryID, companyID, initialStatus, resurrectRetired,
+			LintAttackTechniques(MapAttackTechniques(cue+" "+action)))
 		if err != nil {
 			return 0, err
 		}

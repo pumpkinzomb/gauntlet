@@ -5,21 +5,87 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDownIcon, ShieldAlertIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
 import { pendingScopeApprovals, type ScopeApproval } from "@/lib/scope-approval";
-import type { TaskEgressGrant, TaskScopeRow } from "@/lib/types";
+import { toneClasses } from "@/lib/status";
+import type { TaskScopeResponse, TaskScopeRisk } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const SCOPE_BANNER_INLINE_LIMIT = 6;
 
+// Operator "Deny" was in-memory only, so re-entering the task re-raised every denied
+// entry. Persist denials per task in localStorage so a denied entry stays hidden across
+// remounts/reloads. The scope row itself is untouched (still pending server-side and
+// visible in the full scope list), so a denial is reversible by approving it there.
+const DENIED_SCOPE_PREFIX = "gauntlet.scope.denied.";
+
+function loadDeniedScope(taskId: string): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.localStorage.getItem(DENIED_SCOPE_PREFIX + taskId);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveDeniedScope(taskId: string, keys: Set<string>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(DENIED_SCOPE_PREFIX + taskId, JSON.stringify([...keys]));
+  } catch {
+    // storage unavailable/full: the denial still holds for this session via React state.
+  }
+}
+
+function pendingFromResponse(result: TaskScopeResponse, taskId: string) {
+  return pendingScopeApprovals(
+    Array.isArray(result.scope) ? result.scope : [],
+    taskId,
+    Array.isArray(result.egress) ? result.egress : [],
+    result.risk,
+  );
+}
+
+const riskLabels = { safe: t("Safe"), caution: t("Caution"), danger: t("Danger") };
+
+function ScopeRiskBadge({ risk }: { risk: TaskScopeRisk }) {
+  const { tier, reason } = risk;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge
+          asChild
+          variant={tier === "danger" ? "destructive" : "outline"}
+          className={cn(
+            "cursor-help px-1.5",
+            tier === "safe" && "border-success/40 bg-success/12 text-success",
+            tier === "caution" && toneClasses.red,
+            tier === "danger" && "border-destructive/60 font-semibold",
+          )}
+        >
+          <button type="button">
+            {tier === "danger" && <ShieldAlertIcon aria-hidden="true" />}
+            {riskLabels[tier]}
+          </button>
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent>{t("Scope risk: {reason}", { reason })}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 // Agent-added scope rows only cover the task until an operator promotes them;
 // without this banner the worker just 403s.
 export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
-  const [rows, setRows] = useState<TaskScopeRow[] | null>(null);
-  const [egress, setEgress] = useState<TaskEgressGrant[]>([]);
+  const [entries, setPending] = useState<ScopeApproval[]>([]);
+  const [dismissed, setDismissed] = useState<Set<string>>(() => loadDeniedScope(taskId));
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const loadedTaskID = useRef<string | null>(null);
@@ -29,8 +95,8 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
     let live = true;
     if (loadedTaskID.current !== taskId) {
       loadedTaskID.current = taskId;
-      setRows(null);
-      setEgress([]);
+      setPending([]);
+      setDismissed(loadDeniedScope(taskId));
     }
     const load = () => {
       const seq = ++requestSeq.current;
@@ -39,12 +105,11 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
           .taskScope(taskId)
           .then((result) => {
             if (!live || seq !== requestSeq.current) return;
-            setRows(Array.isArray(result.scope) ? result.scope : []);
-            setEgress(Array.isArray(result.egress) ? result.egress : []);
+            setPending(pendingFromResponse(result, taskId));
           })
           // A 503 without an asset store is expected; an unknown list renders nothing.
           .catch(() => {
-            if (live && seq === requestSeq.current) setRows([]);
+            if (live && seq === requestSeq.current) setPending([]);
           })
       );
     };
@@ -56,8 +121,9 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
     };
   }, [taskId]);
 
-  const pending = rows ? pendingScopeApprovals(rows, taskId, egress) : [];
-  if (!rows || pending.length === 0) return null;
+  // Keep local dismissals across polls and exclude them from Approve all.
+  const pending = entries.filter((entry) => !dismissed.has(entry.key));
+  if (pending.length === 0) return null;
   // A long list (an agent can add hundreds of hosts) stays folded: the banner sits in
   // the sticky page header, and every row it takes comes out of the tab below it.
   const collapsible = pending.length > SCOPE_BANNER_INLINE_LIMIT;
@@ -71,12 +137,7 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
       // first; if the read fails, abort the approval so the operator can retry
       // instead of writing from a stale snapshot.
       const fresh = await api.taskScope(taskId);
-      const current = Array.isArray(fresh.scope) ? fresh.scope : [];
-      const stillPending = new Set(
-        pendingScopeApprovals(current, taskId, Array.isArray(fresh.egress) ? fresh.egress : []).map(
-          (entry) => entry.key,
-        ),
-      );
+      const stillPending = new Set(pendingFromResponse(fresh, taskId).map((entry) => entry.key));
       let wrote = false;
       for (const target of targets) {
         if (!stillPending.has(target.key)) continue;
@@ -99,10 +160,7 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
       await api.taskScope(taskId).then(
         (result) => {
           if (seq !== requestSeq.current) return;
-          setRows(Array.isArray(result.scope) ? result.scope : []);
-          // Approving a company row freezes its egress server-side; refresh the
-          // grants too so the IPs it now covers stop being listed as pending.
-          setEgress(Array.isArray(result.egress) ? result.egress : []);
+          setPending(pendingFromResponse(result, taskId));
         },
         () => undefined,
       );
@@ -140,23 +198,42 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
           collapsible && !expanded && "hidden",
         )}
       >
-        {pending.map((target) => (
-          <span
-            key={target.key}
-            className="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-background/60 py-0.5 pe-0.5 ps-1.5"
-          >
-            <span className="font-mono">{target.label}</span>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={busy}
-              aria-label={t("Approve {value}", { value: target.label })}
-              onClick={() => void approve([target])}
+        <TooltipProvider>
+          {pending.map((target) => (
+            <span
+              key={target.key}
+              className="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-background/60 py-0.5 pe-0.5 ps-1.5"
             >
-              {t("Approve")}
-            </Button>
-          </span>
-        ))}
+              {target.risk && <ScopeRiskBadge risk={target.risk} />}
+              <span className="font-mono">{target.label}</span>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={busy}
+                aria-label={t("Approve {value}", { value: target.label })}
+                onClick={() => void approve([target])}
+              >
+                {t("Approve")}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={busy}
+                onClick={() =>
+                  setDismissed((keys) => {
+                    const next = new Set(keys).add(target.key);
+                    saveDeniedScope(taskId, next);
+                    return next;
+                  })
+                }
+              >
+                {t("Deny")}
+                <span className="sr-only"> {target.label}</span>
+              </Button>
+            </span>
+          ))}
+        </TooltipProvider>
       </div>
     </div>
   );

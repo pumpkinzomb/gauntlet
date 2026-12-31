@@ -482,7 +482,12 @@ func (e *Engine) settleTaskMarked(ctx context.Context, t *Task, budget bool, own
 	// and stores tasks.end_reason=budget with the status (read back by
 	// the coverage ledger's completeness; cleared when a revive starts
 	// a new run).
-	endReason := ""
+	// A budget-exhausted run stores end_reason=budget (also read back by the
+	// coverage ledger); a real wall-clock deadline stores end_reason=deadline so
+	// the display taxonomy can tell a timed-out run from a budget-capped one.
+	// On a met (done) outcome the reason rides along with the terminal status
+	// exactly as budget already does; the display resolver keeps done as done.
+	endReason := db.EndReasonDeadline
 	if budget {
 		endReason = db.EndReasonBudget
 	}

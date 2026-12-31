@@ -53,6 +53,12 @@ type Planner struct {
 	// with a per-run data envelope (field=lessons) and appends it after the
 	// rendered system prompt. The server renders the text from outcome records.
 	lessonsBlock string
+	// lessonsProvider, when set, re-selects the lessons block each planning
+	// round against the planner's current context (goal + discovered overview)
+	// so lessons matching the detected target technology are promoted as the
+	// task learns what it is attacking. nil = use the static lessonsBlock. It
+	// returns "" to fall back to that block for the round.
+	lessonsProvider func(taskID int64, contextText string) string
 
 	// egressDenials reports the hosts the sandbox egress proxy refused (nil = off).
 	egressDenials func(taskID int64) []EgressDeniedHost
@@ -146,6 +152,13 @@ func (p *Planner) SetConstraintInject(fn func() bool) { p.injectConstraints = fn
 // frames it as data. The server renders it from outcome records; it is never
 // editable through the prompt UI.
 func (p *Planner) SetLessonsBlock(block string) { p.lessonsBlock = block }
+
+// SetLessonsProvider installs a per-round relevance selector for the lessons
+// block. When set, Plan() calls it each round with the task id and the current
+// context text; a non-empty return replaces the static block for that round.
+func (p *Planner) SetLessonsProvider(fn func(taskID int64, contextText string) string) {
+	p.lessonsProvider = fn
+}
 
 // wantConstraints reports whether constraint injection is enabled (default yes).
 func (p *Planner) wantConstraints() bool { return p.injectConstraints == nil || p.injectConstraints() }
@@ -700,7 +713,7 @@ Task goal: {{.Goal}}
    - Already covered by open/running → don't generate (being handled).
    - Appears in recent_done → **first look at that intent's state (each carries one) to tell how it ended, then decide**:
      · **done (ran to completion)**: covered → don't re-dispatch as-is; whether it's a dead end depends on the fact conclusions it yielded, not the state; re-dispatch only on [material new mechanics] (new facts/assets/parameters/clearly different play), with the summary stating what's different from last time; rephrasing or "maybe one more try" doesn't count — no retries.
-     · **exhausted (budget ran out mid-exploration, cut off halfway, only partially written back) / blocked (model or network failure, barely explored)**: both ended badly mid-way with incomplete information — first use get_worker_trace / get_worker_output to see how far it actually got and where it stuck, then choose from: cut off by budget near a breakthrough → dispatch "continue from last progress"; pure external failure that never ran (blocked often is) → re-dispatch the same direction directly; stuck at the same spot every time → change tactics/direction. The basis is always the real progress in the trace, not the state itself.
+     · **exhausted (budget ran out mid-exploration, cut off halfway, only partially written back) / blocked (model or network failure, barely explored)**: both ended badly mid-way with incomplete information — first use get_worker_trace / get_worker_output to see how far it actually got and where it stuck, then choose from: cut off by budget near a breakthrough → if the trace shows a payload/exploit was already staged in ../shared (or should have been), dispatch a **minimal continuation that reuses that ../shared artifact** (deliver/trigger it — name the ../shared/<file> in the summary — do NOT rebuild or re-stage it) so the run fires within one budget instead of looping on re-staging; otherwise dispatch "continue from last progress"; pure external failure that never ran (blocked often is) → re-dispatch the same direction directly; stuck at the same spot every time → change tactics/direction. The basis is always the real progress in the trace, not the state itself.
    - A brand-new direction with zero coverage by any intent → generate.
    - All known directions covered by still open/running intents → don't generate, finish directly (there is running/queued work; wait for it to advance); but if only recent_done covers them, no open/running remains, and the goal is unmet → per the hard floor at the top you must open a new one or re-dispatch.
    - **Use worker debriefs before dispatching**: when a finished intent has a worker_debrief or get_worker_output returns a debrief, treat FALSIFIED_CLAIMS as worker-reported leads, not proof: only avoid re-dispatching a hypothesis when the entry cites verified exchange_ids and concrete evidence; an entry without exchange_ids or supporting evidence stays open and may be dispatched. A FALSIFIED_CLAIMS entry tagged [verified_scope: principal=... mode=... method=... status=...] only closes that exact (principal, mode) tuple: never let it disqualify the same route under a new principal discovered later, nor under mode=race or mode=raw_desync when an active causal lead (UNCONSUMED_CAUSAL_LEAD) or topology lead (UNTESTED_CANDIDATE_VHOST / ProxyStack) justifies it. Treat OBSERVED_DELTAS and their verified exchange_ids as the first leads, and prioritize ADJACENT_PIVOTS when choosing the next direction.
@@ -742,7 +755,7 @@ func plannerSystem(goal, dataDir, workDir string) string {
 
 func plannerSystemWithMode(goal, dataDir, workDir string, compact bool) string {
 	body := renderSystem("planner", plannerDefaultTmpl, PlannerVars{Goal: goal, DataDir: dataDir, Now: nowStr()})
-	return body + plannerCompactSystemNote(compact) + untrustedDataRules + plannerPlatformVoiceRule + plannerUnlockedChainsRule + plannerHistoryReadsRule + artifactSpec(workDir) + noiseProfileBlock()
+	return body + plannerCompactSystemNote(compact) + untrustedDataRules + plannerPlatformVoiceRule + plannerUnlockedChainsRule + plannerGapChainsRule + plannerHistoryReadsRule + artifactSpec(workDir) + noiseProfileBlock()
 }
 
 // Plan runs one planning round. emit, if non-nil, receives the planner's execution
@@ -870,6 +883,8 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 	situational += tsx.coverageLedgerBlock(tc.Final || budgetRound.WrapUp, env)
 	// Hosts the sandbox egress proxy refused, and which the operator approved since.
 	situational += p.egressDenialsBlock(taskID, env)
+	// Here and not in the overview, so that the compact view and ctf mode keep it.
+	situational += deadEndsBlock(ts, env)
 	// Deterministic passive vulnerability leads from recorded traffic on declared scope hosts.
 	var passiveAll []PassiveSignalSummary
 	if p.passiveSignals != nil && taskID > 0 {
@@ -894,7 +909,13 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 		sysBody += constraints // inject the operation constraints (if any) into the system prompt, bounding exploration
 	}
 	system, boundary := deferredSystem(sysBody, def)
-	if lessons := frameLessonsBlock(p.lessonsBlock); lessons != "" {
+	lessonsBlock := p.lessonsBlock
+	if p.lessonsProvider != nil && taskID > 0 {
+		if fresh := p.lessonsProvider(taskID, goal+"\n"+situational); fresh != "" {
+			lessonsBlock = fresh
+		}
+	}
+	if lessons := frameLessonsBlock(lessonsBlock); lessons != "" {
 		system = append(system, strings.TrimPrefix(lessons, "\n\n"))
 	}
 	// The planner has no wall-clock budget of its own; when a deadline exists, clamp

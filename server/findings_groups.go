@@ -70,16 +70,22 @@ func (s *Server) findingGroups(w http.ResponseWriter, r *http.Request) {
 	}
 	// PostgreSQL owns paused/queued persistence. The live engine adds the same
 	// derived running/idle view used by task DTOs, so finding groups do not lag
-	// behind the task list while an Agent is actively executing.
-	if s.engine != nil {
-		for i := range groups {
-			if groups[i].TaskID == nil {
-				continue
-			}
+	// behind the task list while an Agent is actively executing. The display
+	// taxonomy (task_display_status) is computed here from the resolved status
+	// and nullable end_reason so clients never resolve raw lifecycle values.
+	for i := range groups {
+		if groups[i].TaskID == nil {
+			continue
+		}
+		if s.engine != nil {
 			if task, ok := s.m.Task(i64s(*groups[i].TaskID)); ok {
+				lifecycle := task.lifecycleSnapshot()
 				groups[i].TaskStatus = s.resolvedTaskStatus(task)
+				groups[i].TaskEndReason = lifecycle.EndReason
 			}
 		}
+		groups[i].TaskEndReason = displayEndReason(groups[i].TaskStatus, groups[i].TaskEndReason)
+		groups[i].TaskDisplayStatus = resolveDisplayStatus(groups[i].TaskStatus, groups[i].TaskEndReason)
 	}
 	writeJSON(w, 200, map[string]any{
 		"items":         groups,

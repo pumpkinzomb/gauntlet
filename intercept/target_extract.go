@@ -33,10 +33,12 @@ var noTargetTools = strSet(
 	"set_goals", "set_constraints", "list_goals", "prove_goal", "goal_met",
 	"insert_assets", "add_company_scope", "add_task_scope", "list_assets",
 	"list_untested_assets", "list_companies", "report_finding", "record_fact",
-	"save_task_credential", "list_task_credentials", "ingest_bbot", "ingest_scan_output", "ingest_android_surface", "ingest_source_surface", "record_coverage",
+	"save_task_credential", "list_task_credentials", "ingest_bbot", "ingest_scan_output", "ingest_android_surface", "ingest_source_surface", "ingest_binary_surface", "record_coverage",
 	// taxonomy lookup: the input is an id or a keyword, never a connection
 	"knowledge_lookup",
 	"cve_lookup",
+	// reads a saved or recorded API description: target_url says what it is about, nothing is sent
+	"ingest_openapi_surface",
 	// cross-task orchestration, findings and retests (server)
 	"list_tasks", "list_llm_profiles", "spawn_task", "pause_task", "get_task_graph",
 	"list_task_findings", "add_task_hint", "get_task_worker_trace",
@@ -129,6 +131,7 @@ func extractDeclared(toolName string, input []byte) targetList {
 type declaredInput struct {
 	URL     string   `json:"url"`
 	Command string   `json:"command"`
+	Code    string   `json:"code"`
 	Text    string   `json:"text"`
 	Paste   string   `json:"paste"`
 	Hex     []string `json:"hex"`

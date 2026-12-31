@@ -327,8 +327,9 @@ worker remains confined to the intent it claimed.
   approvals of persistent changes (custom tools, MCP servers, skills).
   Switching Turbo off stops further automatic decisions; the recorded ones and their pins stay
   until revoked. Each switch is recorded in the task's activity history like a gate flip.
-- **Budgets**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` cap a whole task (planner and
-  workers); `ARTEX_INTENT_BUDGET_TOKENS` / `ARTEX_INTENT_BUDGET_TURNS` cap one worker run. Near the
+- **Budgets**: the default task token budget (`POST /api/config/default-budget`, stored in the
+  database) and `ARTEX_TASK_BUDGET_TURNS` cap a whole task (planner and workers);
+  `ARTEX_INTENT_BUDGET_TOKENS` / `ARTEX_INTENT_BUDGET_TURNS` cap one worker run. Near the
   limit the task enters a forced wrap-up; a worker is not started when the remaining budget cannot
   cover it. A normal planner round is only started when the remaining budget covers the planner
   estimate and the next worker; past the task budget plus the reserve the final goal judgment is
@@ -376,6 +377,9 @@ worker remains confined to the intent it claimed.
 - **Optional Ghidra static analysis**: a self-hosted sidecar gives the agent `ghidra_*` tools to
   decompile functions, extract strings and rank attack surface in native binaries; see
   [`docs/ghidra.md`](docs/ghidra.md).
+- **Metadata of compiled programs**: `ingest_binary_surface` reads architecture, hardening checks,
+  imports and embedded addresses of ELF, PE and Mach-O files without a sidecar and without running
+  them; see [`docs/binary-surface.md`](docs/binary-surface.md).
 - **Web search**: the agent's search tool uses Brave, Tavily or the opt-in Keenable backend,
   configured in **System → Settings** with the key encrypted at rest; search can also egress
   through its own proxy.
@@ -848,10 +852,14 @@ replayed. A pause stops the replay before its next request. A confirmed or refut
 for the same evidence and quoted exchanges, an undecided replay is tried again on the next report,
 and one finding gets at most 32 replay requests, retries included, until the server restarts.
 
-**Run budgets (on by default)**: `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` cap a
+**Run budgets (on by default)**: the default task token budget and `ARTEX_TASK_BUDGET_TURNS` cap a
 task's total spend (planner rounds and workers); `ARTEX_INTENT_BUDGET_TOKENS` /
 `ARTEX_INTENT_BUDGET_TURNS` cap one worker run; the `_COST` variants cap cost. Each unset variable
-keeps its built-in default (an invalid value does too), and `0` lifts that cap:
+keeps its built-in default (an invalid value does too), and `0` lifts that cap. The default task token
+budget is stored in the database, not in an env var: read it with `GET /api/config/default-budget` and
+set it with `POST /api/config/default-budget` (`{"tokens": 40000000}`, 1 to 10^12). It needs no restart and
+applies when a task's budget is next built; a task already running keeps its cap, which
+`POST /api/tasks/{id}/budget` changes:
 
 | Cap | Tokens | Turns | Cost |
 | --- | --- | --- | --- |

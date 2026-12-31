@@ -47,6 +47,30 @@ const (
 	normScopeDomain     = `rtrim(lower(btrim(ds.domain)), '.')`
 )
 
+// isolatedOwnershipGuard adds a task-ownership boundary to scope-VALUE matches,
+// active ONLY for isolated (task_mode='ctf') tasks. In a lab/benchmark run many
+// tasks deliberately share infrastructure values (the same host IP or domain),
+// so pure value-based membership would let one task's library surface another,
+// unrelated task's assets merely because they share a scope value — the
+// cross-task asset leak. For a ctf task this restricts a VALUE match to assets
+// that are either unowned/fresh (empty task_ids) or owned by the current task or
+// a direct source (context_tasks); an asset owned only by some other, unrelated
+// task is dropped.
+//
+// It is INERT for non-ctf tasks: `NOT (SELECT isolated ...)` short-circuits to
+// TRUE, so the shared-store, value-based membership that the goal/coverage flows
+// rely on is byte-for-byte unchanged (and the shared-IP isolation test, whose
+// fixtures are all goal-mode tasks, is unaffected). The two designed exposures
+// that test encodes are preserved in ctf mode too: unowned assets (task_ids
+// '{}') and assets owned by the current task or a linked source still match.
+// Fail-safe: a missing/odd task_mode coalesces to 'goal' (isolation off), never
+// silently widening an isolated task's reach.
+const isolatedOwnershipGuard = `(
+  NOT (SELECT isolated FROM context_mode)
+  OR cardinality(a.task_ids) = 0
+  OR EXISTS (SELECT 1 FROM context_tasks ctx WHERE ctx.task_id = ANY(a.task_ids))
+)`
+
 // ipScopeAssetBelongsToContext keeps an ip/cidr scope match from pulling
 // unrelated global assets that merely share a CDN/edge IP with the task's
 // target. Assets that are IP-literal, associated with the task context, or
@@ -152,6 +176,12 @@ tested AS (
 // assets are global and a reused IP:port may still be owned by another company
 // from an earlier run, so an ip/cidr/domain rule alone must never surface
 // another company's assets in this task's asset library.
+//
+// For an isolated task (task_mode='ctf', e.g. a benchmark/lab run) every VALUE
+// match is additionally bounded by isolatedOwnershipGuard, so two unrelated ctf
+// tasks that share a scope value (the same lab IP or host) do not see each
+// other's assets. The guard is inert for goal/coverage tasks, leaving the
+// shared-store, value-based behavior those flows rely on unchanged.
 const scopeTargetCTE = `
 context_tasks AS (
   SELECT t.id AS task_id
@@ -162,6 +192,9 @@ context_tasks AS (
   FROM task_relations relation
   JOIN tasks source ON source.id=relation.source_task_id AND source.deleted_at IS NULL
   WHERE relation.task_id=$1
+),
+context_mode AS (
+  SELECT COALESCE((SELECT task_mode FROM tasks WHERE id=$1 AND deleted_at IS NULL), 'goal') = 'ctf' AS isolated
 ),
 task_companies AS (
   SELECT DISTINCT ts.company_id
@@ -179,22 +212,22 @@ scope_rows AS (
 scope_matches AS (
   SELECT a.id, a.company_id
   FROM scope_rows ts JOIN assets a ON a.company_id = ts.company_id
-  WHERE ts.kind='company'
+  WHERE ts.kind='company' AND ` + isolatedOwnershipGuard + `
   UNION
   SELECT a.id, a.company_id
   FROM scope_rows ts JOIN assets a ON a.root_domain = ts.domain
-  WHERE ts.kind='root_domain'
+  WHERE ts.kind='root_domain' AND ` + isolatedOwnershipGuard + `
   UNION
   SELECT a.id, a.company_id
   FROM scope_rows ts JOIN assets a ON a.domain = ts.domain
-  WHERE ts.kind='subdomain'
+  WHERE ts.kind='subdomain' AND ` + isolatedOwnershipGuard + `
   UNION
   SELECT a.id, a.company_id
   FROM scope_rows ts JOIN assets a ON (ts.net >>= try_inet(a.ip) OR ts.net >>= try_inet(a.domain))
-  WHERE ts.kind IN ('ip','cidr') AND ` + ipScopeAssetBelongsToContext + `
+  WHERE ts.kind IN ('ip','cidr') AND ` + ipScopeAssetBelongsToContext + ` AND ` + isolatedOwnershipGuard + `
   UNION
   SELECT a.id, a.company_id
-  ` + contextICPMatch + `
+  ` + contextICPMatch + ` AND ` + isolatedOwnershipGuard + `
 ),
 target AS (
   SELECT a.id

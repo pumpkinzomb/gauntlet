@@ -20,10 +20,20 @@ import (
 	"github.com/Autumn-27/norma/llm"
 )
 
+// setDefaultTaskTokens installs the default task token budget hook for one test.
+func setDefaultTaskTokens(t *testing.T, n int64) {
+	t.Helper()
+	old := agent.DefaultTaskBudgetTokensOverride()
+	t.Cleanup(func() { agent.SetDefaultTaskBudgetTokensOverride(old) })
+	agent.SetDefaultTaskBudgetTokensOverride(func() (int64, bool) { return n, true })
+}
+
+// clearBudgetEnv lifts every budget cap.
 func clearBudgetEnv(t *testing.T) {
 	t.Helper()
+	setDefaultTaskTokens(t, agent.Unlimited)
 	for _, k := range []string{
-		"ARTEX_TASK_BUDGET_TOKENS", "ARTEX_TASK_BUDGET_TURNS",
+		"ARTEX_TASK_BUDGET_TURNS",
 		"ARTEX_INTENT_BUDGET_TOKENS", "ARTEX_INTENT_BUDGET_TURNS",
 		"ARTEX_TASK_BUDGET_COST", "ARTEX_TASK_BUDGET_USD",
 		"ARTEX_INTENT_BUDGET_COST", "ARTEX_INTENT_BUDGET_USD",
@@ -47,12 +57,13 @@ func testBudgetLedger(t *testing.T, e *Engine, id string) *agent.BudgetLedger {
 	return ledger
 }
 
-// defaultBudgetEnv leaves every budget env var unset, so the built-in caps apply.
+// defaultBudgetEnv leaves every budget unconfigured, so the built-in caps apply.
 func defaultBudgetEnv(t *testing.T) {
 	t.Helper()
 	clearBudgetEnv(t)
+	setDefaultTaskTokens(t, 0)
 	for _, k := range []string{
-		"ARTEX_TASK_BUDGET_TOKENS", "ARTEX_TASK_BUDGET_TURNS",
+		"ARTEX_TASK_BUDGET_TURNS",
 		"ARTEX_INTENT_BUDGET_TOKENS", "ARTEX_INTENT_BUDGET_TURNS",
 		"ARTEX_TASK_BUDGET_COST", "ARTEX_INTENT_BUDGET_COST",
 	} {
@@ -77,7 +88,7 @@ func TestEngineBudgetOnByDefault(t *testing.T) {
 	}
 }
 
-// With every budget env var at 0 the engine decides exactly as before (no round
+// With every budget cap lifted the engine decides exactly as before (no round
 // stopped, no claim blocked, contexts untouched, every tool call let through);
 // a task budget flips the same decisions once the task cannot afford a worker.
 func TestEngineBudgetPassthroughAndGate(t *testing.T) {
@@ -94,7 +105,7 @@ func TestEngineBudgetPassthroughAndGate(t *testing.T) {
 		t.Fatal("no budget: a tool call was refused")
 	}
 
-	t.Setenv("ARTEX_TASK_BUDGET_TOKENS", "100000")
+	setDefaultTaskTokens(t, 100_000)
 	e = NewEngine(nil)
 	_, meter = budgetIntent(ctx, testBudgetLedger(t, e, task.ID))
 	meter.Record(llm.Usage{InputTokens: 60_000}) // remaining 40k < default worker estimate 50k
@@ -113,7 +124,7 @@ func TestEngineBudgetPassthroughAndGate(t *testing.T) {
 
 func TestEngineBudgetCacheFactorFromEnv(t *testing.T) {
 	clearBudgetEnv(t)
-	t.Setenv("ARTEX_TASK_BUDGET_TOKENS", "100000")
+	setDefaultTaskTokens(t, 100_000)
 	t.Setenv("ARTEX_BUDGET_CACHE_FACTOR", "0.1")
 
 	e := NewEngine(nil)
@@ -136,7 +147,7 @@ func TestEngineBudgetCacheFactorFromEnv(t *testing.T) {
 
 func TestEngineBudgetCacheFactorRoundingMatchesRestore(t *testing.T) {
 	clearBudgetEnv(t)
-	t.Setenv("ARTEX_TASK_BUDGET_TOKENS", "100000")
+	setDefaultTaskTokens(t, 100_000)
 	t.Setenv("ARTEX_BUDGET_CACHE_FACTOR", "0.145")
 
 	// Live ledger with factor 0.145 on 100 input / 100 cache-read must round
@@ -168,7 +179,7 @@ func TestEngineBudgetCacheFactorRoundingMatchesRestore(t *testing.T) {
 
 func TestBudgetRestoreFailureBlocksWithoutCaching(t *testing.T) {
 	clearBudgetEnv(t)
-	t.Setenv("ARTEX_TASK_BUDGET_TOKENS", "100000")
+	setDefaultTaskTokens(t, 100_000)
 	closed, err := sql.Open("pgx", "")
 	if err != nil {
 		t.Fatal(err)
@@ -217,7 +228,7 @@ func TestBudgetRestoreFailureBlocksWithoutCaching(t *testing.T) {
 // after resetSettledRun the task plans and claims again, with a fresh ledger.
 func TestResetSettledRunRestartsBudget(t *testing.T) {
 	clearBudgetEnv(t)
-	t.Setenv("ARTEX_TASK_BUDGET_TOKENS", "100000")
+	setDefaultTaskTokens(t, 100_000)
 	ctx, task := context.Background(), &Task{ID: "9"}
 	e := NewEngine(nil)
 	e.settling.Store(task.ID, true)
@@ -242,7 +253,7 @@ func TestResetSettledRunRestartsBudget(t *testing.T) {
 // and the worker estimate starts from the defaults.
 func TestResetSettledRunReseedsBudgetFromUsage(t *testing.T) {
 	clearBudgetEnv(t)
-	t.Setenv("ARTEX_TASK_BUDGET_TOKENS", "100000")
+	setDefaultTaskTokens(t, 100_000)
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
 		pgdb.SkipPGUnavailable(t, err)
@@ -300,7 +311,7 @@ func TestResetSettledRunReseedsBudgetFromUsage(t *testing.T) {
 // planner round during settleTask (0 additional LLM calls).
 func TestHardExhaustedBudgetSkipsFinalPlannerRound(t *testing.T) {
 	clearBudgetEnv(t)
-	t.Setenv("ARTEX_TASK_BUDGET_TOKENS", "250000")
+	setDefaultTaskTokens(t, 250_000)
 	e := NewEngine(nil)
 	plannerCalls := 0
 	e.SetAuthoritativeAgentResolver(func(*Task) (*agent.Planner, *agent.Worker) {
@@ -387,7 +398,7 @@ func TestDeadlineSettleHonorsHardBudget(t *testing.T) {
 // cost would leave too little budget to dispatch any worker.
 func TestBudgetStopReservesPlannerRoundCost(t *testing.T) {
 	clearBudgetEnv(t)
-	t.Setenv("ARTEX_TASK_BUDGET_TOKENS", "250000")
+	setDefaultTaskTokens(t, 250_000)
 	t.Setenv("ARTEX_TASK_BUDGET_TURNS", "150")
 	t.Setenv("ARTEX_INTENT_BUDGET_TOKENS", "30000")
 	t.Setenv("ARTEX_INTENT_BUDGET_TURNS", "10")
@@ -470,7 +481,7 @@ func TestReviveGuardsPreventTimeoutSettlingAndBudgetLoops(t *testing.T) {
 
 	t.Run("terminal task with exhausted budget cannot be revived", func(t *testing.T) {
 		clearBudgetEnv(t)
-		t.Setenv("ARTEX_TASK_BUDGET_TOKENS", "250000")
+		setDefaultTaskTokens(t, 250_000)
 		t.Setenv("ARTEX_INTENT_BUDGET_TOKENS", "30000")
 		for _, status := range []string{"timeout", "done"} {
 			task := &Task{ID: "103", Status: status}

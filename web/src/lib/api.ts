@@ -24,6 +24,8 @@ import type {
   Agent,
   AgentDetail,
   AgentTrigger,
+  APIToken,
+  APITokenCreated,
   ArchiveBatchItem,
   Asset,
   AssetInterceptRule,
@@ -65,6 +67,7 @@ import type {
   FindingTrafficDetail,
   FrontierKey,
   IntentAsset,
+  IntentBudget,
   InterceptApprovalFilter,
   InterceptApprovalRow,
   InterceptDetail,
@@ -73,6 +76,7 @@ import type {
   JudgeConfig,
   JudgeUsage,
   Lesson,
+  LessonGrowth,
   LLMModelLimits,
   LLMModelWindow,
   LLMPoolStatus,
@@ -91,9 +95,12 @@ import type {
   NotificationDelivery,
   NotificationFilter,
   NotificationMeta,
+  ProgressEfficiency,
+  ProgressOverview,
   PromptVar,
   PromptVersion,
   ProxyPoolEntry,
+  Series,
   SessionTokenUsage,
   Settings,
   Severity,
@@ -116,14 +123,16 @@ import type {
   TaskArchivePage,
   TaskAssetMutation,
   TaskAssetScopeMutation,
+  TaskBudget,
+  TaskBudgetUpdate,
   TaskCategory,
   TaskConstraint,
   TaskCredential,
   TaskCredentialInput,
-  TaskEgressGrant,
   TaskGoal,
   TaskLLMResolutions,
   TaskNode,
+  TaskScopeResponse,
   TaskScopeRow,
   TaskTemplate,
   TokenTotal,
@@ -142,6 +151,7 @@ import type {
   TrafficStreamDirection,
   TrafficStreamPage,
   UsageStats,
+  WeaknessView,
   WorkspaceFile,
   WorkspaceListing,
 } from "@/lib/types";
@@ -531,6 +541,8 @@ export const api = {
   deleteTask: (id: string, options: DeleteTaskOptions) => del<DeleteTaskResult>(`/tasks/${id}`, options),
   controlTask: (id: string, action: "pause" | "resume" | "resume_planning") =>
     post<{ id: string; paused: boolean; queued: boolean; status: string }>(`/tasks/${id}/control`, { action }),
+  // Operator cancel: terminal, distinct from budget-cut. Returns the committed task state.
+  cancelTask: (id: string) => post<Task>(`/tasks/${id}/cancel`),
   extendTask: (id: string, seconds: number) =>
     post<{
       id: string;
@@ -539,6 +551,11 @@ export const api = {
       deadline_at: number;
       remaining_seconds: number;
     }>(`/tasks/${id}/extend`, { seconds }),
+  taskBudget: (id: string) => get<TaskBudget>(`/tasks/${id}/budget`),
+  // Omitted caps stay as they are; 0 means unlimited.
+  updateTaskBudget: (id: string, input: TaskBudgetUpdate) => post<TaskBudget>(`/tasks/${id}/budget`, input),
+  intentBudget: (id: string) => get<IntentBudget>(`/tasks/${id}/intent-budget`),
+  updateIntentBudget: (id: string, input: TaskBudgetUpdate) => post<IntentBudget>(`/tasks/${id}/intent-budget`, input),
   // ---- shared browser (Function → Browser) ----
   browserStatus: () => get<SharedBrowserStatus>("/browser/status").then((s) => ({ ...s, tabs: arr(s.tabs) })),
   browserStart: () => post<SharedBrowserStatus>("/browser/start"),
@@ -676,7 +693,7 @@ export const api = {
     post<{ ok: boolean; enabled: boolean }>(`/tasks/${id}/intercept-rules/${ruleId}/toggle`, { enabled }),
 
   // Test scope list of this task (including scopes inherited from source tasks).
-  taskScope: (id: string) => get<{ scope: TaskScopeRow[]; egress: TaskEgressGrant[] }>(`/tasks/${id}/scope`),
+  taskScope: (id: string) => get<TaskScopeResponse>(`/tasks/${id}/scope`),
   // Enforced sandbox egress allowlist + recent proxy decisions of this task (degraded reads stay 200).
   taskEgress: (id: string) => get<TaskEgressView>(`/tasks/${id}/egress`),
   // World model status, counters, calibration and latest surprises of this task (read-only, always 200).
@@ -1280,6 +1297,12 @@ export const api = {
   // Checks the stored entry (never an address from the request) and stores the result on it.
   proxyPoolCheck: (id: number) => post<ProxyPoolEntry>(`/proxy-pool/${id}/check`),
 
+  // ---- API tokens: long-lived bearer tokens for automation ----
+  apiTokens: () => get<{ tokens: APIToken[] }>(`/tokens`).then((r) => arr(r.tokens)),
+  // The answer holds the plaintext token, which is never returned again. Omit expires_in_days for no expiry.
+  apiTokenCreate: (body: { name: string; expires_in_days?: number }) => post<APITokenCreated>(`/tokens`, body),
+  apiTokenRevoke: (id: number) => del<{ id: number; revoked: boolean }>(`/tokens/${id}`),
+
   // ---- Vulnerability IM push ----
   // Channels are multi-instance resources (several bots of the same kind, each with its own
   // filter rules), so they form their own group instead of the flat settings key/value store.
@@ -1756,6 +1779,36 @@ export const api = {
       limit: r.limit ?? 0,
     }));
   },
+
+  // ---- RSI progress dashboard (System → Progress) ----
+  // series: "both" | "inject" | "shadow" — controls which solve-rate / efficiency runs are returned.
+  progressOverview: (series: Series) =>
+    get<ProgressOverview>(`/rsi/progress/overview?series=${series}`).then((r) => ({
+      current: r.current ?? null,
+      sweeps_recorded: r.sweeps_recorded ?? 0,
+      points: arr(r.points),
+      // Preserve the display-key→count map verbatim. Older servers omit it
+      // entirely (undefined), which keeps the Progress panel hidden; an empty
+      // map means zero benchmark tasks. Never manufacture zeros here.
+      task_status_counts: r.task_status_counts ?? undefined,
+    })),
+  progressEfficiency: (series: Series) =>
+    get<ProgressEfficiency>(`/rsi/progress/efficiency?series=${series}`).then((r) => ({
+      points: arr(r.points),
+    })),
+  progressLessons: () =>
+    get<LessonGrowth>("/rsi/progress/lessons").then((r) => ({
+      totals: r.totals ?? { positive: 0, negative: 0, caution: 0, injected: 0 },
+      cumulative: arr(r.cumulative),
+    })),
+  progressWeakness: () =>
+    get<WeaknessView>("/rsi/progress/weakness").then((r) => ({
+      sweep_id: r.sweep_id ?? "",
+      sweep_label: r.sweep_label ?? "",
+      by_level: arr(r.by_level),
+      by_tag: arr(r.by_tag),
+      prescriptions: arr(r.prescriptions),
+    })),
 
   // ---- visibility (MCP resource side) ---- (agent ids are strings per spec)
   resourceVisibility: (kind: string, id: number) =>

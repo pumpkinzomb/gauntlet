@@ -44,7 +44,7 @@ import { OPENED_RECORD, POLL, refreshQueries, writeQueriesData, writeQueryData }
 import { queryKeys } from "@/lib/query/keys";
 import { useReadState } from "@/lib/query/use-fresh-read";
 import { useLastData } from "@/lib/query/use-last-data";
-import { statusMeta } from "@/lib/status";
+import { displayEndReason, resolveTaskDisplayStatus, statusMeta } from "@/lib/status";
 import type {
   ActiveFindingRetest,
   Finding,
@@ -1086,8 +1086,19 @@ export default function FindingsPage() {
                           </CardDescription>
                         </div>
                       </button>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {group.task_status && <StatusText domain="task" value={group.task_status} />}
+                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                        {group.task_status && (
+                          <StatusText
+                            domain="taskDisplay"
+                            value={
+                              group.task_display_status ??
+                              resolveTaskDisplayStatus(
+                                group.task_status,
+                                displayEndReason(group.task_status, group.task_end_reason ?? ""),
+                              )
+                            }
+                          />
+                        )}
                         {SEVERITIES.map((level) => {
                           const count = group[level];
                           if (count === 0) return null;

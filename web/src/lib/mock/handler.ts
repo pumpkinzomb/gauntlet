@@ -9,6 +9,7 @@ import {
   isCompanyScopeKind,
   normalizeCompanyScopeValue,
 } from "../company-scope";
+import { displayEndReason, isTerminalTaskStatus, resolveTaskDisplayStatus } from "../status";
 import type {
   Activity,
   ArchiveBatchItem,
@@ -22,12 +23,15 @@ import type {
   FindingTraffic,
   FindingTrafficBinding,
   IntentAsset,
+  IntentBudget,
   NotificationFilter,
   ScopeRow,
   Task,
   TaskArchive,
   TaskAssetMutation,
   TaskAssetScopeMutation,
+  TaskBudget,
+  TaskBudgetUpdate,
   TaskCategory,
   TaskLLMResolution,
   TaskScopeRow,
@@ -53,7 +57,7 @@ export function getMockTargetGatePosture(
   let explicitOptOut = 0;
   let turbo = 0;
   for (const task of tasks) {
-    if (task.status === "done" || task.status === "failed" || task.status === "timeout") continue;
+    if (isTerminalTaskStatus(task.status)) continue;
     if (typeof task.target_gate !== "boolean" || typeof task.target_gate_opt_out !== "boolean") {
       throw new Error("Unknown target gate state in mock task");
     }
@@ -248,6 +252,8 @@ const mockTaskArchives: MockTaskArchive[] = [];
 let nextMockTaskArchiveID = 1;
 const mockTaskAssetIDs = new Map(D.tasks.map((task, index) => [task.id, index + 1]));
 const mockTaskScopes = new Map<string, TaskScopeRow[]>();
+const mockTaskBudgets = new Map<string, Required<TaskBudgetUpdate>>();
+const mockIntentBudgets = new Map<string, Required<TaskBudgetUpdate>>();
 const mockDreamerSettings = new Map<string, { enabled: boolean; revision: string }>();
 type MockTaskAssetSource = Pick<Asset, "task_source" | "task_source_summary" | "task_source_node_id">;
 const mockTaskAssetSources = new Map<string, MockTaskAssetSource>();
@@ -293,7 +299,7 @@ function publicMockTask(task: Task): Task {
 function mockArchiveTask(taskID: string): MockTaskArchive {
   const task = mockTasks.find((item) => item.id === taskID);
   if (!task) throw new Error("task not found");
-  if (!["paused", "done", "failed", "timeout"].includes(task.status) && !task.paused) {
+  if (!(task.status === "paused" || isTerminalTaskStatus(task.status)) && !task.paused) {
     throw new Error(task.queued ? "A queued task must be paused first" : "A running task must be paused first");
   }
   const existing = mockTaskArchives.find((item) => item.task_id === mockArchiveTaskID(taskID));
@@ -335,6 +341,11 @@ function mockArchiveTask(taskID: string): MockTaskArchive {
     task_description: task.description,
     task_goal: task.goal,
     original_status: task.status,
+    original_end_reason: displayEndReason(task.status, task.end_reason ?? ""),
+    original_display_status: resolveTaskDisplayStatus(
+      task.status,
+      displayEndReason(task.status, task.end_reason ?? ""),
+    ),
     category_id: task.category_id,
     category_name: task.category_name,
     source_task_ids: (task.source_task_ids ?? []).map(mockArchiveTaskID).filter((id) => id > 0),
@@ -974,10 +985,51 @@ function sendMockWorkerMessage(
   };
 }
 
+function mockTaskBudget(task: Task, update?: TaskBudgetUpdate): TaskBudget {
+  const caps = { tokens: 5_000_000, turns: 300, cost_usd: 0, ...mockTaskBudgets.get(task.id), ...update };
+  if (update) mockTaskBudgets.set(task.id, caps);
+  const micros = Math.round(caps.cost_usd * 1_000_000);
+  const cap = (value: number) => (value > 0 ? value : null);
+  const budget: TaskBudget = {
+    id: task.id,
+    tokens: cap(caps.tokens),
+    turns: cap(caps.turns),
+    cost_micros: cap(micros),
+    cost_usd: cap(caps.cost_usd),
+  };
+  if (task.status !== "running") return budget;
+  const tokens = task.tokens ? task.tokens.input_tokens + task.tokens.output_tokens : 0;
+  const spent = { tokens, turns: 252, cost: 0 };
+  const left = (cap: number, used: number) => (cap ? Math.max(cap - used, 0) : null);
+  return {
+    ...budget,
+    spent_tokens: spent.tokens,
+    spent_turns: spent.turns,
+    spent_cost_micros: spent.cost,
+    remaining_tokens: left(caps.tokens, spent.tokens),
+    remaining_turns: left(caps.turns, spent.turns),
+    remaining_cost_micros: left(micros, spent.cost),
+    hard_exhausted: left(caps.tokens, spent.tokens) === 0 || left(caps.turns, spent.turns) === 0,
+  };
+}
+
+function mockIntentBudget(task: Task, update?: TaskBudgetUpdate): IntentBudget {
+  const caps = { tokens: 1_500_000, turns: 60, cost_usd: 15, ...mockIntentBudgets.get(task.id), ...update };
+  if (update) mockIntentBudgets.set(task.id, caps);
+  const cap = (value: number) => (value > 0 ? value : null);
+  return {
+    id: task.id,
+    tokens: cap(caps.tokens),
+    turns: cap(caps.turns),
+    cost_micros: cap(Math.round(caps.cost_usd * 1_000_000)),
+    cost_usd: cap(caps.cost_usd),
+  };
+}
+
 function controlMockTask(id: string, action: "pause" | "resume"): BatchControlItem {
   const task = mockTasks.find((item) => item.id === id);
   if (!task) return { id, ok: false, error: "task not found" };
-  if (task.status === "done" || task.status === "failed" || task.status === "timeout") {
+  if (isTerminalTaskStatus(task.status)) {
     return { id, ok: false, status: task.status, error: "a task in a final state cannot be controlled" };
   }
   if (action === "pause") {
@@ -1567,6 +1619,38 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       request_id: result.requestId ?? "",
     };
   }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "budget" && (m === "GET" || m === "POST")) {
+    const task = mockTasks.find((item) => item.id === seg[1]);
+    if (!task) throw new ApiError("task not found", 404);
+    if (m === "GET") return mockTaskBudget(task);
+    if (isTerminalTaskStatus(task.status)) throw new ApiError("cannot change the budget of a terminal task", 409);
+    return mockTaskBudget(task, b as TaskBudgetUpdate);
+  }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "intent-budget" && (m === "GET" || m === "POST")) {
+    const task = mockTasks.find((item) => item.id === seg[1]);
+    if (!task) throw new ApiError("task not found", 404);
+    if (m === "GET") return mockIntentBudget(task);
+    if (isTerminalTaskStatus(task.status)) throw new ApiError("cannot change the budget of a terminal task", 409);
+    return mockIntentBudget(task, b as TaskBudgetUpdate);
+  }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "cancel" && m === "POST") {
+    const task = mockTasks.find((item) => item.id === seg[1]);
+    if (!task) throw new ApiError("task not found", 404);
+    // Operator cancel settles a terminal cancelled state with
+    // end_reason=operator_cancelled — distinct from a budget cut (which keeps
+    // status=timeout/end_reason=budget). Idempotent and refused only once the
+    // task has already settled done/failed/timeout (mirrors db.CancelTask).
+    if (task.status !== "done" && task.status !== "failed" && task.status !== "timeout") {
+      task.status = "cancelled";
+      task.end_reason = "operator_cancelled";
+      task.paused = false;
+      task.queued = false;
+      task.engine_mode = "idle";
+      task.completed_at = task.completed_at || new Date().toISOString();
+      task.display_status = resolveTaskDisplayStatus(task.status, task.end_reason);
+    }
+    return publicMockTask(task);
+  }
   if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "control" && m === "POST") {
     const action = b.action === "resume" ? "resume" : "pause";
     const result = controlMockTask(seg[1], action);
@@ -2044,6 +2128,10 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
         task_name: owner?.name ?? "",
         task_description: owner?.description ?? items[0]?.task_description ?? "",
         task_status: owner?.status ?? "",
+        task_end_reason: owner ? displayEndReason(owner.status, owner.end_reason ?? "") : "",
+        task_display_status: owner
+          ? resolveTaskDisplayStatus(owner.status, displayEndReason(owner.status, owner.end_reason ?? ""))
+          : undefined,
         count: items.length,
         critical: items.filter((finding) => finding.severity === "critical").length,
         high: items.filter((finding) => finding.severity === "high").length,
@@ -2400,6 +2488,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/settings/web-search/test") return { ok: true, count: 5, backend: D.settings.web_search_backend };
   if (path === "/settings/global-proxy/test") return { ok: true, latency_ms: 120, ip: "203.0.113.7" };
   if (seg[0] === "proxy-pool") return mockProxyPool(m, seg, b);
+  if (seg[0] === "tokens") return mockAPITokens(m, seg, b);
   if (path === "/settings/python/detect") return { python_interpreter: "/usr/bin/python3" };
   if (path === "/chat")
     return {
@@ -2714,6 +2803,42 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
 }
 
 let ssrfVerificationURL = "";
+
+// API tokens, in memory. Like the server, only create returns the token.
+const mockTokens: import("@/lib/types").APIToken[] = [];
+
+function mockAPITokens(m: string, seg: string[], b: Record<string, unknown>): unknown {
+  if (seg.length === 1 && m === "GET") return structuredClone({ tokens: mockTokens });
+  if (seg.length === 1 && m === "POST") {
+    const name = String(b.name ?? "").trim();
+    if (!name) throw new Error("name is required");
+    const days = typeof b.expires_in_days === "number" ? b.expires_in_days : null;
+    const id = mockTokens.length + 1;
+    const expires_at = days === null ? null : new Date(Date.now() + days * 86_400_000).toISOString();
+    mockTokens.unshift({
+      id,
+      name,
+      created_at: new Date().toISOString(),
+      last_used_at: null,
+      expires_at,
+      revoked_at: null,
+    });
+    return {
+      id,
+      name,
+      token: `artex_pat_demo-${id}`,
+      expires_at,
+      note: "store this token now; it is shown only once",
+    };
+  }
+  if (seg.length === 2 && m === "DELETE") {
+    const token = mockTokens.find((x) => x.id === Number(seg[1]) && !x.revoked_at);
+    if (!token) throw new Error("token not found");
+    token.revoked_at = new Date().toISOString();
+    return { id: token.id, revoked: true };
+  }
+  throw new Error("mock: unsupported API token route");
+}
 
 // Proxy pool (#545), in memory. Like the server, it never returns an address.
 type MockPoolEntry = import("@/lib/types").ProxyPoolEntry;

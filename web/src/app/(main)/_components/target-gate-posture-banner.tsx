@@ -1,15 +1,42 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 
 import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
 
 import { t } from "@/i18n";
 import { api, TARGET_GATE_POSTURE_REFRESH_EVENT } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
-import { createPostureRefresher, readPostureCounts, type TargetGatePostureCounts } from "@/lib/target-gate-posture";
+import {
+  createPostureRefresher,
+  GATE_ATTENTION_HREF,
+  GATE_ATTENTION_PARAM,
+  GATE_ATTENTION_VALUE,
+  readPostureCounts,
+  type TargetGatePostureCounts,
+} from "@/lib/target-gate-posture";
 
 type Posture = { kind: "loading" } | { kind: "unavailable" } | ({ kind: "ready" } & TargetGatePostureCounts);
+
+// The link opens the task list filtered to the tasks the banner counts. It is hidden while that
+// view is already open, where following it would do nothing.
+function ViewTasksLink() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  if (
+    pathname.replace(/\/+$/, "") === "/function/tasks" &&
+    searchParams.get(GATE_ATTENTION_PARAM) === GATE_ATTENTION_VALUE &&
+    searchParams.get("tab") !== "archived"
+  ) {
+    return null;
+  }
+  return (
+    <Link prefetch={false} href={GATE_ATTENTION_HREF} className="font-medium underline underline-offset-2">
+      {t("View tasks")}
+    </Link>
+  );
+}
 
 // A gate change is a security decision. Read the committed DB state instead of
 // reusing the startup warning, and keep a failed read visibly unknown.
@@ -72,9 +99,10 @@ export function TargetGatePostureBanner() {
           )}
         </>
       )}
-      <Link prefetch={false} href="/function/tasks" className="font-medium underline underline-offset-2">
-        {t("View tasks")}
-      </Link>
+      {/* Reading search parameters needs a Suspense boundary during static export. */}
+      <Suspense fallback={null}>
+        <ViewTasksLink />
+      </Suspense>
     </div>
   );
 }

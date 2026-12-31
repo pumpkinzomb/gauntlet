@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
@@ -33,6 +34,35 @@ func rsiLessonsMode() string {
 	}
 }
 
+// lessonPruneOptionsFromEnv reads the bounded-self-pruning switch. Pruning is
+// OFF by default (consistent with ARTEX_RSI_LESSONS and the distiller profile):
+// it runs only when ARTEX_RSI_LESSON_PRUNE is a truthy value. The TTL and cap are
+// read from ARTEX_RSI_LESSON_TTL_DAYS / ARTEX_RSI_LESSON_MAX, each falling back
+// to its conservative default on an unset or invalid value, so a typo can never
+// prune more aggressively than intended. Returns ok=false when pruning is off.
+func lessonPruneOptionsFromEnv() (db.PruneOptions, bool) {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("ARTEX_RSI_LESSON_PRUNE"))) {
+	case "on", "1", "true", "yes":
+	default:
+		return db.PruneOptions{}, false
+	}
+	opts := db.PruneOptions{
+		TTLDays:       db.LessonPruneDefaultTTLDays,
+		MaxCandidates: db.LessonPruneDefaultMaxCandidates,
+	}
+	if raw := strings.TrimSpace(os.Getenv("ARTEX_RSI_LESSON_TTL_DAYS")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			opts.TTLDays = n
+		}
+	}
+	if raw := strings.TrimSpace(os.Getenv("ARTEX_RSI_LESSON_MAX")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			opts.MaxCandidates = n
+		}
+	}
+	return opts, true
+}
+
 // wireTaskLessons selects the lessons visible to a task and, in inject mode,
 // attaches the rendered block to the planner and worker. The block is
 // code-owned: it is appended after the rendered prompt and cannot be removed
@@ -47,7 +77,11 @@ func (s *Server) wireTaskLessons(t *Task, wk *agent.Worker, pl *agent.Planner) {
 	if err != nil {
 		return
 	}
-	lessons, err := s.m.PG().TaskLessons(context.Background(), taskID, 8)
+	// Start context: the task goal and description are all that is known before
+	// recon, so the initial selection is relevance-ranked against them (thin for
+	// black-box tasks, strong for described engagements).
+	startCtx := t.Goal + "\n" + t.Description
+	lessons, err := s.m.PG().TaskLessonsForContext(context.Background(), taskID, 8, startCtx)
 	if err != nil {
 		log.Printf("[rsi] lesson selection failed for task %s: %v", t.ID, err)
 		return
@@ -59,10 +93,54 @@ func (s *Server) wireTaskLessons(t *Task, wk *agent.Worker, pl *agent.Planner) {
 	if mode == "inject" {
 		wk.SetLessonsBlock(block)
 		pl.SetLessonsBlock(block)
+		// Dynamic relevance: re-select each planning round against the planner's
+		// current context (goal + discovered overview). As the task fingerprints
+		// the target, lessons matching that technology are promoted. Logging is
+		// deduped so the usage log records a row only when the selected set
+		// actually changes.
+		var mu sync.Mutex
+		lastKey := lessonIDKey(ids)
+		pl.SetLessonsProvider(func(tid int64, cctx string) string {
+			ls, e := s.m.PG().TaskLessonsForContext(context.Background(), tid, 8, cctx)
+			if e != nil || len(ls) == 0 {
+				return ""
+			}
+			blk, bids := db.RenderLessons(ls, 1800)
+			if blk == "" {
+				return ""
+			}
+			mu.Lock()
+			key := lessonIDKey(bids)
+			changed := key != lastKey
+			lastKey = key
+			mu.Unlock()
+			if changed {
+				if err := s.m.PG().LogLessonUsage(context.Background(), tid, bids, mode); err != nil {
+					log.Printf("[rsi] lesson usage log failed for task %d: %v", tid, err)
+				}
+			}
+			return blk
+		})
 	}
 	if err := s.m.PG().LogLessonUsage(context.Background(), taskID, ids, mode); err != nil {
 		log.Printf("[rsi] lesson usage log failed for task %s: %v", t.ID, err)
 	}
+}
+
+// lessonIDKey is a stable string key for a selected lesson-id set, used to
+// dedupe per-round usage logging: identical selections map to the same key.
+func lessonIDKey(ids []int64) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for i, id := range ids {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(strconv.FormatInt(id, 10))
+	}
+	return b.String()
 }
 
 // taskLessons returns the lessons visible to one task plus the rendered block.

@@ -874,7 +874,7 @@ func (p *EgressPolicy) ResolveAndCheck(ctx context.Context, host string) (netip.
 	if r, hit := p.deniedDomain(h); hit {
 		return netip.Addr{}, deniedf("domain %q is %s", h, denyReason(r))
 	}
-	if !p.domainAllowed(h) {
+	if !p.domainAllowed(h) && !isBuiltinToolInfraHost(h) {
 		return netip.Addr{}, deniedf("domain %q is not in task scope%s", h, egressScopeHint)
 	}
 

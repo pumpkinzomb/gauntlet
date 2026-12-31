@@ -112,6 +112,7 @@ func TestDispatchStopsUnderOneWorkerEstimate(t *testing.T) {
 // Unset, empty and invalid values keep the built-in caps: a budget is on without
 // any configuration, and a typo does not remove it.
 func TestBudgetDefaultsOn(t *testing.T) {
+	setDefaultTaskTokens(t, 0)
 	task := NewBudgetWithCost(DefaultTaskBudgetTokens, DefaultTaskBudgetTurns, DefaultTaskBudgetCostMicros)
 	intent := NewBudgetWithCost(DefaultIntentBudgetTokens, DefaultIntentBudgetTurns, DefaultIntentBudgetCostMicros)
 	for _, v := range []string{"", "abc", "-1", "1e9"} {
@@ -131,7 +132,7 @@ func TestBudgetDefaultsOn(t *testing.T) {
 	}
 	// One override leaves every other dimension at its default; an explicit zero
 	// lifts just that one.
-	t.Setenv("ARTEX_TASK_BUDGET_TOKENS", "123000")
+	setDefaultTaskTokens(t, 123_000)
 	t.Setenv("ARTEX_INTENT_BUDGET_TURNS", "0")
 	t.Setenv("ARTEX_TASK_BUDGET_COST", "0.00")
 	gotTask, gotIntent := BudgetsFromEnvOrDefault()
@@ -142,8 +143,39 @@ func TestBudgetDefaultsOn(t *testing.T) {
 	}
 }
 
+// setDefaultTaskTokens installs the default task token budget hook for one test.
+func setDefaultTaskTokens(t *testing.T, n int64) {
+	t.Helper()
+	old := DefaultTaskBudgetTokensOverride()
+	t.Cleanup(func() { SetDefaultTaskBudgetTokensOverride(old) })
+	SetDefaultTaskBudgetTokensOverride(func() (int64, bool) { return n, true })
+}
+
+// The task token default comes from the hook, never from the environment; no hook
+// and a non-positive or missing value keep the built-in cap.
+func TestDefaultTaskBudgetTokensOverride(t *testing.T) {
+	setDefaultTaskTokens(t, 0) // restores the previous hook
+	t.Setenv("ARTEX_TASK_BUDGET_TOKENS", "777")
+	hook := func(n int64, ok bool) func() (int64, bool) { return func() (int64, bool) { return n, ok } }
+	for name, tc := range map[string]struct {
+		hook func() (int64, bool)
+		want int64
+	}{
+		"no hook":  {nil, DefaultTaskBudgetTokens},
+		"unset":    {hook(9, false), DefaultTaskBudgetTokens},
+		"zero":     {hook(0, true), DefaultTaskBudgetTokens},
+		"negative": {hook(-1, true), DefaultTaskBudgetTokens},
+		"set":      {hook(40_000_000, true), 40_000_000},
+	} {
+		SetDefaultTaskBudgetTokensOverride(tc.hook)
+		if task, _ := BudgetsFromEnvOrDefault(); task.Tokens != tc.want {
+			t.Errorf("%s: tokens = %d, want %d", name, task.Tokens, tc.want)
+		}
+	}
+}
+
 var budgetEnvKeys = []string{
-	"ARTEX_TASK_BUDGET_TOKENS", "ARTEX_TASK_BUDGET_TURNS",
+	"ARTEX_TASK_BUDGET_TURNS",
 	"ARTEX_INTENT_BUDGET_TOKENS", "ARTEX_INTENT_BUDGET_TURNS",
 	"ARTEX_TASK_BUDGET_COST", "ARTEX_TASK_BUDGET_USD",
 	"ARTEX_INTENT_BUDGET_COST", "ARTEX_INTENT_BUDGET_USD",
@@ -196,6 +228,7 @@ func TestBudgetSnapshotInEnvelope(t *testing.T) {
 }
 
 func TestBudgetAllZeroIsPassthrough(t *testing.T) {
+	setDefaultTaskTokens(t, Unlimited)
 	for _, v := range []string{"0", " 0 "} {
 		for _, k := range budgetEnvKeys {
 			t.Setenv(k, v)
@@ -428,7 +461,7 @@ func TestPlannerBudgetHooksAndTurnCap(t *testing.T) {
 	spend(lWrap, 80_000)
 	wm2 := lWrap.StartPlannerRound(true)
 	h := wrapPlannerBudgetHooks(nil, BudgetRound{WrapUp: true, Meter: wm2})
-	for _, blocked := range []string{"add_intent", "set_goals", "Bash", "WebFetch"} {
+	for _, blocked := range []string{"add_intent", "set_goals", "Bash", "py_exec", "WebFetch"} {
 		if ok, msg, _ := h.PreToolUse(context.Background(), blocked, nil); !ok || msg != PlannerBudgetWrapup {
 			t.Fatalf("wrap-up PreToolUse(%q) = (%v, %q), want blocked with PlannerBudgetWrapup", blocked, ok, msg)
 		}
@@ -539,8 +572,9 @@ func TestParseCostMicros(t *testing.T) {
 func TestBudgetsFromEnvCostAndAliases(t *testing.T) {
 	clearAll := func(t *testing.T) {
 		t.Helper()
+		setDefaultTaskTokens(t, Unlimited)
 		for _, k := range []string{
-			"ARTEX_TASK_BUDGET_TOKENS", "ARTEX_TASK_BUDGET_TURNS",
+			"ARTEX_TASK_BUDGET_TURNS",
 			"ARTEX_INTENT_BUDGET_TOKENS", "ARTEX_INTENT_BUDGET_TURNS",
 			"ARTEX_TASK_BUDGET_COST", "ARTEX_TASK_BUDGET_USD",
 			"ARTEX_INTENT_BUDGET_COST", "ARTEX_INTENT_BUDGET_USD",
@@ -548,7 +582,7 @@ func TestBudgetsFromEnvCostAndAliases(t *testing.T) {
 			t.Setenv(k, "")
 		}
 		for _, k := range []string{
-			"ARTEX_TASK_BUDGET_TOKENS", "ARTEX_TASK_BUDGET_TURNS",
+			"ARTEX_TASK_BUDGET_TURNS",
 			"ARTEX_INTENT_BUDGET_TOKENS", "ARTEX_INTENT_BUDGET_TURNS",
 		} {
 			t.Setenv(k, "0")
