@@ -8,6 +8,8 @@ description: "Invoke this skill when the task is authorized testing of client-si
 
 Under an **authorized** engagement, find and prove vulnerabilities that live in the **browser trust model** — code and data the page runs or trusts on the client. These do not show up as a server-side effect, so the proof is **execution or a crossed trust boundary observed in a real browser context** (use the `playwright-cli` skill to drive one), not a payload appearing in a response.
 
+If `mcp__browser__*` tools are available, use them; otherwise playwright-cli.
+
 ---
 
 ## Boundaries and prohibitions (read before acting · violation means going out of bounds)
