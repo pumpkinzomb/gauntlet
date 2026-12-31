@@ -296,7 +296,15 @@ func (s *Server) sessionOK(token string) bool {
 // not a store error: only a login reads that state again, so a 503 would
 // leave the console waiting with no way back.
 func (s *Server) principalForToken(token string) (Principal, error) {
-	if token == "" || s.pwdState.Load() == pwdUnreadable {
+	if token == "" {
+		return Principal{}, errInvalidSession
+	}
+	// A long-lived API token (automation) is looked up in api_tokens, not
+	// verified as a session JWT, and does not depend on the password version.
+	if strings.HasPrefix(token, apiTokenPrefix) {
+		return s.principalForAPIToken(token)
+	}
+	if s.pwdState.Load() == pwdUnreadable {
 		return Principal{}, errInvalidSession
 	}
 	claims, ok := verifiedClaims(token, s.jwtKey, s.pwdVersion.Load())

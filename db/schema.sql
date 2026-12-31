@@ -1827,3 +1827,19 @@ CREATE TABLE IF NOT EXISTS task_path_scope (
     UNIQUE (task_id, path, access)
 );
 CREATE INDEX IF NOT EXISTS idx_task_path_scope_task ON task_path_scope(task_id);
+
+-- Long-lived, revocable API tokens for automation (see migration 0059). Plaintext
+-- shown once; only the SHA-256 hash is stored. Independent of password version.
+CREATE TABLE IF NOT EXISTS api_tokens (
+    id           BIGSERIAL PRIMARY KEY,
+    name         TEXT NOT NULL
+                 CONSTRAINT api_tokens_name_nonblank CHECK (btrim(name) <> '')
+                 CONSTRAINT api_tokens_name_limit CHECK (length(name) <= 128),
+    token_hash   TEXT NOT NULL UNIQUE,
+    user_id      BIGINT NOT NULL REFERENCES users(id),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_used_at TIMESTAMPTZ,
+    expires_at   TIMESTAMPTZ,
+    revoked_at   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_api_tokens_hash ON api_tokens(token_hash);
