@@ -176,6 +176,11 @@ func (p *cdpProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.b.mu.Lock()
 	now := p.b.now()
 	conn := p.b.conn
+	if p.b.cdpProxy != p {
+		// This proxy belongs to a browser that is gone. A request it let in just
+		// before its tokens were dropped must not reach the browser that followed.
+		conn = nil
+	}
 	p.mu.Lock()
 	epoch := p.epoch
 	p.mu.Unlock()

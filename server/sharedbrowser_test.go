@@ -200,7 +200,7 @@ func TestSharedBrowserArgsHardening(t *testing.T) {
 		t.Fatal("missing CA file must return an error")
 	}
 
-	args := sharedBrowserArgs("/data/browser-profiles/task-7", "http://127.0.0.1:8788", spki, "linux", false)
+	args := sharedBrowserArgs("/data/browser-profiles/task-7", "http://127.0.0.1:8788", spki, "linux", false, true)
 	hasPipe := false
 	hasSPKI := false
 	for _, a := range args {
@@ -233,8 +233,8 @@ func TestSharedBrowserArgsHardening(t *testing.T) {
 // and Status reports the configured mode for the web UI.
 func TestSharedBrowserHeadedMode(t *testing.T) {
 	profile := "/data/browser-profiles/task-7"
-	headless := sharedBrowserArgs(profile, "http://127.0.0.1:8788", "spki", "linux", false)
-	headed := sharedBrowserArgs(profile, "http://127.0.0.1:8788", "spki", "linux", true)
+	headless := sharedBrowserArgs(profile, "http://127.0.0.1:8788", "spki", "linux", false, true)
+	headed := sharedBrowserArgs(profile, "http://127.0.0.1:8788", "spki", "linux", true, true)
 	has := func(args []string, want string) bool {
 		for _, a := range args {
 			if a == want {
@@ -326,6 +326,7 @@ func fakeRunning() *sharedBrowser {
 
 func fakeRunningWithConfig(cfg sharedBrowserConfig) *sharedBrowser {
 	b := newSharedBrowser(context.Background(), cfg)
+	b.profileScope, b.boundTask = "task-1", "1"
 	b.conn = &cdpConn{
 		pending:   map[int64]chan cdpReply{},
 		rawWaiter: map[int64]chan json.RawMessage{},
@@ -373,10 +374,11 @@ func TestSharedBrowserCDPIsolationAndAuth(t *testing.T) {
 	}()
 
 	b := newSharedBrowser(context.Background(), sharedBrowserConfig{})
+	b.profileScope, b.boundTask = "task-1", "1"
 	b.conn = newPipeCDP(p2cW, c2pR, nil)
 	defer b.conn.Close()
 
-	ep, revoke, err := b.IssueMCPEndpoint("t1/i1")
+	ep, revoke, err := b.IssueMCPEndpoint("t1/i1", "task-1", "1")
 	if err != nil {
 		t.Fatalf("IssueMCPEndpoint: %v", err)
 	}

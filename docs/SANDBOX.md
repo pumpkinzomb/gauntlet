@@ -380,8 +380,13 @@ the missing ones otherwise:
   and the executor uid, not by the task's worker. Run the panel behind `egress-guard`
   with `EGRESS_MODE=enforce` for a boundary at the network level.
 
+- **One browser, one task.** A run gets its access token only while the running browser
+  is the one started for its own task and profile. When another task replaced it in
+  between, the run is refused and falls back as above.
+
 With the sandbox off the flag has no effect: the shared browser then follows the
-server switch alone.
+server switch alone, and `localhost` targets open directly even with traffic capture
+on. The same holds for a browser the operator starts without a task.
 
 ### Worker memory limits
 

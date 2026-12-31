@@ -445,7 +445,7 @@ func prepareSharedBrowserMCP(ctx context.Context, b *sharedBrowser, m *db.MCPSer
 		logSharedBrowserFallback(err)
 		return m, false, nil
 	}
-	endpoint, revoke, err := b.IssueMCPEndpoint(holder)
+	endpoint, revoke, err := b.IssueMCPEndpoint(holder, scope, taskID)
 	if err != nil {
 		if b.cfg.Headed {
 			logExecOnce("[browser] shared browser unavailable in headed mode, browser tools disabled: %v", err)

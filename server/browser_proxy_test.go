@@ -271,7 +271,7 @@ func TestBrowserTaskPinDialFailsClosedOnGatewayResolveFailure(t *testing.T) {
 }
 
 func TestSharedBrowserArgsKeepPasswordStoreAndDisableBackgroundNoise(t *testing.T) {
-	args := sharedBrowserArgs("/tmp/profile", "http://127.0.0.1:9999", "spki", "linux", false)
+	args := sharedBrowserArgs("/tmp/profile", "http://127.0.0.1:9999", "spki", "linux", false, true)
 	want := map[string]bool{
 		"--password-store=basic": false, "--disable-background-networking": false,
 		"--disable-component-update": false, "--proxy-server=http://127.0.0.1:9999": false,
@@ -287,9 +287,19 @@ func TestSharedBrowserArgsKeepPasswordStoreAndDisableBackgroundNoise(t *testing.
 			t.Fatalf("sharedBrowserArgs missing %q: %v", flag, args)
 		}
 	}
-	for _, a := range sharedBrowserArgs("/tmp/profile", "", "", "linux", false) {
-		if strings.HasPrefix(a, "--proxy-") || strings.HasPrefix(a, "--webrtc-") {
-			t.Fatalf("proxy flag %q without a proxy", a)
+	// Not confined (sandbox off, or an operator's own browser): the proxy is set,
+	// and localhost and WebRTC keep Chromium's defaults. No proxy: no proxy flags.
+	for _, proxy := range []string{"http://127.0.0.1:9999", ""} {
+		for _, confined := range []bool{false, proxy == ""} {
+			var got []string
+			for _, a := range sharedBrowserArgs("/tmp/profile", proxy, "", "linux", false, confined) {
+				if strings.HasPrefix(a, "--proxy-") || strings.HasPrefix(a, "--webrtc-") {
+					got = append(got, a)
+				}
+			}
+			if want := "--proxy-server=" + proxy; (proxy == "" && len(got) != 0) || (proxy != "" && (len(got) != 1 || got[0] != want)) {
+				t.Fatalf("proxy %q confined=%v: proxy flags %v", proxy, confined, got)
+			}
 		}
 	}
 }

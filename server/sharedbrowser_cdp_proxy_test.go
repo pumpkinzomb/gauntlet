@@ -19,7 +19,7 @@ func proxyTestEndpoint(t *testing.T) (*sharedBrowser, string, func()) {
 	if refused := b.AgentGate(context.Background(), "one", "one", "browser_snapshot"); refused != "" {
 		t.Fatal(refused)
 	}
-	ep, revoke, err := b.IssueMCPEndpoint("one")
+	ep, revoke, err := b.IssueMCPEndpoint("one", "task-1", "1")
 	if err != nil {
 		t.Fatal(err)
 	}

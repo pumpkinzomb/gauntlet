@@ -155,6 +155,7 @@ type sharedBrowser struct {
 	cdpProxy      *cdpProxy
 	profileScope  string // isolated per-task / per-session scope
 	proxy         string
+	boundTask     string // task whose egress proxy this process runs behind; "" = none
 	caSPKI        string // SHA-256 base64 SPKI pin of ARTEX's recording CA
 	taskProxy     *traffic.BrowserProxy
 	taskProxyTask string
@@ -317,11 +318,13 @@ func findChromium() (string, error) {
 //     TCP port so agent Bash cannot connect directly to Chromium).
 //   - Never passes --ignore-certificate-errors; trusts only ARTEX's capture CA
 //     SPKI pin (--ignore-certificate-errors-spki-list) when caSPKI is non-empty.
-//   - With a proxy, nothing may leave beside it: loopback and link-local URLs go
-//     through the proxy too, and WebRTC sends no UDP of its own.
+//   - confined (a task's browser with ARTEX_SANDBOX=required) lets nothing leave
+//     beside the proxy: loopback and link-local URLs go through it too, and
+//     WebRTC sends no UDP of its own. Otherwise both keep Chromium's defaults, so
+//     localhost targets still open directly.
 //   - Never passes anti-bot stealth flags (--disable-blink-features=AutomationControlled
 //     or --user-agent HeadlessChrome rewriting).
-func sharedBrowserArgs(profileDir, proxy, caSPKI, goos string, headed bool) []string {
+func sharedBrowserArgs(profileDir, proxy, caSPKI, goos string, headed, confined bool) []string {
 	var args []string
 	if !headed {
 		args = append(args, "--headless=new") // default: live view uses screencasts
@@ -352,8 +355,10 @@ func sharedBrowserArgs(profileDir, proxy, caSPKI, goos string, headed bool) []st
 		args = append(args, "--no-sandbox")
 	}
 	if proxy != "" {
+		args = append(args, "--proxy-server="+proxy)
+	}
+	if proxy != "" && confined {
 		args = append(args,
-			"--proxy-server="+proxy,
 			// Chromium connects to localhost, 127.0.0.0/8, [::1] and link-local
 			// (169.254.0.0/16, the cloud metadata address included) directly even
 			// with a proxy set. <-loopback> removes that implicit bypass, so the
@@ -375,6 +380,12 @@ func sharedBrowserArgs(profileDir, proxy, caSPKI, goos string, headed bool) []st
 // Ensure starts the browser for the given isolated profile scope (task or
 // session), or restarts it when the scope, proxy, or capture CA pin changed.
 func (b *sharedBrowser) Ensure(ctx context.Context, scope, proxy, caCertPath, holder string) error {
+	return b.ensure(ctx, scope, proxy, "", caCertPath, holder)
+}
+
+// ensure is Ensure for a browser behind the egress proxy of boundTask ("" = the
+// proxy, if any, belongs to no task).
+func (b *sharedBrowser) ensure(ctx context.Context, scope, proxy, boundTask, caCertPath, holder string) error {
 	scope = sanitizeProfileScope(scope)
 	if err := b.requireHeadedDisplay(); err != nil {
 		b.mu.Lock()
@@ -399,7 +410,7 @@ func (b *sharedBrowser) Ensure(ctx context.Context, scope, proxy, caCertPath, ho
 	b.mu.Lock()
 	now := b.now()
 	running := b.conn != nil
-	same := b.profileScope == scope && b.proxy == proxy && b.caSPKI == caSPKI
+	same := b.profileScope == scope && b.proxy == proxy && b.boundTask == boundTask && b.caSPKI == caSPKI
 	busyOther := running && !same && (b.operatorActiveLocked(now) || (b.lease.holder != "" && b.lease.holder != holder && b.lease.activeLocked(now)))
 	otherLabel := b.lease.label
 	b.mu.Unlock()
@@ -416,7 +427,7 @@ func (b *sharedBrowser) Ensure(ctx context.Context, scope, proxy, caCertPath, ho
 		log.Printf("[browser] profile/proxy changed (%s -> %s); restarting shared browser", b.profileScope, scope)
 		b.stopLocked()
 	}
-	err := b.launch(ctx, scope, proxy, caSPKI)
+	err := b.launch(ctx, scope, proxy, boundTask, caSPKI)
 	b.mu.Lock()
 	if err != nil {
 		b.lastErr = err.Error()
@@ -461,7 +472,7 @@ func (b *sharedBrowser) EnsureTask(ctx context.Context, scope, proxy, caCertPath
 	existing, existingTask := b.taskProxy, b.taskProxyTask
 	b.mu.Unlock()
 	if existing != nil && existingTask == taskID {
-		return b.Ensure(ctx, scope, existing.URL(), caCertPath, holder)
+		return b.ensure(ctx, scope, existing.URL(), taskID, caCertPath, holder)
 	}
 	tp, err := b.cfg.TaskProxy(taskID)
 	if err != nil {
@@ -473,7 +484,7 @@ func (b *sharedBrowser) EnsureTask(ctx context.Context, scope, proxy, caCertPath
 		}
 		return b.Ensure(ctx, scope, proxy, caCertPath, holder)
 	}
-	if err := b.Ensure(ctx, scope, tp.URL(), caCertPath, holder); err != nil {
+	if err := b.ensure(ctx, scope, tp.URL(), taskID, caCertPath, holder); err != nil {
 		_ = tp.Close()
 		return err
 	}
@@ -487,13 +498,39 @@ func (b *sharedBrowser) EnsureTask(ctx context.Context, scope, proxy, caCertPath
 	return nil
 }
 
+// errSharedBrowserOtherTask refuses a run a token for a browser that was started
+// for another task or profile.
+var errSharedBrowserOtherTask = errors.New("the shared browser was taken over by another run on a different task or profile")
+
+// boundToLocked reports whether the running browser is the one started for this
+// profile scope and task. EnsureTask and IssueMCPEndpoint are two steps: another
+// run can replace the browser in between, and a token issued then would drive
+// that run's page, with its cookies and egress scope. The fields compared are
+// written together with b.conn in launch, unlike taskProxyTask, which follows
+// after it. A browser behind no task's proxy is accepted only with the sandbox
+// off. The caller holds b.mu.
+func (b *sharedBrowser) boundToLocked(scope, taskID string) bool {
+	if b.profileScope != sanitizeProfileScope(scope) {
+		return false
+	}
+	if b.boundTask == "" && !agent.SandboxRequired() {
+		return true
+	}
+	return b.boundTask != "" && b.boundTask == taskID
+}
+
 // IssueMCPEndpoint ensures the authenticated server-side CDP proxy is running
-// and mints a per-run bearer token endpoint for playwright-mcp.
-func (b *sharedBrowser) IssueMCPEndpoint(holder string) (endpoint string, revoke func(), err error) {
+// and mints a per-run bearer token endpoint for playwright-mcp. scope and taskID
+// are the ones the run passed to EnsureTask; the check and the token are one step
+// under b.mu, and replacing the browser revokes every token of the old one.
+func (b *sharedBrowser) IssueMCPEndpoint(holder, scope, taskID string) (endpoint string, revoke func(), err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.conn == nil {
 		return "", nil, errors.New("shared browser is not running")
+	}
+	if !b.boundToLocked(scope, taskID) {
+		return "", nil, errSharedBrowserOtherTask
 	}
 	if b.cdpProxy == nil {
 		p, err := newCDPProxy(b)
@@ -550,7 +587,7 @@ func sharedBrowserProcessEnv(p ExecPrivilege, headed bool) []string {
 	return env
 }
 
-func (b *sharedBrowser) launch(ctx context.Context, scope, proxy, caSPKI string) error {
+func (b *sharedBrowser) launch(ctx context.Context, scope, proxy, boundTask, caSPKI string) error {
 	if err := b.requireHeadedDisplay(); err != nil {
 		return err
 	}
@@ -566,7 +603,11 @@ func (b *sharedBrowser) launch(ctx context.Context, scope, proxy, caSPKI string)
 		return fmt.Errorf("browser profile: %w", err)
 	}
 
-	args := sharedBrowserArgs(profileDir, proxy, caSPKI, runtime.GOOS, b.cfg.Headed)
+	// Only a sandboxed task's browser is confined to its proxy. An operator's own
+	// browser and every browser with the sandbox off keep Chromium's direct route
+	// to localhost, which the task proxy would refuse.
+	confined := boundTask != "" && agent.SandboxRequired()
+	args := sharedBrowserArgs(profileDir, proxy, caSPKI, runtime.GOOS, b.cfg.Headed, confined)
 	cmd := exec.Command(exe, args...)
 	cmd.Env = sharedBrowserProcessEnv(b.cfg.Priv, b.cfg.Headed)
 	applyExecCredential(cmd, b.cfg.Priv) // after Env: runs as the executor, HOME in its home
@@ -582,7 +623,7 @@ func (b *sharedBrowser) launch(ctx context.Context, scope, proxy, caSPKI string)
 	}
 
 	b.mu.Lock()
-	b.cmd, b.conn, b.profileScope, b.proxy, b.caSPKI = cmd, conn, scope, proxy, caSPKI
+	b.cmd, b.conn, b.profileScope, b.proxy, b.boundTask, b.caSPKI = cmd, conn, scope, proxy, boundTask, caSPKI
 	b.pages = map[string]*sbPage{}
 	b.sessions = map[string]string{}
 	b.captcha = map[string]sbCaptcha{}
