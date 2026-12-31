@@ -1494,7 +1494,13 @@ function TaskNameEditor({ task, onRename }: { task: Task; onRename: (task: Task,
         className="min-w-0 truncate rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         title={task.name?.trim() ? task.name : task.description}
       >
-        {task.name?.trim() ? task.name : <span className="text-muted-foreground">{t("Unnamed")}</span>}
+        {task.name?.trim() ? (
+          task.name
+        ) : task.description?.trim() ? (
+          task.description
+        ) : (
+          <span className="text-muted-foreground">{t("Unnamed")}</span>
+        )}
       </Link>
       <Button
         type="button"
