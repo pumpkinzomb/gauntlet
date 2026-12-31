@@ -1265,6 +1265,19 @@ export type ProxyPoolEntry = {
   check?: ProxyCheckResult;
 };
 
+// A long-lived API token for automation. The list never carries the token or its hash.
+export type APIToken = {
+  id: number;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string | null; // null: never expires
+  revoked_at: string | null;
+};
+
+// POST /api/tokens: the only response that carries the plaintext token.
+export type APITokenCreated = Pick<APIToken, "id" | "name" | "expires_at"> & { token: string; note: string };
+
 export type NoiseProfileName = "off" | "quiet" | "balanced" | "aggressive";
 
 // GET /api/settings/noise: the current profile and its per-host counters (current minute, no reset).

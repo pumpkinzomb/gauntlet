@@ -2486,6 +2486,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/settings/web-search/test") return { ok: true, count: 5, backend: D.settings.web_search_backend };
   if (path === "/settings/global-proxy/test") return { ok: true, latency_ms: 120, ip: "203.0.113.7" };
   if (seg[0] === "proxy-pool") return mockProxyPool(m, seg, b);
+  if (seg[0] === "tokens") return mockAPITokens(m, seg, b);
   if (path === "/settings/python/detect") return { python_interpreter: "/usr/bin/python3" };
   if (path === "/chat")
     return {
@@ -2800,6 +2801,42 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
 }
 
 let ssrfVerificationURL = "";
+
+// API tokens, in memory. Like the server, only create returns the token.
+const mockTokens: import("@/lib/types").APIToken[] = [];
+
+function mockAPITokens(m: string, seg: string[], b: Record<string, unknown>): unknown {
+  if (seg.length === 1 && m === "GET") return structuredClone({ tokens: mockTokens });
+  if (seg.length === 1 && m === "POST") {
+    const name = String(b.name ?? "").trim();
+    if (!name) throw new Error("name is required");
+    const days = typeof b.expires_in_days === "number" ? b.expires_in_days : null;
+    const id = mockTokens.length + 1;
+    const expires_at = days === null ? null : new Date(Date.now() + days * 86_400_000).toISOString();
+    mockTokens.unshift({
+      id,
+      name,
+      created_at: new Date().toISOString(),
+      last_used_at: null,
+      expires_at,
+      revoked_at: null,
+    });
+    return {
+      id,
+      name,
+      token: `artex_pat_demo-${id}`,
+      expires_at,
+      note: "store this token now; it is shown only once",
+    };
+  }
+  if (seg.length === 2 && m === "DELETE") {
+    const token = mockTokens.find((x) => x.id === Number(seg[1]) && !x.revoked_at);
+    if (!token) throw new Error("token not found");
+    token.revoked_at = new Date().toISOString();
+    return { id: token.id, revoked: true };
+  }
+  throw new Error("mock: unsupported API token route");
+}
 
 // Proxy pool (#545), in memory. Like the server, it never returns an address.
 type MockPoolEntry = import("@/lib/types").ProxyPoolEntry;

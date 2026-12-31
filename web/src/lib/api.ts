@@ -24,6 +24,8 @@ import type {
   Agent,
   AgentDetail,
   AgentTrigger,
+  APIToken,
+  APITokenCreated,
   ArchiveBatchItem,
   Asset,
   AssetInterceptRule,
@@ -1292,6 +1294,12 @@ export const api = {
   proxyPoolActivate: (id: number) => post<ProxyPoolEntry>(`/proxy-pool/${id}/activate`),
   // Checks the stored entry (never an address from the request) and stores the result on it.
   proxyPoolCheck: (id: number) => post<ProxyPoolEntry>(`/proxy-pool/${id}/check`),
+
+  // ---- API tokens: long-lived bearer tokens for automation ----
+  apiTokens: () => get<{ tokens: APIToken[] }>(`/tokens`).then((r) => arr(r.tokens)),
+  // The answer holds the plaintext token, which is never returned again. Omit expires_in_days for no expiry.
+  apiTokenCreate: (body: { name: string; expires_in_days?: number }) => post<APITokenCreated>(`/tokens`, body),
+  apiTokenRevoke: (id: number) => del<{ id: number; revoked: boolean }>(`/tokens/${id}`),
 
   // ---- Vulnerability IM push ----
   // Channels are multi-instance resources (several bots of the same kind, each with its own

@@ -42,6 +42,7 @@ import {
   useProxyRoute,
 } from "./_state/proxy-views";
 import { initialSystemSettingsPageState, systemSettingsPageReducer } from "./_state/system-settings-page.reducer";
+import { APITokensCard } from "./api-tokens-card";
 import { NoiseProfileCard } from "./noise-profile-card";
 import { ProxyPoolCard } from "./proxy-pool-card";
 import { SSRFVerificationCard } from "./ssrf-verification-card";
@@ -651,6 +652,7 @@ export default function SystemSettingsPage() {
         </Card>
 
         <ProxyPoolCard />
+        <APITokensCard />
 
         <Card className="mb-4 break-inside-avoid">
           <CardHeader>

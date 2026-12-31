@@ -5,6 +5,7 @@ export const queryKeys = {
   settings: () => ["settings"] as const,
   noiseStatus: () => ["noiseStatus"] as const,
   proxyPool: () => ["proxyPool"] as const,
+  apiTokens: () => ["apiTokens"] as const,
   mcpServers: () => ["mcpServers"] as const,
   mcpTools: (id: number) => ["mcpTools", id] as const,
   resourceVisibilityOf: (kind: string) => ["resourceVisibility", kind] as const,
