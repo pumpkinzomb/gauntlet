@@ -67,6 +67,18 @@ export interface Task {
   target_gate?: boolean; // target approval gate (opt-in; defaults on for scoped tasks); off = no network-target approval and no target rule enforcement
   turbo?: boolean; // Turbo mode (on by default): the platform accepts this task's approvals automatically; block rules and network controls still apply
   shared_browser?: boolean; // opt-in to the panel-hosted shared browser in sandbox mode (off by default)
+  verified_outcome?: VerifiedOutcome | null; // authoritative verifier verdict, independent of the self-declared goals_met; null until a verifier records one
+}
+
+// VerifiedOutcome is a task's authoritative verifier verdict (GET /tasks + GET
+// /tasks/{id}; written by POST /tasks/{id}/verified-outcome). Distinct from
+// goals_met, which is the agent's own claim: this comes from an external
+// verifier (an XBEN flag check, a custom target's oracle).
+export interface VerifiedOutcome {
+  verdict: "solved" | "unsolved" | "unknown";
+  verifier: string; // what produced the verdict, e.g. "flag"
+  evidence_ref: string; // where the proof lives (free text)
+  at: string; // last-updated time, RFC3339
 }
 
 // Run budget of a task (GET/POST /tasks/{id}/budget). A null cap or remainder means unlimited.

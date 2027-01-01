@@ -1184,6 +1184,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "DELETE /api/task-templates/{id}", perm.Authenticated, s.pgDeleteTaskTemplate)
 	s.handle(mux, "GET /api/tasks/{id}", perm.Authenticated, s.getTask)
 	s.handle(mux, "GET /api/tasks/{id}/outcome", perm.Authenticated, s.taskOutcome)
+	s.handle(mux, "POST /api/tasks/{id}/verified-outcome", perm.Authenticated, s.setTaskVerifiedOutcome)
 	s.handle(mux, "GET /api/tasks/{id}/egress", perm.Authenticated, s.taskEgress)
 	s.handle(mux, "GET /api/tasks/{id}/jepa", perm.Authenticated, s.taskJepa)
 	s.handle(mux, "GET /api/jepa/status", perm.Authenticated, s.jepaStatus)
@@ -1692,6 +1693,13 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[tasks] list metrics query failed — metrics zeroed: %v", err)
 	}
 	archiveBlockers, _ := s.m.PG().TaskArchiveBlockers()
+	// One query for the whole page's verified outcomes (keyed by task id), so the
+	// authoritative verdict costs no per-task read. A failure omits the field
+	// (null) rather than failing the list.
+	verifiedOutcomes, err := s.m.PG().VerifiedOutcomesAll(r.Context())
+	if err != nil {
+		log.Printf("[tasks] verified outcomes query failed — outcomes omitted: %v", err)
+	}
 	// company keeps the tasks scoped to that company (the sidebar switcher). A
 	// non-numeric id, or one no task is scoped to, returns an empty list.
 	companyParam := strings.TrimSpace(r.URL.Query().Get("company"))
@@ -1704,6 +1712,10 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		dto := taskDTO(t, s.resolvedTaskStatus(t))
 		applyTaskArchiveBlocker(&dto, archiveBlockers)
 		s.applyTaskMetrics(&dto, t, metrics[t.ExpID])
+		if taskID, perr := strconv.ParseInt(t.ID, 10, 64); perr == nil {
+			vo, ok := verifiedOutcomes[taskID]
+			dto.VerifiedOutcome = verifiedOutcomeDTO(vo, ok)
+		}
 		dtos = append(dtos, dto)
 	}
 	writeJSON(w, 200, map[string]any{"tasks": dtos, "active": active})
@@ -2967,6 +2979,13 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 	taskID, _ := strconv.ParseInt(t.ID, 10, 64)
 	blocker, _ := s.m.PG().TaskArchiveBlocker(taskID)
 	applyTaskArchiveBlockerID(&dto, blocker)
+	// Authoritative verifier verdict (null until one is recorded). Best effort:
+	// a failed read leaves it null, the same as no verdict.
+	if vo, found, voErr := s.m.PG().VerifiedOutcome(r.Context(), taskID); voErr != nil {
+		log.Printf("[tasks] verified outcome query failed for %s: %v", t.ID, voErr)
+	} else {
+		dto.VerifiedOutcome = verifiedOutcomeDTO(vo, found)
+	}
 	// Best effort: a failed read leaves planning out, as when no row exists.
 	if t.Store != nil {
 		if progress, err := t.Store.PlanningProgress(r.Context()); err != nil {

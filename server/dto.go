@@ -76,8 +76,35 @@ type TaskDTO struct {
 	TargetGate          bool               `json:"target_gate"`     // approval gate for asset targets, opt-in, editable mid-run
 	Turbo               bool               `json:"turbo"`           // Turbo mode: approval requests of the task are accepted automatically; on by default, editable mid-run
 	SharedBrowser       bool               `json:"shared_browser"`  // opt-in to the panel-hosted shared browser in sandbox required mode; off by default, editable mid-run
+	// VerifiedOutcome is the authoritative verifier verdict, independent of the
+	// agent's self-declared goals/status; null until a verifier records one.
+	VerifiedOutcome *VerifiedOutcomeDTO `json:"verified_outcome"`
 	// Planner recovery state; task detail only, absent without a planner_progress row.
 	Planning *PlanningDTO `json:"planning,omitempty"`
+}
+
+// VerifiedOutcomeDTO is a task's verifier-supplied verdict (db.VerifiedOutcome).
+// "at" is the verdict's last-updated time as RFC3339. Distinct from goals_met,
+// which is the agent's own claim.
+type VerifiedOutcomeDTO struct {
+	Verdict     string `json:"verdict"`      // solved | unsolved | unknown
+	Verifier    string `json:"verifier"`     // what produced the verdict, e.g. "flag"
+	EvidenceRef string `json:"evidence_ref"` // where the proof lives (free text)
+	At          string `json:"at"`           // updated_at, RFC3339
+}
+
+// verifiedOutcomeDTO maps a stored outcome to its DTO, or nil when no verifier
+// has recorded a verdict for the task (found=false), which serializes as null.
+func verifiedOutcomeDTO(vo db.VerifiedOutcome, found bool) *VerifiedOutcomeDTO {
+	if !found {
+		return nil
+	}
+	return &VerifiedOutcomeDTO{
+		Verdict:     vo.Verdict,
+		Verifier:    vo.Verifier,
+		EvidenceRef: vo.EvidenceRef,
+		At:          rfc3339(vo.UpdatedAt),
+	}
 }
 
 // PlanningDTO is a task's planner_progress row: state, why, the consecutive
