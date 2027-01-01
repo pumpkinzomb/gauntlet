@@ -18,6 +18,16 @@ export function TaskLifecycleBadge({ task, dot }: { task: Parameters<typeof task
   return <StatusBadge domain="taskDisplay" value={taskDisplayStatus(task)} dot={dot} />;
 }
 
+export function TaskOutcomeBadge({ task, dot }: { task: TaskStatusProps["task"]; dot?: boolean }) {
+  // Solved surfaces success as 완료; everything else shows its lifecycle
+  // (종료/조기종료/취소/예산소진/시간초과/실패). Unsolved is conveyed by that
+  // lifecycle plus the oracle-score column, never a 미해결 status chip.
+  if (task.verified_outcome?.verdict === "solved") {
+    return <StatusBadge domain="taskVerdict" value="solved" dot={dot} />;
+  }
+  return <StatusBadge domain="taskDisplay" value={taskDisplayStatus(task)} dot={dot} />;
+}
+
 export function TaskStatusBadge({ task, ...props }: TaskStatusProps & { dot?: boolean }) {
   return <StatusBadge {...taskStatusProps(task)} {...props} />;
 }

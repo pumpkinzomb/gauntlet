@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { StatusBadge } from "@/components/status-badge";
 import { StatusText } from "@/components/status-text";
-import { OracleScore, TaskLifecycleBadge, TaskStatusBadge, TaskStatusText } from "@/components/task-status";
+import { OracleScore, TaskLifecycleBadge, TaskOutcomeBadge, TaskStatusBadge, TaskStatusText } from "@/components/task-status";
 import { statusMeta, taskDisplayStatusMeta } from "@/lib/status";
 
 import assert from "node:assert/strict";
@@ -83,5 +83,19 @@ test("oracle scores use one win condition regardless of agent goals", () => {
     const task = { goals_met: 2, goals_total: 3, verified_outcome: verdict && { verdict } };
     const html = renderToStaticMarkup(createElement(OracleScore, { task }));
     assert.equal(html.replace(/<[^>]+>/g, ""), expected);
+  }
+});
+
+test("outcome badge shows 완료 for solved and lifecycle (never 미해결) otherwise", () => {
+  assert.equal(
+    renderToStaticMarkup(createElement(TaskOutcomeBadge, { task: { status: "done", display_status: "done", verified_outcome: { verdict: "solved" } }, dot: true })),
+    renderToStaticMarkup(createElement(StatusBadge, { domain: "taskVerdict", value: "solved", dot: true })),
+  );
+  for (const verified_outcome of [{ verdict: "unsolved" }, { verdict: "unknown" }, null]) {
+    const task = { status: "failed", display_status: "cancelled", verified_outcome };
+    assert.equal(
+      renderToStaticMarkup(createElement(TaskOutcomeBadge, { task, dot: true })),
+      renderToStaticMarkup(createElement(StatusBadge, { domain: "taskDisplay", value: "cancelled", dot: true })),
+    );
   }
 });

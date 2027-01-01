@@ -53,7 +53,7 @@ import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { TablePagination } from "@/components/table-pagination";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
-import { OracleScore, TaskLifecycleBadge } from "@/components/task-status";
+import { OracleScore, TaskOutcomeBadge } from "@/components/task-status";
 import { TaskTemplateControls, type TaskTemplateDrafts } from "@/components/task-template-controls";
 import {
   AlertDialog,
@@ -1332,7 +1332,7 @@ const TaskRow = React.memo(function TaskRow({
         </div>
       </TableCell>
       <TableCell>
-        <TaskLifecycleBadge task={task} dot />
+        <TaskOutcomeBadge task={task} dot />
       </TableCell>
       <TableCell className="text-center text-muted-foreground text-xs tabular-nums">
         {task.goals_total && task.goals_total > 0 ? `${task.goals_met ?? 0}/${task.goals_total}` : "—"}
@@ -2611,7 +2611,7 @@ function SourceTaskPicker({
                     </p>
                     {task?.goal && <p className="truncate text-muted-foreground text-xs">{task.goal}</p>}
                   </div>
-                  {task && <TaskLifecycleBadge task={task} />}
+                  {task && <TaskOutcomeBadge task={task} />}
                 </div>
               </ComboboxItem>
             );
@@ -2911,7 +2911,7 @@ function DraggableCategoryTask({ task, disabled, moving }: { task: Task; disable
         </ItemDescription>
       </ItemContent>
       <ItemActions>
-        <TaskLifecycleBadge task={task} />
+        <TaskOutcomeBadge task={task} />
       </ItemActions>
     </Item>
   );
