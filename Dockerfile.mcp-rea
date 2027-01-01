@@ -101,3 +101,31 @@ ENV JAVA_HOME=/opt/java/openjdk \
 WORKDIR /workspace
 USER 10001:10001
 CMD ["/usr/local/bin/rea-task", "mcp"]
+
+# ---------------------------------------------------------------------------
+# Optional `browser` MCP (Path B mode): Playwright MCP + headless Chromium in a
+# dedicated per-task container under ARTEX_SANDBOX=required, so client-side work
+# (DOM XSS, CSP, clickjacking) can use a central, operator-watchable browser
+# instead of the per-worker playwright-cli (the always-on default). Register a
+# runner admin profile named "browser" pointing at this image (docs/MCP-CONTAINERS.md),
+# enable the "browser" MCP, and invoking the client-side-web skill unlocks it.
+# Browsers live in /opt so the uid 10001 executor reaches them without /root traversal.
+# ---------------------------------------------------------------------------
+FROM runtime AS browser
+ARG TARGETARCH
+USER root
+ARG PLAYWRIGHT_MCP_VERSION=0.0.86
+ARG PLAYWRIGHT_CLI_VERSION=0.1.25
+ARG PLAYWRIGHT_VERSION=1.65.1
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+RUN set -eux; \
+    npm install -g "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" "@playwright/cli@${PLAYWRIGHT_CLI_VERSION}" "playwright@${PLAYWRIGHT_VERSION}"; \
+    playwright-cli --help >/dev/null; \
+    playwright install --with-deps chromium; \
+    "$(npm root -g)/@playwright/mcp/node_modules/.bin/playwright-core" install chromium; \
+    chmod -R a+rX /opt/ms-playwright "$(npm root -g)"; \
+    npm cache clean --force; \
+    rm -rf /var/lib/apt/lists/*
+WORKDIR /workspace
+USER 10001:10001
+CMD ["playwright-mcp", "--headless", "--browser", "chromium"]
