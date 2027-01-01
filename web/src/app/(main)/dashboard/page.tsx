@@ -10,13 +10,14 @@ import { type Metric, MetricStrip } from "@/components/metric-strip";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/panel";
 import { StatusText } from "@/components/status-text";
+import { TaskStatusText } from "@/components/task-status";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatTokens } from "@/lib/format";
 import { setVisibleInterval } from "@/lib/polling";
-import { displayEndReason, httpStatusTone, resolveTaskDisplayStatus } from "@/lib/status";
+import { httpStatusTone } from "@/lib/status";
 import type { Activity, FindingStatus, Severity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useActiveCompany } from "@/stores/company/company-store";
@@ -494,13 +495,7 @@ export default function DashboardPage() {
                     </Link>
                   </TableCell>
                   <TableCell>
-                    <StatusText
-                      domain="taskDisplay"
-                      value={
-                        task.display_status ??
-                        resolveTaskDisplayStatus(task.status, displayEndReason(task.status, task.end_reason ?? ""))
-                      }
-                    />
+                    <TaskStatusText task={task} />
                   </TableCell>
                   <TableCell className="max-md:hidden">
                     <StatusText domain="engine" value={task.engine_mode ?? "idle"} />

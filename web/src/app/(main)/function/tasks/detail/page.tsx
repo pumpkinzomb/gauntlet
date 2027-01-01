@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { DreamerSettings } from "@/components/dreamer-settings";
 import { StatusText } from "@/components/status-text";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
+import { TaskStatusText } from "@/components/task-status";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -51,7 +52,7 @@ import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatTokens } from "@/lib/format";
 import { setVisibleInterval } from "@/lib/polling";
-import { displayEndReason, isTerminalTaskStatus, resolveTaskDisplayStatus } from "@/lib/status";
+import { isTerminalTaskStatus } from "@/lib/status";
 import type { LLMProfile, Task } from "@/lib/types";
 
 import { ScopeApprovalBanner } from "./_components/scope-approval-banner";
@@ -443,8 +444,6 @@ function TaskDetailInner() {
 
   const completed = task.status === "done";
   const terminal = isTerminalTaskStatus(task.status);
-  const taskDisplay =
-    task.display_status ?? resolveTaskDisplayStatus(task.status, displayEndReason(task.status, task.end_reason ?? ""));
   const archiveLifecycleEligible = terminal || paused || task.status === "paused";
   const canArchive = archiveLifecycleEligible && !task.archive_blocked_by_task_id;
   let archiveDisabledReason = task.queued
@@ -512,7 +511,7 @@ function TaskDetailInner() {
           </code>
           <Separator orientation="vertical" className="mx-1 hidden h-4 sm:block" />
           <TaskLLMControl task={task} profiles={profiles} onUpdated={load} />
-          <StatusText domain={terminal ? "taskDisplay" : "engine"} value={terminal ? taskDisplay : engineMode} />
+          {terminal ? <TaskStatusText task={task} /> : <StatusText domain="engine" value={engineMode} />}
           {planning && (
             <>
               <Tooltip>

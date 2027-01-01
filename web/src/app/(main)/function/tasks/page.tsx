@@ -53,6 +53,7 @@ import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { TablePagination } from "@/components/table-pagination";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
+import { TaskStatusBadge } from "@/components/task-status";
 import { TaskTemplateControls, type TaskTemplateDrafts } from "@/components/task-template-controls";
 import {
   AlertDialog,
@@ -137,6 +138,7 @@ import {
   displayEndReason,
   resolveTaskDisplayStatus,
   type TaskDisplayStatus,
+  taskDisplayStatus,
   taskDisplayStatusMeta,
 } from "@/lib/status";
 import { GATE_ATTENTION_PARAM, GATE_ATTENTION_VALUE, needsGateAttention } from "@/lib/target-gate-posture";
@@ -244,14 +246,6 @@ const STATUS_OPTIONS: { value: TaskDisplayStatus; label: string }[] = [
   { value: "budget_exhausted", label: t("Budget exhausted") },
   { value: "cancelled", label: t("Cancelled") },
 ];
-
-// The task's display status, preferring the server-computed value and falling back to
-// the local resolver (older servers, optimistic/mock rows). Filtering and sorting always
-// use this lifecycle status, even when the row highlights a verified verdict.
-function taskDisplayStatus(task: Task): TaskDisplayStatus {
-  if (task.display_status) return task.display_status as TaskDisplayStatus;
-  return resolveTaskDisplayStatus(task.status, displayEndReason(task.status, task.end_reason ?? ""));
-}
 
 // The archive's display status, frozen at the moment the task was archived. Prefer the
 // snapshotted display key; older archives predate the snapshot, so resolve from the
@@ -1297,7 +1291,6 @@ const TaskRow = React.memo(function TaskRow({
   selected: boolean;
   onSelectedChange: (id: string, checked: boolean) => void;
 }) {
-  const outcome = task.verified_outcome;
   return (
     <TableRow className="group border-border/60" data-state={selected ? "selected" : undefined}>
       <TableCell>
@@ -1318,11 +1311,7 @@ const TaskRow = React.memo(function TaskRow({
         </div>
       </TableCell>
       <TableCell>
-        {outcome ? (
-          <StatusBadge domain="taskVerdict" value={outcome.verdict} dot />
-        ) : (
-          <StatusBadge domain="taskDisplay" value={task.status} dot />
-        )}
+        <TaskStatusBadge task={task} dot />
       </TableCell>
       <TableCell className="hidden max-w-40 text-muted-foreground lg:table-cell">
         <Link
@@ -2602,7 +2591,7 @@ function SourceTaskPicker({
                     </p>
                     {task?.goal && <p className="truncate text-muted-foreground text-xs">{task.goal}</p>}
                   </div>
-                  {task && <StatusBadge domain="taskDisplay" value={taskDisplayStatus(task)} />}
+                  {task && <TaskStatusBadge task={task} />}
                 </div>
               </ComboboxItem>
             );
@@ -2902,7 +2891,7 @@ function DraggableCategoryTask({ task, disabled, moving }: { task: Task; disable
         </ItemDescription>
       </ItemContent>
       <ItemActions>
-        <StatusBadge domain="taskDisplay" value={taskDisplayStatus(task)} />
+        <TaskStatusBadge task={task} />
       </ItemActions>
     </Item>
   );

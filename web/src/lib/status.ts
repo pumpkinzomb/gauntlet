@@ -2,7 +2,7 @@
 // Spec §8.3: intent / coverage / task / severity each have a consistent color set.
 
 import { t } from "@/i18n";
-import type { VerifiedOutcome } from "@/lib/types";
+import type { Task, VerifiedOutcome } from "@/lib/types";
 
 export type Tone = "neutral" | "blue" | "green" | "amber" | "red" | "rose" | "violet" | "slate";
 
@@ -258,6 +258,15 @@ export function resolveTaskDisplayStatus(status: string, endReason: string): Tas
     default:
       return TaskDisplay.unknown;
   }
+}
+
+// Sorting and filtering use the lifecycle even when a verified verdict is shown.
+export function taskDisplayStatus(
+  task: Pick<Task, "display_status" | "end_reason"> & { status: string },
+): TaskDisplayStatus {
+  return (
+    task.display_status ?? resolveTaskDisplayStatus(task.status, displayEndReason(task.status, task.end_reason ?? ""))
+  );
 }
 
 // HTTP response status code → text colour (5xx red, 4xx amber, 3xx blue, 2xx green).
