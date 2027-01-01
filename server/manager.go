@@ -2433,7 +2433,14 @@ func (m *Manager) extractLessons(taskID int64) {
 		m.mu.Lock()
 		abstract := m.lessonAbstractor
 		m.mu.Unlock()
-		if _, err := agent.DistillDebriefLessonsForTask(context.Background(), m.pg, store, taskID, abstract); err != nil {
+		// Thread the out-of-band oracle verdict so distillation can synthesize a
+		// positive methodology lesson from a verified solve that recorded no finding
+		// or debrief delta. Absent/unknown verdict leaves behavior unchanged.
+		verdict := ""
+		if vo, found, err := m.pg.VerifiedOutcome(context.Background(), taskID); err == nil && found {
+			verdict = vo.Verdict
+		}
+		if _, err := agent.DistillDebriefLessonsForTask(context.Background(), m.pg, store, taskID, verdict, abstract); err != nil {
 			log.Printf("[rsi] debrief lesson distillation failed for task %d: %v", taskID, err)
 		}
 	}

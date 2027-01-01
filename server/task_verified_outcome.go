@@ -58,5 +58,14 @@ func (s *Server) setTaskVerifiedOutcome(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, 500, "verified outcome read-back failed")
 		return
 	}
+	// Re-drive RSI lesson extraction now that the authoritative verdict exists.
+	// Lesson extraction at task completion keys on the verdict (gate self-claimed
+	// findings on "unsolved", synthesize a positive methodology lesson on
+	// "solved"), but a verdict often lands later (async verifier, backfill) than
+	// the completion that first ran extraction. Re-running here closes that gap.
+	// It is idempotent (fixed evidence keys, dedup) and best-effort — it uses its
+	// own background context and runs off the request path, so a slow or failing
+	// run never delays or fails the verdict write that already committed.
+	go s.m.extractLessons(id)
 	writeJSON(w, 200, verifiedOutcomeDTO(vo, found))
 }

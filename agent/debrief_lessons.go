@@ -34,13 +34,21 @@ const overfitAssetScanLimit = 2000
 // db evidence gate rejects any row missing a cue, action, or source. No raw
 // secret or empty row reaches the lesson store. Returns the number of distinct
 // lessons touched.
-func DistillDebriefLessonsForTask(ctx context.Context, pg *db.DB, store *db.ExplorationStore, taskID int64, abstract func(context.Context, []db.DebriefLesson) AbstractResult) (int, error) {
-	if pg == nil || store == nil {
+func DistillDebriefLessonsForTask(ctx context.Context, pg *db.DB, store *db.ExplorationStore, taskID int64, verdict string, abstract func(context.Context, []db.DebriefLesson) AbstractResult) (int, error) {
+	if pg == nil {
 		return 0, nil
 	}
-	nodes, err := store.Nodes(debriefLessonNodeLimit)
-	if err != nil {
-		return 0, err
+	// The debrief scan needs an exploration store, but a verified solve can
+	// synthesize a positive methodology lesson with no store at all (backfill /
+	// async verdict write). So a nil store only skips the debrief nodes; the
+	// verified-solve synthesis below still runs.
+	var nodes []*db.Node
+	if store != nil {
+		var err error
+		nodes, err = store.Nodes(debriefLessonNodeLimit)
+		if err != nil {
+			return 0, err
+		}
 	}
 	var lessons []db.DebriefLesson
 	for _, n := range nodes {
@@ -103,6 +111,39 @@ func DistillDebriefLessonsForTask(ctx context.Context, pg *db.DB, store *db.Expl
 			})
 		}
 	}
+	// Verified-solve synthesis. The finding/debrief paths only mine self-recorded
+	// signals, so an oracle-confirmed solve that logged no findings and no debrief
+	// delta (task 237) would teach nothing — a real win lost. When the out-of-band
+	// oracle verdict is "solved" and nothing above already produced a positive
+	// lesson for this task (neither in this batch nor already persisted), we
+	// synthesize ONE positive methodology lesson from the solve signal and run it
+	// through the SAME abstractor + overfit guard as every other lesson. It is
+	// keyed source_kind="verified_solve", source_id=taskID, so re-running extraction
+	// (backfill, async verdict write) is idempotent and never inflates support.
+	//
+	// Target specifics are NOT trusted here: the goal/intent text may name this
+	// deployment, so the synthesized lesson is held to a STRICTER bar than debrief
+	// lessons — it is injectable only if the abstractor actually ran AND generalized
+	// it (see below). If the abstractor could not run, or declined it, or the
+	// overfit guard matches, it persists NonInjectable ('retired': audited, never
+	// injected). Idempotency is on support, not on lesson rows: the fixed evidence
+	// key keeps support constant even if the abstractor rewords the text across runs.
+	synthIdx := -1
+	if verdict == "solved" && !hasPositive(lessons) {
+		if live, err := pg.TaskHasLivePositiveLesson(ctx, taskID); err != nil {
+			log.Printf("[rsi] verified-solve synthesis: live-positive check failed for task %d: %v", taskID, err)
+		} else if !live {
+			if t, err := pg.GetTask(taskID); err == nil && t != nil {
+				if l, ok := synthesizeVerifiedSolveLesson(t); ok {
+					synthIdx = len(lessons)
+					lessons = append(lessons, l)
+				}
+			} else if err != nil {
+				log.Printf("[rsi] verified-solve synthesis: task load failed for task %d: %v", taskID, err)
+			}
+		}
+	}
+
 	// Generalize episodic lessons into transferable methodology when a distiller
 	// is wired (opt-in). Fail-safe: abstract() returns the originals on any error.
 	//
@@ -115,9 +156,11 @@ func DistillDebriefLessonsForTask(ctx context.Context, pg *db.DB, store *db.Expl
 	// if the abstractor could not run at all for this batch (nil, LLM error, or
 	// off-contract output → res.Ran=false), we keep every lesson injectable, so a
 	// transient outage never silently kills a whole batch of learning.
+	abstractorRan := false
 	if abstract != nil {
 		res := abstract(ctx, lessons)
 		lessons = res.Lessons
+		abstractorRan = res.Ran
 		if res.Ran {
 			for i := range lessons {
 				if i < len(res.Generalized) && !res.Generalized[i] {
@@ -125,6 +168,17 @@ func DistillDebriefLessonsForTask(ctx context.Context, pg *db.DB, store *db.Expl
 				}
 			}
 		}
+	}
+	// Stricter bar for the synthesized verified-solve lesson. Unlike a debrief
+	// lesson (kept injectable when the abstractor could not run, so a transient
+	// outage never kills a batch), a synthesized lesson carries un-reviewed
+	// goal/intent text: it is injectable ONLY if the abstractor actually ran and
+	// generalized it. If the abstractor was absent or failed to run (abstractorRan
+	// == false), the per-lesson decline loop above never fired, so we retire the
+	// synth lesson here. A per-lesson decline (Ran && !Generalized[synthIdx]) is
+	// already handled above.
+	if synthIdx >= 0 && synthIdx < len(lessons) && !abstractorRan {
+		lessons[synthIdx].NonInjectable = true
 	}
 
 	// Overfit auto-guard. Even a lesson the abstractor rewrote into clean prose
@@ -142,6 +196,47 @@ func DistillDebriefLessonsForTask(ctx context.Context, pg *db.DB, store *db.Expl
 		applyOverfitGuard(taskID, lessons, buildTaskOverfitTokens(pg, store, taskID, nodes))
 	}
 	return pg.UpsertDebriefLessonsForTask(ctx, taskID, lessons)
+}
+
+// hasPositive reports whether the batch already carries a positive lesson, so a
+// verified solve that the finding/debrief paths already learned from is not
+// double-counted with a synthesized one.
+func hasPositive(lessons []db.DebriefLesson) bool {
+	for _, l := range lessons {
+		if l.Kind == "positive" {
+			return true
+		}
+	}
+	return false
+}
+
+// synthesizeVerifiedSolveLesson builds ONE positive methodology lesson from an
+// oracle-confirmed solve, for the case where the agent recorded no finding and
+// no debrief delta. The cue is the objective (goal, falling back to the task
+// description); the action frames the solve as reusable methodology. No target
+// specifics are added on purpose: the only free text is the objective itself,
+// and the caller runs this through the same abstractor + overfit guard and, if
+// it cannot be generalized, persists it NonInjectable. The attack
+// technique/category is auto-derived from cue+action by MapAttackTechniques in
+// the db layer (stored in attack_techniques, never injected as prose). Evidence
+// is keyed source_kind="verified_solve", source_id=task.ID for idempotency.
+// Returns false when there is no usable objective text (the evidence gate would
+// drop it anyway).
+func synthesizeVerifiedSolveLesson(task *db.Task) (db.DebriefLesson, bool) {
+	cue := cleanDebriefText(task.Goal, debriefMaxText)
+	if cue == "" || isDebriefEmptyMarker(cue) {
+		cue = cleanDebriefText(task.Description, debriefMaxText)
+	}
+	if cue == "" || isDebriefEmptyMarker(cue) {
+		return db.DebriefLesson{}, false
+	}
+	return db.DebriefLesson{
+		Kind:       "positive",
+		Cue:        "verified objective: " + cue,
+		Action:     "Oracle-confirmed solve — the approach that reached this objective is validated; reuse and adapt the successful methodology for equivalent objectives.",
+		SourceID:   task.ID,
+		SourceKind: "verified_solve",
+	}, true
 }
 
 // applyOverfitGuard marks every still-injectable lesson whose cue+action names a
