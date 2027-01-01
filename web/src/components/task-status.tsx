@@ -41,5 +41,6 @@ export function OracleScore({ task }: { task: Pick<Task, "verified_outcome"> }) 
   // The oracle checks one win condition, independent of the agent’s goal count.
   if (verdict === "solved") return <span className="text-success text-xs tabular-nums">1/1</span>;
   if (verdict === "unsolved") return <span className="text-danger text-xs tabular-nums">0/1</span>;
-  return <span className="text-muted-foreground text-xs">—</span>;
+  // Not yet graded: show the 0/1 baseline (matches the agent-score fraction) rather than a dash.
+  return <span className="text-muted-foreground text-xs tabular-nums">0/1</span>;
 }

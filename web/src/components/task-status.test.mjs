@@ -76,9 +76,9 @@ test("oracle scores use one win condition regardless of agent goals", () => {
   for (const [verdict, expected] of [
     ["solved", "1/1"],
     ["unsolved", "0/1"],
-    ["unknown", "—"],
-    [null, "—"],
-    [undefined, "—"],
+    ["unknown", "0/1"],
+    [null, "0/1"],
+    [undefined, "0/1"],
   ]) {
     const task = { goals_met: 2, goals_total: 3, verified_outcome: verdict && { verdict } };
     const html = renderToStaticMarkup(createElement(OracleScore, { task }));
