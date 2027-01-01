@@ -47,6 +47,15 @@ const (
 	EndReasonOperatorCancelled = "operator_cancelled"
 )
 
+// EndReasonEarlyStop is the tasks.end_reason of a cancelled task that was
+// auto-stopped because its goal was verified solved: the benchmark orchestrator
+// cancels a task once the oracle confirms a solve, to save budget. It is
+// distinct from EndReasonOperatorCancelled (a manual/operator stop of a task
+// that was not verified solved). The status stays 'cancelled'; only the reason
+// differs, so an early stop is not conflated with a human cancellation. Per-run
+// like the others: a revive to running clears it.
+const EndReasonEarlyStop = "early_stop"
+
 // Ledger field limits (characters, after normalisation). Over a limit the write
 // is refused, never truncated.
 const (

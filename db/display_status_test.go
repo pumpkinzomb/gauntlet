@@ -25,20 +25,25 @@ func TestResolveDisplayStatus(t *testing.T) {
 		{"done", "done", "", DisplayDone},
 		{"done+budget stays done", "done", EndReasonBudget, DisplayDone},
 
-		// Raw cancelled always cancelled.
+		// Raw cancelled always cancelled, except an early_stop reason, which is a
+		// solve-driven auto-stop and must not read as a manual cancel.
 		{"cancelled", "cancelled", EndReasonOperatorCancelled, DisplayCancelled},
 		{"cancelled blank reason", "cancelled", "", DisplayCancelled},
+		{"cancelled+early_stop is early_stopped", "cancelled", EndReasonEarlyStop, DisplayEarlyStopped},
 
-		// failed stays red unless it carries a legacy operator_cancelled stamp.
+		// failed stays red unless it carries a legacy operator_cancelled stamp
+		// (or an early_stop stamp, recognized as early_stopped for parity).
 		{"failed", "failed", "", DisplayFailed},
 		{"failed+budget stays failed", "failed", EndReasonBudget, DisplayFailed},
 		{"failed+operator_cancelled is cancelled", "failed", EndReasonOperatorCancelled, DisplayCancelled},
+		{"failed+early_stop is early_stopped", "failed", EndReasonEarlyStop, DisplayEarlyStopped},
 
 		// timeout rows split by reason.
 		{"timeout+budget", "timeout", EndReasonBudget, DisplayBudgetExhausted},
 		{"timeout+deadline", "timeout", EndReasonDeadline, DisplayDeadlineTimeout},
 		{"legacy blank timeout", "timeout", "", DisplayDeadlineTimeout},
 		{"timeout+operator_cancelled", "timeout", EndReasonOperatorCancelled, DisplayCancelled},
+		{"timeout+early_stop is early_stopped", "timeout", EndReasonEarlyStop, DisplayEarlyStopped},
 		{"timeout+unknown reason", "timeout", "weird", DisplayUnknown},
 
 		// Unrecognized status never leaks a raw key.
