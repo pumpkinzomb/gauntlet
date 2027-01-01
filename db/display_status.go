@@ -16,6 +16,7 @@ const (
 	DisplayDeadlineTimeout = "deadline_timeout"
 	DisplayBudgetExhausted = "budget_exhausted"
 	DisplayCancelled       = "cancelled"
+	DisplayEarlyStopped    = "early_stopped"
 	DisplayUnknown         = "unknown"
 )
 
@@ -24,9 +25,12 @@ const (
 //
 // Nonterminal states (created/queued/running/paused) ignore any stale reason.
 // A done task stays "done" even with end_reason='budget' (completed wrap-up).
-// A raw 'cancelled' status always displays as cancelled. A legacy
+// A raw 'cancelled' status displays as cancelled, except an early_stop reason
+// (auto-stopped on an oracle-confirmed solve) displays as early_stopped, so a
+// solve-driven auto-stop is not conflated with a manual cancel. A legacy
 // operator_cancelled reason stamped on a failed/timeout row is recognized as a
-// cancellation. Timeout rows split by reason: budget -> budget_exhausted,
+// cancellation (and early_stop likewise as early_stopped there, for parity).
+// Timeout rows split by reason: budget -> budget_exhausted,
 // deadline (or empty/absent legacy blank) -> deadline_timeout, any other
 // non-empty unrecognized reason -> unknown. The status is NEVER inferred from
 // elapsed time, cost, names or free text.
@@ -44,14 +48,23 @@ func ResolveDisplayStatus(status, endReason string) string {
 		// done+budget stays done/green: a completed wrap-up is not a timeout.
 		return DisplayDone
 	case "cancelled":
+		if endReason == EndReasonEarlyStop {
+			// Auto-stopped on an oracle-confirmed solve, not a manual cancel.
+			return DisplayEarlyStopped
+		}
 		return DisplayCancelled
 	case "failed":
+		if endReason == EndReasonEarlyStop {
+			return DisplayEarlyStopped
+		}
 		if endReason == EndReasonOperatorCancelled {
 			return DisplayCancelled
 		}
 		return DisplayFailed
 	case "timeout":
 		switch endReason {
+		case EndReasonEarlyStop:
+			return DisplayEarlyStopped
 		case EndReasonOperatorCancelled:
 			return DisplayCancelled
 		case EndReasonBudget:

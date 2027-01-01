@@ -965,12 +965,23 @@ UPDATE tasks
 // whatever is committed. changed reports whether this call set cancelled (false
 // when the task was already done/failed/timeout or is missing).
 func (d *DB) CancelTask(id int64) (task *Task, changed bool, err error) {
+	// The status is always 'cancelled', but the reason distinguishes a manual
+	// operator stop from an early stop the orchestrator triggers once the oracle
+	// has confirmed a solve (the verdict is posted to task_verified_outcome
+	// before the cancel). The verdict lookup is a correlated subquery in the same
+	// statement, so the reason is stamped atomically with the cancel.
 	res, err := d.Exec(`
 UPDATE tasks
    SET status = 'cancelled',
-       end_reason = $2,
+       end_reason = CASE
+         WHEN EXISTS (
+           SELECT 1 FROM task_verified_outcome v
+            WHERE v.task_id = tasks.id AND v.verdict = 'solved'
+         ) THEN $2
+         ELSE $3
+       END,
        completed_at = COALESCE(completed_at, now())
- WHERE id = $1 AND status NOT IN ('done','failed','timeout')`, id, EndReasonOperatorCancelled)
+ WHERE id = $1 AND status NOT IN ('done','failed','timeout')`, id, EndReasonEarlyStop, EndReasonOperatorCancelled)
 	if err != nil {
 		return nil, false, err
 	}
