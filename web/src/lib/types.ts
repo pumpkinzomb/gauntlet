@@ -13,6 +13,7 @@ export type TaskDisplayStatusValue =
   | "running"
   | "paused"
   | "done"
+  | "early_stopped"
   | "failed"
   | "deadline_timeout"
   | "budget_exhausted"

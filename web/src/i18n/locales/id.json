@@ -856,6 +856,7 @@
   "e.g. x-session-id (empty = not sent)": "mis. x-session-id (kosong = tidak dikirim)",
   "Each request is decided on its own; one that cannot be decided stays pending and is listed.": "Setiap request diputuskan sendiri; yang tidak dapat diputuskan tetap tertunda dan dicantumkan.",
   "Earlier history": "Riwayat lebih awal",
+  "Early-stopped": "Dihentikan lebih awal",
   "earlier Q&A summarized": "Tanya jawab sebelumnya diringkaskan",
   "Edit": "Ubah",
   "Edit {key}": "Ubah {key}",

@@ -257,6 +257,7 @@ const TASK_STATUS_KEYS: TaskDisplayStatus[] = [
   "running",
   "paused",
   "done",
+  "early_stopped",
   "failed",
   "deadline_timeout",
   "budget_exhausted",
