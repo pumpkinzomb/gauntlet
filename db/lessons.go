@@ -156,6 +156,26 @@ func taskLessonScope(ctx context.Context, d *DB, taskID int64) (categoryID int64
 	return taskLessonScopeQ(ctx, d.DB, taskID)
 }
 
+// taskVerifiedVerdictQ reads the authoritative, out-of-band verifier verdict for
+// a task (table task_verified_outcome; see db/task_verified_outcome.go). It
+// returns "" when no verifier has recorded a verdict yet — the ordinary case for
+// non-benchmark tasks, where lesson extraction must behave exactly as before.
+// Extraction reads it through the same querier so every caller (the public
+// entrypoint, the in-transaction finding-sync path, and the manual backfill)
+// gates its positive finding paths on ground truth without a signature change.
+func taskVerifiedVerdictQ(ctx context.Context, q sqlExecQuerier, taskID int64) (string, error) {
+	var verdict string
+	err := q.QueryRowContext(ctx,
+		`SELECT verdict FROM task_verified_outcome WHERE task_id=$1`, taskID).Scan(&verdict)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return verdict, nil
+}
+
 // lessonExtractCompanyID is the company written onto a new lesson. The row has
 // one company_id. Scope only when the task has exactly one company. Zero
 // companies → generic (NULL). ExtractLessonsForTask still retracts when there
@@ -193,11 +213,53 @@ func ExtractLessonsForTaskTx(ctx context.Context, tx *sql.Tx, taskID int64) (int
 	return extractLessonsForTaskQ(ctx, tx, taskID)
 }
 
+// TaskHasLivePositiveLesson reports whether any live (non-withdrawn) positive
+// lesson is currently backed by this task's own findings, their retests, or a
+// prior synthesized verified-solve row. The verified-solve coupling
+// (agent.DistillDebriefLessonsForTask) uses it to decide whether a solved task
+// already taught a positive methodology lesson: if it did, no synthetic fallback
+// is minted, so a real win that already produced a lesson is not duplicated and
+// re-runs stay idempotent.
+func (d *DB) TaskHasLivePositiveLesson(ctx context.Context, taskID int64) (bool, error) {
+	var exists bool
+	err := d.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM rsi_lesson_evidence e
+			JOIN rsi_lessons l ON l.id = e.lesson_id AND l.kind = 'positive'
+			WHERE e.withdrawn_at IS NULL
+			  AND (
+			        (e.source_kind = 'finding'
+			         AND e.source_id IN (SELECT id FROM findings WHERE task_id = $1))
+			     OR (e.source_kind = 'retest'
+			         AND e.source_id IN (
+			             SELECT r.id FROM finding_retests r
+			             JOIN findings f ON f.id = r.finding_id
+			             WHERE f.task_id = $1))
+			     OR (e.source_kind = 'verified_solve' AND e.source_id = $1)
+			      )
+		)`, taskID).Scan(&exists)
+	return exists, err
+}
+
 func extractLessonsForTaskQ(ctx context.Context, q sqlExecQuerier, taskID int64) (int, error) {
 	categoryID, companyIDs, err := taskLessonScopeQ(ctx, q, taskID)
 	if err != nil {
 		return 0, err
 	}
+	// Ground-truth gate. The agent's self-recorded finding status is only a claim;
+	// the out-of-band verifier verdict is what actually happened. When the verdict
+	// is "unsolved", a self-claimed-confirmed finding did NOT achieve the goal, so
+	// it must not mint a positive lesson, and any positive finding-evidence already
+	// written for this task (on a terminal-status run before the verdict landed) is
+	// withdrawn below. "solved", "unknown", or no verdict yet leaves the positive
+	// finding paths exactly as they were (finding + retest based), so ordinary
+	// non-benchmark tasks see no change.
+	oracleVerdict, err := taskVerifiedVerdictQ(ctx, q, taskID)
+	if err != nil {
+		return 0, err
+	}
+	positiveWithheld := oracleVerdict == "unsolved"
 	// Several companies: retract only. A new row cannot name one company, and a
 	// NULL company_id is not a scope.
 	write := len(companyIDs) <= 1
@@ -289,7 +351,9 @@ func extractLessonsForTaskQ(ctx context.Context, q sqlExecQuerier, taskID int64)
 
 		switch status {
 		case "confirmed", "resolved", "fixed":
-			if write {
+			// Positive lessons are the self-claim the oracle can overrule: an
+			// "unsolved" verdict withholds them (and withdraws any already written).
+			if write && !positiveWithheld {
 				if err := add("positive", "Confirmed "+cue+": "+label, "finding", findingID, sourceDetail); err != nil {
 					return 0, err
 				}
@@ -298,13 +362,31 @@ func extractLessonsForTaskQ(ctx context.Context, q sqlExecQuerier, taskID int64)
 						return 0, err
 					}
 				}
+			}
+			if write {
 				// A caution needs an outcome too: pending and in_progress write
-				// nothing, and a negative disposition withdraws it below.
+				// nothing, and a negative disposition withdraws it below. Cautions
+				// stay valid regardless of the oracle verdict — "recheck before
+				// reporting" is sound advice whether or not the goal was reached.
 				if retestID > 0 && (verdict == "fixed" || verdict == "inconclusive") {
 					if err := add("caution", "Recheck before reporting "+cue+": a prior retest was "+verdict,
 						"retest", retestID, "verdict="+verdict); err != nil {
 						return 0, err
 					}
+				}
+			}
+			if positiveWithheld {
+				// Oracle ground truth says the goal was not achieved: withdraw any
+				// positive lesson evidence this finding and its retests already
+				// contributed, so a self-claimed confirmation cannot keep teaching a
+				// technique that demonstrably did not work. Reuses the same evidence-
+				// retraction machinery a reversed disposition uses, so a lesson left
+				// with no live evidence is retired (and struck) exactly as elsewhere.
+				if err := retractLessonEvidenceQ(ctx, q, "finding", findingID, "positive", ""); err != nil {
+					return 0, err
+				}
+				if err := retractFindingRetestEvidenceQ(ctx, q, findingID, "positive"); err != nil {
+					return 0, err
 				}
 			}
 			if err := retractLessonEvidenceQ(ctx, q, "finding", findingID, "negative", ""); err != nil {

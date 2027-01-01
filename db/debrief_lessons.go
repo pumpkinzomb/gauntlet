@@ -19,6 +19,12 @@ type DebriefLesson struct {
 	Action   string
 	SourceID int64 // the activity id the debrief was attached to
 	Detail   string
+	// SourceKind overrides the evidence source_kind recorded for this lesson.
+	// Empty means "debrief", the default for worker-debrief-derived lessons. A
+	// synthesized verified-solve lesson passes "verified_solve" so its evidence is
+	// keyed apart from debrief support and stays idempotent on re-runs through
+	// uq_rsi_lesson_evidence_live (see agent.DistillDebriefLessonsForTask).
+	SourceKind string
 	// NonInjectable marks a lesson the abstractor ran on but could not generalize:
 	// it stayed raw/target-specific, so it is non-transferable and must not be
 	// injected into student prompts. It is still written (lossless/auditable) but
@@ -79,12 +85,16 @@ func UpsertDebriefLessonsForTaskTx(ctx context.Context, tx *sql.Tx, taskID int64
 		if err != nil {
 			return 0, err
 		}
+		sourceKind := l.SourceKind
+		if sourceKind == "" {
+			sourceKind = "debrief"
+		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO rsi_lesson_evidence(lesson_id,source_kind,source_id,detail)
-			VALUES($1,'debrief',$2,$3)
+			VALUES($1,$2,$3,$4)
 			ON CONFLICT (lesson_id, source_kind, source_id) WHERE withdrawn_at IS NULL
 			DO UPDATE SET detail=EXCLUDED.detail`,
-			id, l.SourceID, lessonText(l.Detail, lessonDetailMax)); err != nil {
+			id, sourceKind, l.SourceID, lessonText(l.Detail, lessonDetailMax)); err != nil {
 			return 0, err
 		}
 		touched[id] = true
