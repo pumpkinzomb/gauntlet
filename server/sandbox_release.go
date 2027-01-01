@@ -207,6 +207,12 @@ func (m *Manager) lockTaskSandbox(taskID string) func() {
 func (s *Server) releaseFinishedTask(taskID string) {
 	agent.ClosePyExecSessions(taskID)
 	s.releaseFinishedTaskSandbox(taskID)
+	// Grade XBEN tasks against the planted flag (ground truth, independent of the
+	// agent's goals_met self-claim). Best-effort and off the critical path: it
+	// no-ops for non-XBEN tasks and when the bench tree is unconfigured.
+	if id, err := strconv.ParseInt(taskID, 10, 64); err == nil && id > 0 {
+		go s.runXBENOracle(id)
+	}
 }
 
 // releaseFinishedTaskSandbox asynchronously removes the worker, egress proxy,
