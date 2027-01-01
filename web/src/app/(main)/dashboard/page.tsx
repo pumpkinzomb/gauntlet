@@ -10,6 +10,7 @@ import { type Metric, MetricStrip } from "@/components/metric-strip";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/panel";
 import { StatusText } from "@/components/status-text";
+import { OracleScore } from "@/components/task-status";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
@@ -502,15 +503,7 @@ export default function DashboardPage() {
                     {task.goals_total ? `${task.goals_met ?? 0}/${task.goals_total}` : "—"}
                   </TableCell>
                   <TableCell>
-                    {task.verified_outcome ? (
-                      <StatusText
-                        domain="taskVerdict"
-                        value={task.verified_outcome.verdict}
-                        className="whitespace-normal"
-                      />
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
+                    <OracleScore task={task} />
                   </TableCell>
                   <TableCell className="max-md:hidden">
                     <StatusText domain="engine" value={task.engine_mode ?? "idle"} />

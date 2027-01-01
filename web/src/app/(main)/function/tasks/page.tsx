@@ -53,7 +53,7 @@ import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { TablePagination } from "@/components/table-pagination";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
-import { TaskStatusBadge } from "@/components/task-status";
+import { OracleScore, TaskLifecycleBadge } from "@/components/task-status";
 import { TaskTemplateControls, type TaskTemplateDrafts } from "@/components/task-template-controls";
 import {
   AlertDialog,
@@ -1332,17 +1332,13 @@ const TaskRow = React.memo(function TaskRow({
         </div>
       </TableCell>
       <TableCell>
-        <StatusBadge domain="taskDisplay" value={taskDisplayStatus(task)} dot />
+        <TaskLifecycleBadge task={task} dot />
       </TableCell>
       <TableCell className="text-center text-muted-foreground text-xs tabular-nums">
         {task.goals_total && task.goals_total > 0 ? `${task.goals_met ?? 0}/${task.goals_total}` : "—"}
       </TableCell>
       <TableCell>
-        {task.verified_outcome ? (
-          <StatusBadge domain="taskVerdict" value={task.verified_outcome.verdict} />
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        )}
+        <OracleScore task={task} />
       </TableCell>
       <TableCell className="hidden max-w-40 text-muted-foreground lg:table-cell">
         <Link
@@ -2615,7 +2611,7 @@ function SourceTaskPicker({
                     </p>
                     {task?.goal && <p className="truncate text-muted-foreground text-xs">{task.goal}</p>}
                   </div>
-                  {task && <TaskStatusBadge task={task} />}
+                  {task && <TaskLifecycleBadge task={task} />}
                 </div>
               </ComboboxItem>
             );
@@ -2915,7 +2911,7 @@ function DraggableCategoryTask({ task, disabled, moving }: { task: Task; disable
         </ItemDescription>
       </ItemContent>
       <ItemActions>
-        <TaskStatusBadge task={task} />
+        <TaskLifecycleBadge task={task} />
       </ItemActions>
     </Item>
   );
