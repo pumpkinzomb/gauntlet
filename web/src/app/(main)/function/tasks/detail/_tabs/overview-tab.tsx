@@ -25,6 +25,7 @@ import { nodeSummary } from "@/components/exploration-graph";
 import { type Metric, MetricStrip } from "@/components/metric-strip";
 import { Panel } from "@/components/panel";
 import { StatusText } from "@/components/status-text";
+import { TaskStatusBadge } from "@/components/task-status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -452,7 +453,8 @@ export function OverviewTab({ taskId }: { taskId: string }) {
   const blocked = intents.filter((i) => i.state === "blocked");
   const taskFindings = findings.filter((f) => f.task_id === taskId);
   const confirmedCount = taskFindings.filter((f) => f.status === "confirmed").length;
-  const goalsPct = task?.goals_total ? Math.round(((task.goals_met ?? 0) / task.goals_total) * 100) : 0;
+  const goalsLabel = t("Goals met (agent-reported)");
+  const goalsCount = task?.goals_total ? `${task.goals_met ?? 0}/${task.goals_total}` : "—";
   const frontierPct = frontier ? frontierProgressPct(frontier) : null;
   const submitFrontierWaive = async () => {
     if (!waiveCell || !canSubmitWaiver(waiveReason)) return;
@@ -480,7 +482,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
   );
 
   const overviewKnown = reads.overview === "ok";
-  const metric = (key: string, label: string, value: React.ReactNode, extra: Partial<Metric> = {}): Metric =>
+  const metric = (key: string, label: React.ReactNode, value: React.ReactNode, extra: Partial<Metric> = {}): Metric =>
     overviewKnown
       ? { key, label, value, ...extra }
       : { key, label, value: "—", hint: <ReadState read={reads.overview}>{null}</ReadState> };
@@ -492,9 +494,15 @@ export function OverviewTab({ taskId }: { taskId: string }) {
     metric("open", t("Open intents"), open.length, {
       hint: `${t("Total intents")}: ${intents.length}`,
     }),
-    metric("goals", t("Goal progress"), task?.goals_total ? `${task.goals_met ?? 0}/${task.goals_total}` : "—", {
-      hint: task?.goals_total ? <Progress value={goalsPct} className="mt-2" /> : undefined,
-    }),
+    task?.verified_outcome
+      ? metric("goals", t("Oracle verdict"), <TaskStatusBadge task={task} />, {
+          hint: `${goalsLabel} ${goalsCount}`,
+        })
+      : metric("goals", <span className="whitespace-normal">{goalsLabel}</span>, goalsCount, {
+          hint: task?.goals_total ? (
+            <Progress value={Math.round(((task.goals_met ?? 0) / task.goals_total) * 100)} className="mt-2" />
+          ) : undefined,
+        }),
     metric("findings", t("Confirmed findings"), confirmedCount, {
       tone: confirmedCount > 0 ? "red" : undefined,
       hint: t("{count} findings total", { count: taskFindings.length }),

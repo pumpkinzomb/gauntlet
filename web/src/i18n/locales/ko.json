@@ -1103,7 +1103,7 @@
   "Goal": "목표",
   "Goal management": "목표 관리",
   "goal met": "목표 달성",
-  "Goal progress": "목표 진행률",
+  "Goals met (agent-reported)": "목표 달성 (에이전트 자가보고)",
   "Goal: {message}": "목표: {message}",
   "Goals the task needs to achieve": "작업이 달성해야 하는 목표",
   "Granted MCP \"{name}\" visibility": "MCP \"{name}\" 표시 권한 부여됨",

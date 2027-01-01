@@ -1101,7 +1101,7 @@
   "Goal": "Hedef",
   "Goal management": "Hedef yönetimi",
   "goal met": "hedefe ulaşıldı",
-  "Goal progress": "Hedef ilerlemesi",
+  "Goals met (agent-reported)": "Ulaşılan hedefler (ajan beyanı)",
   "Goal: {message}": "Hedef: {message}",
   "Goals the task needs to achieve": "Görevin ulaşması gereken hedefler",
   "Granted MCP \"{name}\" visibility": "\"{name}\" MCP görünürlüğü verildi",

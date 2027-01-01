@@ -1101,7 +1101,7 @@
   "Goal": "Objetivo",
   "Goal management": "Gestión de objetivos",
   "goal met": "objetivo cumplido",
-  "Goal progress": "Progreso del objetivo",
+  "Goals met (agent-reported)": "Objetivos cumplidos (según el agente)",
   "Goal: {message}": "Objetivo: {message}",
   "Goals the task needs to achieve": "Objetivos que la tarea debe lograr",
   "Granted MCP \"{name}\" visibility": "Visibilidad del MCP \"{name}\" concedida",

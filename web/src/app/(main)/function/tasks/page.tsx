@@ -1048,7 +1048,9 @@ function TasksPageInner() {
                     />
                     <TableHead className="hidden lg:table-cell">{t("Description")}</TableHead>
                     <TableHead className="hidden 2xl:table-cell">{t("Goal")}</TableHead>
-                    <TableHead className="text-center">{t("Goal progress")}</TableHead>
+                    <TableHead className="max-w-40 whitespace-normal text-center">
+                      {t("Goals met (agent-reported)")}
+                    </TableHead>
                     <TableHead className="text-center" title={t("Critical / High / Medium / Low")}>
                       {t("Findings")} <span className="font-normal text-muted-foreground">{t("C/H/M/L")}</span>
                     </TableHead>
