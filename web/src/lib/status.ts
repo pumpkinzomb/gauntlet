@@ -131,31 +131,32 @@ const planning: Record<string, StatusMeta> = {
   needs_attention: { label: t("Planning needs attention"), tone: "red" },
 };
 
-// Task display-status taxonomy (see .work/CANCEL_TIMEOUT_CHIP_DESIGN.md). A projection
-// of the raw (status, end_reason) lifecycle pair onto the small set of display keys the
-// UI can colour and label. Unlike the raw `task` domain above (which mirrors the stored
-// status column), this is the presentation layer: cancelled is split from failed, and a
-// timeout splits into deadline-timeout vs budget-exhausted. The backend computes it as
-// `display_status`; the resolver below mirrors db.ResolveDisplayStatus for older payloads
-// and mocks. The `unknown` entry doubles as the per-domain fallback, so an unrecognised
-// display key never echoes the raw key back to the user.
+// The list uses raw lifecycle keys when there is no verdict. Other views also
+// use display_status, which splits timeout into deadline and budget cases.
+const ended: StatusMeta = { label: t("Task ended"), tone: "amber" };
+const failed: StatusMeta = { label: t("Failed"), tone: "red" };
 const taskDisplay: Record<string, StatusMeta> = {
+  open: { label: t("Open"), tone: "slate" },
   created: { label: t("Created"), tone: "slate" },
   queued: { label: t("Queued"), tone: "amber" },
   // "Task running" (진행중) is distinct from the generic Running (실행 중) used elsewhere.
   running: { label: t("Task running"), tone: "blue" },
   paused: { label: t("Paused"), tone: "amber" },
-  // done+budget stays 완료/green — a completed wrap-up is not a timeout.
-  done: { label: t("Done"), tone: "green" },
-  failed: { label: t("Stopped or failed"), tone: "red" },
-  deadline_timeout: { label: t("Timed out"), tone: "amber" },
-  budget_exhausted: { label: t("Budget exhausted"), tone: "slate" },
+  done: ended,
+  exhausted: ended,
+  stopped: ended,
+  failed,
+  blocked: failed,
+  timeout: failed,
+  deadline_timeout: failed,
+  budget_exhausted: failed,
   cancelled: { label: t("Cancelled"), tone: "amber" },
+  deleted: { label: t("Deleted"), tone: "slate" },
   unknown: { label: t("Unknown status"), tone: "neutral" },
 };
 
 const taskVerdict: Record<VerifiedOutcome["verdict"], StatusMeta> = {
-  solved: { label: t("Task solved"), tone: "green" },
+  solved: { label: t("Task completed"), tone: "green" },
   unsolved: { label: t("Unsolved"), tone: "red" },
   unknown: { label: t("Unknown verdict"), tone: "neutral" },
 };

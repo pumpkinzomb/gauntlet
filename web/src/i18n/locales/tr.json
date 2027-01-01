@@ -3144,8 +3144,12 @@
   "A whole number from 1 to {max}. Leave blank for a token that never expires.": "1 ile {max} arasında bir tam sayı. Süresi hiç dolmayan bir token için boş bırakın.",
   "API token created": "API token'ı oluşturuldu",
   "Copy this now — it will not be shown again": "Şimdi kopyalayın — bir daha gösterilmeyecek",
-  "Task solved": "Çözüldü",
+  "Task completed": "Tamamlandı",
+  "Task ended": "Sona erdi",
+  "Cancelled": "İptal edildi",
+  "Task running": "Devam ediyor",
   "Unsolved": "Çözülmedi",
+  "Unknown status": "Bilinmeyen durum",
   "Unknown verdict": "Sonuç bilinmiyor",
   "I have copied the token": "Token'ı kopyaladım"
 }

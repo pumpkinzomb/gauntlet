@@ -238,8 +238,8 @@ const STATUS_OPTIONS: { value: TaskDisplayStatus; label: string }[] = [
   { value: "queued", label: t("Queued") },
   { value: "running", label: t("Task running") },
   { value: "paused", label: t("Paused") },
-  { value: "done", label: t("Done") },
-  { value: "failed", label: t("Stopped or failed") },
+  { value: "done", label: taskDisplayStatusMeta("done").label },
+  { value: "failed", label: taskDisplayStatusMeta("failed").label },
   { value: "deadline_timeout", label: t("Timed out") },
   { value: "budget_exhausted", label: t("Budget exhausted") },
   { value: "cancelled", label: t("Cancelled") },
@@ -1297,7 +1297,6 @@ const TaskRow = React.memo(function TaskRow({
   selected: boolean;
   onSelectedChange: (id: string, checked: boolean) => void;
 }) {
-  const lifecycle = taskDisplayStatus(task);
   const outcome = task.verified_outcome;
   return (
     <TableRow className="group border-border/60" data-state={selected ? "selected" : undefined}>
@@ -1320,12 +1319,9 @@ const TaskRow = React.memo(function TaskRow({
       </TableCell>
       <TableCell>
         {outcome ? (
-          <div className="flex flex-col items-start gap-0.5">
-            <StatusBadge domain="taskVerdict" value={outcome.verdict} dot />
-            <span className="text-muted-foreground text-xs">{taskDisplayStatusMeta(lifecycle).label}</span>
-          </div>
+          <StatusBadge domain="taskVerdict" value={outcome.verdict} dot />
         ) : (
-          <StatusBadge domain="taskDisplay" value={lifecycle} dot />
+          <StatusBadge domain="taskDisplay" value={task.status} dot />
         )}
       </TableCell>
       <TableCell className="hidden max-w-40 text-muted-foreground lg:table-cell">

@@ -3144,8 +3144,12 @@
   "A whole number from 1 to {max}. Leave blank for a token that never expires.": "Un nombre entier de 1 à {max}. Laissez vide pour un token qui n’expire jamais.",
   "API token created": "Token d’API créé",
   "Copy this now — it will not be shown again": "Copiez-le maintenant : il ne sera plus affiché",
-  "Task solved": "Résolue",
+  "Task completed": "Réussie",
+  "Task ended": "Terminée",
+  "Cancelled": "Annulée",
+  "Task running": "En cours",
   "Unsolved": "Non résolue",
+  "Unknown status": "Statut inconnu",
   "Unknown verdict": "Verdict inconnu",
   "I have copied the token": "J’ai copié le token"
 }

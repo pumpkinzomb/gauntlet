@@ -3144,8 +3144,12 @@
   "A whole number from 1 to {max}. Leave blank for a token that never expires.": "1 到 {max} 的整数。留空则 Token 永不过期。",
   "API token created": "API Token 已创建",
   "Copy this now — it will not be shown again": "请立即复制，之后不会再次显示",
-  "Task solved": "已解决",
+  "Task completed": "已完成",
+  "Task ended": "已结束",
+  "Cancelled": "已取消",
+  "Task running": "进行中",
   "Unsolved": "未解决",
+  "Unknown status": "状态未知",
   "Unknown verdict": "判定未知",
   "I have copied the token": "我已复制 Token"
 }
