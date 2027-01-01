@@ -858,6 +858,7 @@
   "e.g. x-session-id (empty = not sent)": "예: x-session-id(비워 두면 전송 안 함)",
   "Each request is decided on its own; one that cannot be decided stays pending and is listed.": "각 요청은 개별적으로 결정됩니다. 결정할 수 없는 요청은 대기 상태로 남아 목록에 표시됩니다.",
   "Earlier history": "이전 기록",
+  "Early-stopped": "조기종료",
   "earlier Q&A summarized": "이전 질의응답 요약됨",
   "Edit": "편집",
   "Edit {key}": "{key} 편집",

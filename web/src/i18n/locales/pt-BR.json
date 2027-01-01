@@ -856,6 +856,7 @@
   "e.g. x-session-id (empty = not sent)": "por exemplo, x-session-id (vazio = não enviado)",
   "Each request is decided on its own; one that cannot be decided stays pending and is listed.": "Cada solicitação é decidida individualmente; a que não pode ser decidida permanece pendente e é listada.",
   "Earlier history": "Histórico anterior",
+  "Early-stopped": "Interrompida antecipadamente",
   "earlier Q&A summarized": "Perguntas e respostas anteriores resumidas",
   "Edit": "Editar",
   "Edit {key}": "Editar {key}",

@@ -856,6 +856,7 @@
   "e.g. x-session-id (empty = not sent)": "ví dụ x-session-id (trống = không gửi)",
   "Each request is decided on its own; one that cannot be decided stays pending and is listed.": "Mỗi yêu cầu được quyết định riêng; yêu cầu nào không quyết định được sẽ giữ trạng thái chờ và được liệt kê.",
   "Earlier history": "Lịch sử trước đó",
+  "Early-stopped": "Đã dừng sớm",
   "earlier Q&A summarized": "đã tóm tắt phần hỏi đáp trước đó",
   "Edit": "Chỉnh sửa",
   "Edit {key}": "Sửa {key}",

@@ -856,6 +856,7 @@
   "e.g. x-session-id (empty = not sent)": "如 x-session-id（留空=不傳送）",
   "Each request is decided on its own; one that cannot be decided stays pending and is listed.": "每個請求獨立決策；無法完成決策的請求將保持待處理狀態並列出。",
   "Earlier history": "更早歷史",
+  "Early-stopped": "已提前停止",
   "earlier Q&A summarized": "含早期問答摘要",
   "Edit": "編輯",
   "Edit {key}": "編輯 {key}",

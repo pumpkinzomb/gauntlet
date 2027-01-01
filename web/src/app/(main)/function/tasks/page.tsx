@@ -241,6 +241,7 @@ const STATUS_OPTIONS: { value: TaskDisplayStatus; label: string }[] = [
   { value: "running", label: t("Task running") },
   { value: "paused", label: t("Paused") },
   { value: "done", label: taskDisplayStatusMeta("done").label },
+  { value: "early_stopped", label: taskDisplayStatusMeta("early_stopped").label },
   { value: "failed", label: taskDisplayStatusMeta("failed").label },
   { value: "deadline_timeout", label: t("Timed out") },
   { value: "budget_exhausted", label: t("Budget exhausted") },
