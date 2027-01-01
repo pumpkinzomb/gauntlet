@@ -1101,6 +1101,8 @@
   "Goal": "Objetivo",
   "Goal management": "Gestión de objetivos",
   "goal met": "objetivo cumplido",
+  "Agent score": "Puntuación del agente",
+  "Oracle score": "Puntuación del oráculo",
   "Goals met (agent-reported)": "Objetivos cumplidos (según el agente)",
   "Goal: {message}": "Objetivo: {message}",
   "Goals the task needs to achieve": "Objetivos que la tarea debe lograr",

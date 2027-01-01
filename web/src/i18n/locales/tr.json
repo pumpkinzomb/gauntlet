@@ -1101,6 +1101,8 @@
   "Goal": "Hedef",
   "Goal management": "Hedef yönetimi",
   "goal met": "hedefe ulaşıldı",
+  "Agent score": "Ajan puanı",
+  "Oracle score": "Oracle puanı",
   "Goals met (agent-reported)": "Ulaşılan hedefler (ajan beyanı)",
   "Goal: {message}": "Hedef: {message}",
   "Goals the task needs to achieve": "Görevin ulaşması gereken hedefler",

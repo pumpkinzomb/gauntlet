@@ -1103,6 +1103,8 @@
   "Goal": "목표",
   "Goal management": "목표 관리",
   "goal met": "목표 달성",
+  "Agent score": "에이전트 채점",
+  "Oracle score": "오라클 채점",
   "Goals met (agent-reported)": "목표 달성 (에이전트 자가보고)",
   "Goal: {message}": "목표: {message}",
   "Goals the task needs to achieve": "작업이 달성해야 하는 목표",

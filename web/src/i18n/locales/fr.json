@@ -1101,6 +1101,8 @@
   "Goal": "Objectif",
   "Goal management": "Gestion des objectifs",
   "goal met": "objectif atteint",
+  "Agent score": "Score de l’agent",
+  "Oracle score": "Score de l’oracle",
   "Goals met (agent-reported)": "Objectifs atteints (selon l’agent)",
   "Goal: {message}": "Objectif : {message}",
   "Goals the task needs to achieve": "Objectifs que la tâche doit atteindre",

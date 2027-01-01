@@ -274,13 +274,19 @@ function taskControlAction(status: TaskStatus): "pause" | "resume" | null {
   return null;
 }
 
-type TaskSortField = "id" | "created" | "duration" | "status";
+type TaskSortField = "id" | "created" | "duration" | "status" | "oracle";
 
-const TASK_SORT_FIELDS: readonly TaskSortField[] = ["id", "created", "duration", "status"];
+const TASK_SORT_FIELDS: readonly TaskSortField[] = ["id", "created", "duration", "status", "oracle"];
 const TASK_SORT_PREFERENCE_KEY = "artex_task_list_sort";
 const TASK_FILTER_PREFERENCE_KEY = "artex_task_list_filters";
 
 const TASK_STATUS_RANK = new Map(STATUS_OPTIONS.map((option, index) => [option.value, index]));
+
+const ORACLE_RANK = { solved: 3, unsolved: 2, unknown: 1 };
+
+function oracleRank(task: Task): number {
+  return task.verified_outcome ? ORACLE_RANK[task.verified_outcome.verdict] : 0;
+}
 
 function taskIsPinned(task: Task): boolean {
   return task.pinned ?? Boolean(task.pinned_at);
@@ -311,6 +317,9 @@ function compareTasks(left: Task, right: Task, field: TaskSortField, direction: 
       break;
     case "duration":
       compared = taskDuration(left, nowSec) - taskDuration(right, nowSec);
+      break;
+    case "oracle":
+      compared = oracleRank(left) - oracleRank(right);
       break;
     case "status":
       compared =
@@ -1046,11 +1055,18 @@ function TasksPageInner() {
                       direction={sortDirection}
                       onSort={sortTasksBy}
                     />
+                    <TableHead className="text-center" title={t("Goals met (agent-reported)")}>
+                      {t("Agent score")}
+                    </TableHead>
+                    <SortableTaskHead
+                      field="oracle"
+                      label={t("Oracle score")}
+                      activeField={sortField}
+                      direction={sortDirection}
+                      onSort={sortTasksBy}
+                    />
                     <TableHead className="hidden lg:table-cell">{t("Description")}</TableHead>
                     <TableHead className="hidden 2xl:table-cell">{t("Goal")}</TableHead>
-                    <TableHead className="max-w-40 whitespace-normal text-center">
-                      {t("Goals met (agent-reported)")}
-                    </TableHead>
                     <TableHead className="text-center" title={t("Critical / High / Medium / Low")}>
                       {t("Findings")} <span className="font-normal text-muted-foreground">{t("C/H/M/L")}</span>
                     </TableHead>
@@ -1313,7 +1329,17 @@ const TaskRow = React.memo(function TaskRow({
         </div>
       </TableCell>
       <TableCell>
-        <TaskStatusBadge task={task} dot />
+        <StatusBadge domain="taskDisplay" value={taskDisplayStatus(task)} dot />
+      </TableCell>
+      <TableCell className="text-center text-muted-foreground text-xs tabular-nums">
+        {task.goals_total && task.goals_total > 0 ? `${task.goals_met ?? 0}/${task.goals_total}` : "—"}
+      </TableCell>
+      <TableCell>
+        {task.verified_outcome ? (
+          <StatusBadge domain="taskVerdict" value={task.verified_outcome.verdict} />
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
       </TableCell>
       <TableCell className="hidden max-w-40 text-muted-foreground lg:table-cell">
         <Link
@@ -1326,13 +1352,6 @@ const TaskRow = React.memo(function TaskRow({
       </TableCell>
       <TableCell className="hidden max-w-40 truncate text-muted-foreground 2xl:table-cell" title={task.goal}>
         {task.goal}
-      </TableCell>
-      <TableCell className="text-center text-muted-foreground text-xs tabular-nums">
-        {typeof task.goals_total === "number" && task.goals_total > 0 ? (
-          `${task.goals_met}/${task.goals_total}`
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        )}
       </TableCell>
       <TableCell className="text-center text-xs tabular-nums">
         {(() => {

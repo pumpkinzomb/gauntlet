@@ -1101,6 +1101,8 @@
   "Goal": "Mục tiêu",
   "Goal management": "Quản lý mục tiêu",
   "goal met": "đã đạt mục tiêu",
+  "Agent score": "Điểm của agent",
+  "Oracle score": "Điểm của oracle",
   "Goals met (agent-reported)": "Mục tiêu đã đạt (agent tự báo cáo)",
   "Goal: {message}": "Mục tiêu: {message}",
   "Goals the task needs to achieve": "Các mục tiêu tác vụ cần đạt",

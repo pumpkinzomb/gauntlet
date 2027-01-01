@@ -10,14 +10,12 @@ import { type Metric, MetricStrip } from "@/components/metric-strip";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/panel";
 import { StatusText } from "@/components/status-text";
-import { TaskStatusText } from "@/components/task-status";
-import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatTokens } from "@/lib/format";
 import { setVisibleInterval } from "@/lib/polling";
-import { httpStatusTone } from "@/lib/status";
+import { httpStatusTone, taskDisplayStatus } from "@/lib/status";
 import type { Activity, FindingStatus, Severity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useActiveCompany } from "@/stores/company/company-store";
@@ -475,10 +473,11 @@ export default function DashboardPage() {
               <TableRow>
                 <TableHead>{t("Task")}</TableHead>
                 <TableHead>{t("Status")}</TableHead>
-                <TableHead className="w-28 max-md:hidden">{t("Engine")}</TableHead>
-                <TableHead className="w-36 whitespace-normal max-sm:hidden">
-                  {t("Goals met (agent-reported)")}
+                <TableHead className="w-24 whitespace-normal max-sm:hidden" title={t("Goals met (agent-reported)")}>
+                  {t("Agent score")}
                 </TableHead>
+                <TableHead className="w-32 whitespace-normal">{t("Oracle score")}</TableHead>
+                <TableHead className="w-28 max-md:hidden">{t("Engine")}</TableHead>
                 <TableHead className="w-24 text-end max-md:hidden">{t("In flight")}</TableHead>
                 <TableHead className="w-28 text-end max-lg:hidden">{t("Last activity")}</TableHead>
               </TableRow>
@@ -497,27 +496,24 @@ export default function DashboardPage() {
                     </Link>
                   </TableCell>
                   <TableCell>
-                    <TaskStatusText task={task} />
+                    <StatusText domain="taskDisplay" value={taskDisplayStatus(task)} />
                   </TableCell>
-                  <TableCell className="max-md:hidden">
-                    <StatusText domain="engine" value={task.engine_mode ?? "idle"} />
+                  <TableCell className="text-muted-foreground text-xs max-sm:hidden">
+                    {task.goals_total ? `${task.goals_met ?? 0}/${task.goals_total}` : "—"}
                   </TableCell>
-                  <TableCell className="max-sm:hidden">
-                    {task.goals_total ? (
-                      <div className="flex items-center gap-2">
-                        {!task.verified_outcome && (
-                          <Progress
-                            value={Math.round(((task.goals_met ?? 0) / task.goals_total) * 100)}
-                            className="w-14"
-                          />
-                        )}
-                        <span className="text-muted-foreground text-xs">
-                          {task.goals_met ?? 0}/{task.goals_total}
-                        </span>
-                      </div>
+                  <TableCell>
+                    {task.verified_outcome ? (
+                      <StatusText
+                        domain="taskVerdict"
+                        value={task.verified_outcome.verdict}
+                        className="whitespace-normal"
+                      />
                     ) : (
                       <span className="text-muted-foreground">—</span>
                     )}
+                  </TableCell>
+                  <TableCell className="max-md:hidden">
+                    <StatusText domain="engine" value={task.engine_mode ?? "idle"} />
                   </TableCell>
                   <TableCell className="text-end max-md:hidden">
                     {task.in_flight ? task.in_flight : <span className="text-muted-foreground">—</span>}

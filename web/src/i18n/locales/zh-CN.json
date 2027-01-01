@@ -1101,6 +1101,8 @@
   "Goal": "目标",
   "Goal management": "目标管理",
   "goal met": "目标达成",
+  "Agent score": "智能体评分",
+  "Oracle score": "预言机评分",
   "Goals met (agent-reported)": "已达成目标（智能体自报）",
   "Goal: {message}": "目标：{message}",
   "Goals the task needs to achieve": "任务需要达成的目标",

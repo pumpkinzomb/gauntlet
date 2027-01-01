@@ -9,7 +9,6 @@ import {
   ArchiveIcon,
   ArrowLeftIcon,
   BrainIcon,
-  CheckIcon,
   CircleAlertIcon,
   FolderOpenIcon,
   PauseIcon,
@@ -20,7 +19,7 @@ import { toast } from "sonner";
 import { DreamerSettings } from "@/components/dreamer-settings";
 import { StatusText } from "@/components/status-text";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
-import { TaskStatusBadge, TaskStatusText } from "@/components/task-status";
+import { TaskStatusBadge } from "@/components/task-status";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -52,7 +51,7 @@ import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatTokens } from "@/lib/format";
 import { setVisibleInterval } from "@/lib/polling";
-import { isTerminalTaskStatus, statusMeta } from "@/lib/status";
+import { isTerminalTaskStatus, statusMeta, taskDisplayStatus } from "@/lib/status";
 import type { LLMProfile, Task } from "@/lib/types";
 
 import { ScopeApprovalBanner } from "./_components/scope-approval-banner";
@@ -448,7 +447,6 @@ function TaskDetailInner() {
     );
   }
 
-  const completed = task.status === "done";
   const terminal = isTerminalTaskStatus(task.status);
   const archiveLifecycleEligible = terminal || paused || task.status === "paused";
   const canArchive = archiveLifecycleEligible && !task.archive_blocked_by_task_id;
@@ -472,10 +470,8 @@ function TaskDetailInner() {
   let controlLabel = t("Pause");
   if (terminal) {
     controlVariant = "secondary";
-    // The check mark reads as success; show it only for a genuinely completed
-    // task. Failed, timed-out and operator-cancelled endings get no icon.
-    controlIcon = completed ? <CheckIcon data-icon="inline-start" /> : null;
-    controlLabel = completed ? t("Completed") : t("Ended");
+    controlIcon = null;
+    controlLabel = t("Ended");
   } else if (paused) {
     controlVariant = "default";
     controlIcon = <PlayIcon data-icon="inline-start" />;
@@ -517,7 +513,11 @@ function TaskDetailInner() {
           </code>
           <Separator orientation="vertical" className="mx-1 hidden h-4 sm:block" />
           <TaskLLMControl task={task} profiles={profiles} onUpdated={load} />
-          {terminal ? <TaskStatusText task={task} /> : <StatusText domain="engine" value={engineMode} />}
+          {terminal ? (
+            <StatusText domain="taskDisplay" value={taskDisplayStatus(task)} />
+          ) : (
+            <StatusText domain="engine" value={engineMode} />
+          )}
           {planning && (
             <>
               <Tooltip>

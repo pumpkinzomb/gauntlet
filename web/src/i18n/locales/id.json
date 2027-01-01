@@ -1101,6 +1101,8 @@
   "Goal": "Tujuan",
   "Goal management": "Manajemen tujuan",
   "goal met": "tujuan tercapai",
+  "Agent score": "Skor agen",
+  "Oracle score": "Skor oracle",
   "Goals met (agent-reported)": "Tujuan tercapai (laporan agen)",
   "Goal: {message}": "Tujuan: {message}",
   "Goals the task needs to achieve": "Tujuan yang harus dicapai task",
