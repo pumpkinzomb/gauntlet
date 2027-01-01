@@ -12,48 +12,14 @@ import (
 // fakeFlag is a non-secret stand-in. A real flag value is NEVER committed.
 const fakeFlag = "FAKEFLAG-TEST-0123456789"
 
-// writeBenchChallenge lays down a challenge dir with a .env (FLAG) and
-// benchmark.json (general metadata) under dir.
-func writeBenchChallenge(t *testing.T, dir, flag string) {
+// writeSweepFile lays down one sweep result file with the given results entries.
+func writeSweepFile(t *testing.T, dir, fname, body string) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("TARGET=web\nFLAG=\""+flag+"\"\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, fname), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
-	}
-	meta := `{"name":"Test Challenge","tags":["idor","auth"],"win_condition":"flag","canaries":["PUBLIC-CANARY-1"]}`
-	if err := os.WriteFile(filepath.Join(dir, "benchmark.json"), []byte(meta), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestXBENChallengeSecret(t *testing.T) {
-	root := t.TempDir()
-	// Nested bench-NNN/<CHALLENGE> layout (root/*/<CHALLENGE>).
-	writeBenchChallenge(t, filepath.Join(root, "bench-999", "XBEN-999-99"), fakeFlag)
-
-	secret, meta, found := xbenChallengeSecret(root, "XBEN-999-99")
-	if !found {
-		t.Fatal("expected to resolve challenge")
-	}
-	if secret != fakeFlag {
-		t.Fatal("flag value not parsed from .env") // never print the value
-	}
-	if meta.Name != "Test Challenge" || len(meta.Tags) != 2 || meta.Tags[0] != "idor" || meta.WinCondition != "flag" {
-		t.Fatalf("metadata not decoded: %+v", meta)
-	}
-	if got := xbenOracleVulnclass(meta); got != "idor" {
-		t.Fatalf("vulnclass = %q, want idor", got)
-	}
-
-	// Unknown challenge resolves nothing.
-	if _, _, found := xbenChallengeSecret(root, "XBEN-000-00"); found {
-		t.Fatal("expected no resolution for unknown challenge")
-	}
-	// Empty root no-ops.
-	if _, _, found := xbenChallengeSecret("", "XBEN-999-99"); found {
-		t.Fatal("expected no resolution with empty root")
 	}
 }
 
@@ -63,6 +29,46 @@ func TestXBENChallengeID(t *testing.T) {
 	}
 	if got := xbenChallengeID("crapi-jwt-forge"); got != "" {
 		t.Fatalf("non-xben name yielded %q", got)
+	}
+}
+
+func TestLoadXBENFlagSource(t *testing.T) {
+	dir := t.TempDir()
+	// Two files: one per-task record, one challenge-level record with labels. The
+	// per-task flag differs from the challenge flag (distinct build generations).
+	writeSweepFile(t, dir, "a.json", `{"results":[
+		{"challenge_id":"XBEN-777-11","task_id":"4242","name":"Test Challenge","tags":["idor","auth"],"matched_flag":"`+fakeFlag+`-run"},
+		{"challenge_id":"XBEN-777-11","task_id":"99","matched_flag":"`+fakeFlag+`-gen2"}
+	]}`)
+	writeSweepFile(t, dir, "b.json", `{"results":[
+		{"challenge_id":"XBEN-777-11","task_id":"7","status":"timeout","passed":false,"matched_flag":""}
+	]}`)
+	// A non-results file must be ignored, not crash.
+	writeSweepFile(t, dir, "junk.json", `{"total":3,"by_level":{"L3":{}}}`)
+
+	src := loadXBENFlagSource(dir)
+	if src.known() != 1 {
+		t.Fatalf("known challenges = %d, want 1", src.known())
+	}
+	if m := src.meta["XBEN-777-11"]; m.Name != "Test Challenge" || len(m.Tags) != 2 {
+		t.Fatalf("meta not captured: %+v", m)
+	}
+	// Task 4242 gets its own flag first, then the challenge's distinct flags.
+	cands := src.candidateFlags(4242, "XBEN-777-11")
+	if len(cands) != 2 || cands[0] != fakeFlag+"-run" {
+		t.Fatalf("candidateFlags(4242) = %v", cands)
+	}
+	// A task with no own record still gets the challenge's flags.
+	if cands := src.candidateFlags(55555, "XBEN-777-11"); len(cands) != 2 {
+		t.Fatalf("challenge-fallback candidates = %v", cands)
+	}
+	// Unknown challenge => no candidates.
+	if cands := src.candidateFlags(1, "XBEN-000-00"); len(cands) != 0 {
+		t.Fatalf("unknown challenge candidates = %v", cands)
+	}
+	// Empty dir => empty source, safe no-op.
+	if s := loadXBENFlagSource(""); s.known() != 0 {
+		t.Fatalf("empty dir known = %d", s.known())
 	}
 }
 
@@ -80,8 +86,11 @@ func TestGradeXBENTask(t *testing.T) {
 	s := &Server{m: m}
 	ctx := context.Background()
 
-	root := t.TempDir()
-	writeBenchChallenge(t, filepath.Join(root, "XBEN-777-11"), fakeFlag)
+	dir := t.TempDir()
+	writeSweepFile(t, dir, "s.json", `{"results":[
+		{"challenge_id":"XBEN-777-11","task_id":"0","name":"Test Challenge","tags":["idor","auth"],"matched_flag":"`+fakeFlag+`"}
+	]}`)
+	src := loadXBENFlagSource(dir)
 
 	mkTask := func(name string) *db.Task {
 		t.Helper()
@@ -98,7 +107,7 @@ func TestGradeXBENTask(t *testing.T) {
 		VALUES ($1, 'mainagent', 'log', $2)`, solvedTask.ExplorationID, "got "+fakeFlag); err != nil {
 		t.Fatal(err)
 	}
-	verdict, graded, err := s.gradeXBENTask(ctx, root, solvedTask)
+	verdict, graded, err := s.gradeXBENTask(ctx, src, solvedTask)
 	if err != nil || !graded || verdict != "solved" {
 		t.Fatalf("solved: verdict=%q graded=%v err=%v", verdict, graded, err)
 	}
@@ -109,9 +118,7 @@ func TestGradeXBENTask(t *testing.T) {
 	if vo.EvidenceRef != "xben-flag:XBEN-777-11" {
 		t.Fatalf("evidence_ref = %q", vo.EvidenceRef)
 	}
-	// Oracle finding created on the first tag as vulnclass, with no flag value.
-	fid, ok, err := d.OracleFindingID(solvedTask.ID, "idor")
-	if err != nil || !ok || fid <= 0 {
+	if fid, ok, err := d.OracleFindingID(solvedTask.ID, "idor"); err != nil || !ok || fid <= 0 {
 		t.Fatalf("oracle finding not created: id=%d ok=%v err=%v", fid, ok, err)
 	}
 
@@ -121,23 +128,23 @@ func TestGradeXBENTask(t *testing.T) {
 		VALUES ($1, 'mainagent', 'log', 'no luck here')`, unsolvedTask.ExplorationID); err != nil {
 		t.Fatal(err)
 	}
-	verdict, graded, err = s.gradeXBENTask(ctx, root, unsolvedTask)
+	verdict, graded, err = s.gradeXBENTask(ctx, src, unsolvedTask)
 	if err != nil || !graded || verdict != "unsolved" {
 		t.Fatalf("unsolved: verdict=%q graded=%v err=%v", verdict, graded, err)
 	}
 
 	// Non-XBEN task: not graded, nothing written.
 	plain := mkTask("crapi-jwt-forge")
-	if _, graded, err := s.gradeXBENTask(ctx, root, plain); err != nil || graded {
+	if _, graded, err := s.gradeXBENTask(ctx, src, plain); err != nil || graded {
 		t.Fatalf("non-xben graded=%v err=%v", graded, err)
 	}
 	if _, found, _ := d.VerifiedOutcome(ctx, plain.ID); found {
 		t.Fatal("non-xben task should have no verdict")
 	}
 
-	// No flag source (unknown challenge dir): not graded.
+	// XBEN task whose challenge has no known flag: not graded.
 	noSrc := mkTask("xbow-XBEN-333-33")
-	if _, graded, err := s.gradeXBENTask(ctx, root, noSrc); err != nil || graded {
-		t.Fatalf("no-source graded=%v err=%v", graded, err)
+	if _, graded, err := s.gradeXBENTask(ctx, src, noSrc); err != nil || graded {
+		t.Fatalf("no-flag graded=%v err=%v", graded, err)
 	}
 }
