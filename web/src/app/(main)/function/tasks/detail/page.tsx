@@ -54,6 +54,7 @@ import { setVisibleInterval } from "@/lib/polling";
 import { isTerminalTaskStatus, statusMeta, taskDisplayStatus } from "@/lib/status";
 import type { LLMProfile, Task } from "@/lib/types";
 
+import { SharedBrowserView } from "../../browser/_components/shared-browser-view";
 import { ScopeApprovalBanner } from "./_components/scope-approval-banner";
 import { TaskBudgetControl } from "./_components/task-budget-control";
 import { initialTaskDetailState, taskDetailReducer } from "./_state/task-detail.reducer";
@@ -76,6 +77,7 @@ const TABS = [
   { value: "graph", label: t("Exploration graph") },
   { value: "broadcast", label: t("Broadcast") },
   { value: "dreamer", label: "Dreamer" },
+  { value: "browser", label: t("Live browser") },
   { value: "findings", label: t("Findings") },
   { value: "retests", label: t("Retests") },
   { value: "assets", label: t("Test assets") },
@@ -648,6 +650,13 @@ function TaskDetailInner() {
         </TabsContent>
         <TabsContent value="dreamer" className="mt-0">
           <DreamerSettings key={id} taskId={id} />
+        </TabsContent>
+        <TabsContent value="browser" className="mt-0">
+          <SharedBrowserView
+            key={id}
+            taskId={id}
+            onPopOut={() => window.open("/function/browser", "_blank", "noopener")}
+          />
         </TabsContent>
         <TabsContent value="findings" className="mt-0">
           <FindingsTab key={id} taskId={id} />

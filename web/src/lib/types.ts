@@ -2218,6 +2218,10 @@ export interface SharedBrowserStatus {
   operator: boolean;
   // Label of the agent run driving the browser, empty when idle.
   agent: string;
+  // The id of the task whose run holds the lease now, or "" when the lease is
+  // unheld or held by a non-task (chat) run. Authoritative: the live view binds
+  // its stream and take-over controls to the task that matches this id.
+  lease_task_id: string;
   profile_scope?: string;
   captcha?: { kind: string; url: string; since: string };
   width: number;

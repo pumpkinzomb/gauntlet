@@ -126,20 +126,46 @@ func (l sbLease) activeLocked(now time.Time) bool {
 	return l.holder != "" && (now.Sub(l.last) < sharedBrowserLeaseIdle || now.Before(l.hold))
 }
 
+// leaseTaskID extracts the task id from a lease holder. Holders are minted by
+// browserRunHolder: task runs look like "t<id>/i<intent>" or "t<id>/<agent>",
+// while chat and ad-hoc runs look like "chat/..." or "run/...". It returns the
+// decimal task id for a task holder, else "" (no task is bound to the lease).
+func leaseTaskID(holder string) string {
+	rest, ok := strings.CutPrefix(holder, "t")
+	if !ok {
+		return ""
+	}
+	id, _, ok := strings.Cut(rest, "/")
+	if !ok || id == "" {
+		return ""
+	}
+	for i := 0; i < len(id); i++ {
+		if id[i] < '0' || id[i] > '9' {
+			return ""
+		}
+	}
+	return id
+}
+
 // SharedBrowserStatus is the state the live view shows.
 type SharedBrowserStatus struct {
-	Enabled      bool       `json:"enabled"`
-	Headed       bool       `json:"headed"`
-	Running      bool       `json:"running"`
-	Error        string     `json:"error,omitempty"`
-	ProfileScope string     `json:"profile_scope,omitempty"`
-	Tabs         []sbPage   `json:"tabs"`
-	Viewed       string     `json:"viewed"`
-	Operator     bool       `json:"operator"` // the operator holds control
-	Agent        string     `json:"agent"`    // label of the agent run holding the lease, when active
-	Captcha      *sbCaptcha `json:"captcha,omitempty"`
-	Width        int        `json:"width"`
-	Height       int        `json:"height"`
+	Enabled      bool     `json:"enabled"`
+	Headed       bool     `json:"headed"`
+	Running      bool     `json:"running"`
+	Error        string   `json:"error,omitempty"`
+	ProfileScope string   `json:"profile_scope,omitempty"`
+	Tabs         []sbPage `json:"tabs"`
+	Viewed       string   `json:"viewed"`
+	Operator     bool     `json:"operator"` // the operator holds control
+	Agent        string   `json:"agent"`    // label of the agent run holding the lease, when active
+	// LeaseTaskID is the task id of the agent run that holds the lease now, or ""
+	// when the lease is unheld or held by a non-task run (a chat session). The
+	// live view uses it to bind the stream to one task; it is the authoritative
+	// active-lease task id, parsed from the lease holder (see browserRunHolder).
+	LeaseTaskID string     `json:"lease_task_id"`
+	Captcha     *sbCaptcha `json:"captcha,omitempty"`
+	Width       int        `json:"width"`
+	Height      int        `json:"height"`
 }
 
 // sharedBrowser owns the Chromium process, the DevTools connection, the
@@ -177,8 +203,12 @@ type sharedBrowser struct {
 	operator      bool
 	operatorSince time.Time
 	lease         sbLease
-	acks          map[string]time.Time // holder → time of its last ask_operator call
-	captcha       map[string]sbCaptcha // target id → detected human check
+	// lastLeaseHolder is the active lease holder observed last, used to drop the
+	// cached frame whenever ownership changes (a new run takes over, the lease is
+	// released, or it expires) so a new subscriber never sees a prior lease's frame.
+	lastLeaseHolder string
+	acks            map[string]time.Time // holder → time of its last ask_operator call
+	captcha         map[string]sbCaptcha // target id → detected human check
 }
 
 func newSharedBrowser(parent context.Context, cfg sharedBrowserConfig) *sharedBrowser {
@@ -704,6 +734,7 @@ func (b *sharedBrowser) watch(cmd *exec.Cmd, conn *cdpConn, exited <-chan struct
 		b.sessions = map[string]string{}
 		b.captcha = map[string]sbCaptcha{}
 		b.viewed, b.castSess = "", ""
+		b.last = nil
 		b.operator = false
 		b.operatorSince = time.Time{}
 		if b.parent.Err() == nil {
@@ -865,9 +896,13 @@ func (b *sharedBrowser) onEvent(method, sessionID string, params json.RawMessage
 		if !current {
 			return
 		}
-		ev, _ := json.Marshal(map[string]any{"type": "frame", "data": p.Data,
-			"width": p.Metadata.DeviceWidth, "height": p.Metadata.DeviceHeight})
 		b.mu.Lock()
+		leaseTask := ""
+		if b.lease.activeLocked(b.now()) {
+			leaseTask = leaseTaskID(b.lease.holder)
+		}
+		ev, _ := json.Marshal(map[string]any{"type": "frame", "data": p.Data,
+			"width": p.Metadata.DeviceWidth, "height": p.Metadata.DeviceHeight, "lease_task_id": leaseTask})
 		b.last = ev
 		b.mu.Unlock()
 		b.publish(ev)
@@ -921,6 +956,7 @@ func (b *sharedBrowser) Subscribe() (<-chan []byte, func()) {
 	ch := make(chan []byte, 8)
 	b.mu.Lock()
 	b.subs[ch] = struct{}{}
+	b.syncLeaseFrameLocked(b.now()) // never replay a prior lease's frame to a new subscriber
 	last := b.last
 	b.mu.Unlock()
 	if st, err := json.Marshal(map[string]any{"type": "status", "status": b.Status()}); err == nil {
@@ -1004,11 +1040,28 @@ func (b *sharedBrowser) refreshScreencast() {
 	})
 }
 
+// syncLeaseFrameLocked drops the cached frame whenever the active lease holder
+// changes since it was last observed — a new run taking over, the lease being
+// released, or it expiring (the passive, event-less transition). It keeps the
+// cached frame a new subscriber first receives bound to the current lease, so a
+// frame from a previous lease is never replayed. The caller holds b.mu.
+func (b *sharedBrowser) syncLeaseFrameLocked(now time.Time) {
+	active := ""
+	if b.lease.activeLocked(now) {
+		active = b.lease.holder
+	}
+	if active != b.lastLeaseHolder {
+		b.lastLeaseHolder = active
+		b.last = nil
+	}
+}
+
 // Status is the snapshot the live view renders.
 func (b *sharedBrowser) Status() SharedBrowserStatus {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := b.now()
+	b.syncLeaseFrameLocked(now)
 	st := SharedBrowserStatus{Enabled: true, Headed: b.cfg.Headed, Running: b.conn != nil, Error: b.lastErr, ProfileScope: b.profileScope, Viewed: b.viewed,
 		Operator: b.operatorActiveLocked(now), Width: sharedBrowserWidth, Height: sharedBrowserHeight, Tabs: []sbPage{}}
 	for _, p := range b.pages {
@@ -1017,6 +1070,7 @@ func (b *sharedBrowser) Status() SharedBrowserStatus {
 	sort.Slice(st.Tabs, func(i, j int) bool { return st.Tabs[i].created.Before(st.Tabs[j].created) })
 	if b.lease.activeLocked(now) {
 		st.Agent = b.lease.label
+		st.LeaseTaskID = leaseTaskID(b.lease.holder)
 	}
 	if c, ok := b.captcha[b.viewed]; ok {
 		cc := c
@@ -1293,6 +1347,7 @@ func (b *sharedBrowser) AgentGate(ctx context.Context, holder, label, tool strin
 		return fmt.Sprintf("The shared browser is in use by another agent run (%s). Continue with work that does not need the browser and try again in a minute or two; do not loop on this call.", other)
 	}
 	b.lease = sbLease{holder: holder, label: label, last: now}
+	b.syncLeaseFrameLocked(now) // a handover drops the previous holder's cached frame
 	b.mu.Unlock()
 
 	if browserToolIsReadOnly(tool) {
@@ -1320,6 +1375,7 @@ func (b *sharedBrowser) AgentDone(holder string) {
 	changed := b.lease.holder == holder && !b.now().Before(b.lease.hold)
 	if changed {
 		b.lease = sbLease{}
+		b.syncLeaseFrameLocked(b.now()) // release drops this run's cached frame
 	}
 	// acks survive the run: ask_operator pauses the intent, which ends this run,
 	// and the resumed run (same holder) must still see that the operator was asked.
@@ -1343,6 +1399,7 @@ func (b *sharedBrowser) NoteAsk(holder string) {
 	if b.conn != nil && (b.lease.holder == holder || !b.lease.activeLocked(now)) {
 		b.lease.holder = holder
 		b.lease.hold = now.Add(b.operatorLockTimeout())
+		b.syncLeaseFrameLocked(now)
 	}
 	b.mu.Unlock()
 }

@@ -547,6 +547,126 @@ func TestCaptchaBlocksActingToolsUntilAsked(t *testing.T) {
 	}
 }
 
+func TestLeaseTaskID(t *testing.T) {
+	cases := map[string]string{
+		"t7/i42":    "7",   // worker intent
+		"t123/i1":   "123", // multi-digit task
+		"t7/worker": "7",   // task + agent key, no intent
+		"t7/":       "7",   // trailing slash, empty agent
+		"chat/abc":  "",    // a chat session is bound to no task
+		"run/uuid":  "",    // an ad-hoc run is bound to no task
+		"t/x":       "",    // no digits between "t" and "/"
+		"tabc/x":    "",    // non-digit task segment
+		"t7x/i1":    "",    // a non-digit in the task segment disqualifies it
+		"7":         "",    // no "t" prefix
+		"":          "",    // unheld
+	}
+	for holder, want := range cases {
+		if got := leaseTaskID(holder); got != want {
+			t.Errorf("leaseTaskID(%q) = %q, want %q", holder, got, want)
+		}
+	}
+}
+
+// TestSharedBrowserLeaseTaskID checks that Status surfaces the authoritative
+// active-lease task id: the holding task's id while a task run drives the
+// browser, and empty when the lease is unheld or held by a non-task (chat) run.
+func TestSharedBrowserLeaseTaskID(t *testing.T) {
+	ctx := context.Background()
+	b := fakeRunning()
+
+	if st := b.Status(); st.LeaseTaskID != "" {
+		t.Fatalf("an unheld lease must report no task id, got %q", st.LeaseTaskID)
+	}
+
+	if r := b.AgentGate(ctx, "t7/i42", "task 7 · intent 42", "browser_click"); r != "" {
+		t.Fatalf("the first task run should get the browser: %s", r)
+	}
+	if st := b.Status(); st.LeaseTaskID != "7" {
+		t.Fatalf("lease_task_id should be the holding task, got %q", st.LeaseTaskID)
+	}
+
+	// A chat run holds the lease but is bound to no task.
+	b.mu.Lock()
+	b.lease.last = time.Now().Add(-2 * sharedBrowserLeaseIdle)
+	b.mu.Unlock()
+	if r := b.AgentGate(ctx, "chat/abc123", "chat (gpt)", "browser_click"); r != "" {
+		t.Fatalf("a chat run should take the idle lease: %s", r)
+	}
+	st := b.Status()
+	if st.LeaseTaskID != "" {
+		t.Fatalf("a chat lease must report no task id, got %q", st.LeaseTaskID)
+	}
+	if st.Agent != "chat (gpt)" {
+		t.Fatalf("a chat lease should still surface the agent label, got %q", st.Agent)
+	}
+}
+
+// TestSharedBrowserClearsCachedFrameOnLeaseChange verifies that the cached frame
+// a new subscriber first receives is dropped on every lease ownership change —
+// a handover to another task, passive expiry, and an explicit release — so a
+// frame that belongs to a previous lease is never replayed under a new one.
+func TestSharedBrowserClearsCachedFrameOnLeaseChange(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	b := fakeRunningWithConfig(sharedBrowserConfig{Now: func() time.Time { return now }})
+
+	cacheFrame := func(tag string) {
+		b.mu.Lock()
+		b.last = []byte(`{"type":"frame","data":"` + tag + `"}`)
+		b.mu.Unlock()
+	}
+	frameCleared := func() bool {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return b.last == nil
+	}
+
+	// Task 7 drives the browser and a frame of its page is cached.
+	if r := b.AgentGate(ctx, "t7/i1", "task 7", "browser_click"); r != "" {
+		t.Fatalf("task 7 should get the browser: %s", r)
+	}
+	cacheFrame("seven")
+	if frameCleared() {
+		t.Fatal("the cached frame should survive while its own lease holds")
+	}
+	if _ = b.Status(); frameCleared() {
+		t.Fatal("reading status under the same lease must not drop the frame")
+	}
+
+	// Handover: task 7's lease goes idle and task 8 takes over — the stale frame goes.
+	now = now.Add(2 * sharedBrowserLeaseIdle)
+	if r := b.AgentGate(ctx, "t8/i1", "task 8", "browser_click"); r != "" {
+		t.Fatalf("task 8 should take the idle lease: %s", r)
+	}
+	if !frameCleared() {
+		t.Fatal("a handover to another task must drop the previous lease's frame")
+	}
+	if st := b.Status(); st.LeaseTaskID != "8" {
+		t.Fatalf("lease_task_id should follow the new holder, got %q", st.LeaseTaskID)
+	}
+
+	// Expiry: task 8 caches a frame, then a reader past the idle window clears it.
+	cacheFrame("eight")
+	now = now.Add(2 * sharedBrowserLeaseIdle)
+	if st := b.Status(); st.LeaseTaskID != "" {
+		t.Fatalf("an expired lease must report no task id, got %q", st.LeaseTaskID)
+	}
+	if !frameCleared() {
+		t.Fatal("lease expiry must drop the cached frame")
+	}
+
+	// Release: a task reacquires, caches a frame, then finishes — release clears it.
+	if r := b.AgentGate(ctx, "t9/i1", "task 9", "browser_click"); r != "" {
+		t.Fatalf("task 9 should acquire the idle lease: %s", r)
+	}
+	cacheFrame("nine")
+	b.AgentDone("t9/i1")
+	if !frameCleared() {
+		t.Fatal("releasing the lease must drop the cached frame")
+	}
+}
+
 // TestPrepareSharedBrowserProfileDirRefusesSymlink verifies that preparing an
 // isolated profile refuses symlinks at root or scope (preventing symlink/TOCTOU
 // chown or unlink redirection into sensitive directories like /app/keys) and
