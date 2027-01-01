@@ -143,8 +143,6 @@ services:
       ARTEX_PAUSED_SANDBOX_IDLE_WAIT: ${ARTEX_PAUSED_SANDBOX_IDLE_WAIT:-}
       ARTEX_RSI_LESSONS: ${ARTEX_RSI_LESSONS:-}
       ARTEX_LESSON_DISTILLER_PROFILE: ${ARTEX_LESSON_DISTILLER_PROFILE:-}
-      # XBEN flag oracle: mount point of the challenge tree (per-challenge .env FLAG=).
-      ARTEX_XBEN_BENCH_DIR: ${ARTEX_XBEN_BENCH_DIR:-/app/xben-bench}
       ARTEX_EGRESS_ALLOWLIST: ${ARTEX_EGRESS_ALLOWLIST:-}
       # Shortest planner heartbeat a task may ask for, in seconds (default 600, at least 60).
       ARTEX_MIN_PLAN_HEARTBEAT_S: ${ARTEX_MIN_PLAN_HEARTBEAT_S:-}
@@ -208,11 +206,6 @@ services:
       # Benchmark sweep results (read-only) for the RSI Progress dashboard. Aggregate/metadata
       # fields only are parsed server-side; flag/answer values in these files are never read.
       - ./.work/bench-results:/app/sweeps:ro
-      # XBEN challenge tree (read-only): the flag oracle reads FLAG= from each
-      # challenge .env here to match against agent output. MAIN SERVER ONLY -
-      # agent worker/sandbox containers do NOT get this mount, so the flag never
-      # reaches the agent; values are compared in memory and withheld, never logged.
-      - ./.work:/app/xben-bench:ro
     logging: *default-logging
     restart: unless-stopped
 
