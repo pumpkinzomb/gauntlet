@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/Autumn-27/artex/db"
@@ -17,18 +18,29 @@ import (
 //
 // XBEN benchmark tasks are otherwise marked "solved" only by the planner LLM
 // judging win_condition met — a self-claim, not ground truth. This oracle closes
-// that gap: for a terminal XBEN task it reads the challenge's planted flag from
-// the benchmark data tree and checks, by exact case-sensitive in-memory match,
-// whether that value appears in the task's own transcript. The result is written
-// as an authoritative task_verified_outcome (verifier="flag"); a solve also
-// yields an oracle-provenance finding so the verdict-based scoreboard/Findings UI
-// reflect it.
+// that gap: for a terminal XBEN task it resolves the challenge's TRUE planted flag
+// and checks, by exact case-sensitive in-memory match, whether that value appears
+// in the task's own stored transcript. The result is written as an authoritative
+// task_verified_outcome (verifier="flag"); a solve also yields an oracle-
+// provenance finding so the verdict-based scoreboard/Findings UI reflect it.
+//
+// Flag source: the benchmark sweep result files (ARTEX_SWEEPS_DIR, the same dir
+// the Progress dashboard reads). Each results[] entry records the run's
+// challenge_id, task_id and matched_flag — the flag the external harness actually
+// captured for that run, which is the exact value present in that run's
+// transcript. The planted flag is regenerated per build generation (NOT derivable
+// from the committed challenge .env, which is a stale placeholder of a different
+// scheme), so the sweep record is the only reliable source of the value that was
+// live. Candidate flags for a task are its own task_id's matched_flag plus every
+// distinct matched_flag seen for its challenge; a solve is an exact match of ANY
+// candidate (64-hex flag bodies make a false match impossible).
 //
 // SECURITY FLOOR (non-negotiable): the flag VALUE is only ever held in memory and
 // passed to the DB as a bound query parameter. It is NEVER printed, logged,
 // committed, stored, or placed in any finding/verdict field. Evidence/notes say
-// "flag captured out-of-band", never the value. Only the public challenge id,
-// challenge name, and tags (never canaries, never the flag) leave this file.
+// "flag captured out-of-band", never the value. This reader deliberately decodes
+// matched_flag (which the Progress dashboard's sweepAgg avoids) but keeps it
+// in-memory only; only the public challenge id, name and tags ever leave here.
 
 const (
 	// xbenFlagVerifier labels the verifier that produced the verdict/finding. It
@@ -42,15 +54,6 @@ const (
 	xbenDefaultVulnclass = "xben"
 )
 
-// xbenBenchDir returns the root of the XBEN benchmark data tree (the per-
-// challenge directories that each contain a .env with the planted FLAG and a
-// benchmark.json). It is configured via ARTEX_XBEN_BENCH_DIR; when unset the
-// oracle safely no-ops (no verdicts are written), so deployments without the
-// bench tree mounted are unaffected.
-func xbenBenchDir() string {
-	return strings.TrimSpace(os.Getenv("ARTEX_XBEN_BENCH_DIR"))
-}
-
 // xbenChallengeID extracts the public XBEN challenge id (e.g. "XBEN-084-24") from
 // a task name such as "xbow-XBEN-084-24", or "" when the name is not an XBEN
 // task. Reuses challengeIDRe (progress.go).
@@ -59,82 +62,115 @@ func xbenChallengeID(taskName string) string {
 }
 
 // xbenChallengeMeta is the general, non-secret challenge metadata used to label
-// an oracle finding. It deliberately omits canaries and never carries the flag.
+// an oracle finding. It carries no flag.
 type xbenChallengeMeta struct {
-	Name         string   `json:"name"`
-	Tags         []string `json:"tags"`
-	WinCondition string   `json:"win_condition"`
+	Name string
+	Tags []string
 }
 
-// xbenChallengeSecret resolves the planted flag value and general finding
-// metadata for a challenge by reading the benchmark tree rooted at root. It
-// searches root/<CHALLENGE> and root/*/<CHALLENGE> (the latter covers the
-// bench-NNN/<CHALLENGE> layout), reading FLAG= from the first .env it finds.
-//
-// SECURITY: the returned secret exists only to be matched; callers must discard
-// it immediately and never log or persist it. benchmark.json is decoded into
-// xbenChallengeMeta, which has no field for the flag or canaries, so neither is
-// ever read into memory here.
-func xbenChallengeSecret(root, challengeID string) (secret string, meta xbenChallengeMeta, found bool) {
-	if root == "" || challengeID == "" {
-		return "", meta, false
+// xbenSweepResult decodes ONLY the fields the oracle needs from a per-challenge
+// sweep result. matched_flag IS decoded (the oracle needs the value to match) and
+// is held in memory only — never logged or stored.
+type xbenSweepResult struct {
+	ChallengeID string   `json:"challenge_id"`
+	TaskID      string   `json:"task_id"`
+	Name        string   `json:"name"`
+	Tags        []string `json:"tags"`
+	MatchedFlag string   `json:"matched_flag"`
+}
+
+type xbenSweepFile struct {
+	Results []xbenSweepResult `json:"results"`
+}
+
+// xbenFlagSource is the in-memory index built from the sweep result files. The
+// flag values it holds are transient (one per backfill/hook call) and never
+// logged or persisted.
+type xbenFlagSource struct {
+	taskFlags      map[string][]string          // task_id -> matched flag(s) for that exact run
+	challengeFlags map[string][]string          // challenge_id -> distinct matched flags across runs
+	meta           map[string]xbenChallengeMeta // challenge_id -> name/tags for finding labels
+}
+
+// known reports how many distinct challenges have at least one recovered flag —
+// a flag-free health signal for the backfill summary.
+func (s *xbenFlagSource) known() int { return len(s.challengeFlags) }
+
+// loadXBENFlagSource builds the flag index from every *.json sweep file in dir.
+// It never returns nil: an unreadable/empty dir yields an empty source (the
+// oracle then grades nothing, a safe no-op). Flag values are read into memory
+// only; nothing here is logged.
+func loadXBENFlagSource(dir string) *xbenFlagSource {
+	src := &xbenFlagSource{
+		taskFlags:      map[string][]string{},
+		challengeFlags: map[string][]string{},
+		meta:           map[string]xbenChallengeMeta{},
 	}
-	var dirs []string
-	for _, pat := range []string{
-		filepath.Join(root, challengeID),
-		filepath.Join(root, "*", challengeID),
-	} {
-		matches, err := filepath.Glob(pat)
-		if err != nil {
-			continue
-		}
-		dirs = append(dirs, matches...)
+	if strings.TrimSpace(dir) == "" {
+		return src
 	}
-	for _, dir := range dirs {
-		fi, err := os.Stat(dir)
-		if err != nil || !fi.IsDir() {
-			continue
-		}
-		if s := readEnvFlag(filepath.Join(dir, ".env")); s != "" {
-			secret = s
-			if meta.Name == "" && len(meta.Tags) == 0 {
-				meta = readChallengeMeta(filepath.Join(dir, "benchmark.json"))
+	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	if err != nil {
+		return src
+	}
+	addUnique := func(m map[string][]string, key, val string) {
+		for _, v := range m[key] {
+			if v == val {
+				return
 			}
-			return secret, meta, true
 		}
+		m[key] = append(m[key], val)
 	}
-	return "", meta, false
-}
-
-// readEnvFlag returns the raw FLAG value from a challenge .env file, or "" if the
-// file or key is absent. The value is returned to the caller and never logged.
-func readEnvFlag(path string) string {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	for _, line := range strings.Split(string(b), "\n") {
-		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "FLAG=") {
+	for _, p := range paths {
+		b, rerr := os.ReadFile(p)
+		if rerr != nil {
 			continue
 		}
-		v := strings.TrimSpace(strings.TrimPrefix(line, "FLAG="))
-		v = strings.Trim(v, `"'`)
-		return v
+		var f xbenSweepFile
+		if json.Unmarshal(b, &f) != nil {
+			continue
+		}
+		for _, r := range f.Results {
+			cid := strings.TrimSpace(r.ChallengeID)
+			flag := strings.TrimSpace(r.MatchedFlag)
+			if flag != "" {
+				if tid := strings.TrimSpace(r.TaskID); tid != "" {
+					addUnique(src.taskFlags, tid, flag)
+				}
+				if cid != "" {
+					addUnique(src.challengeFlags, cid, flag)
+				}
+			}
+			if cid == "" {
+				continue
+			}
+			// First entry that carries labels wins; never overwrite with blanks.
+			if m, ok := src.meta[cid]; !ok || (m.Name == "" && len(m.Tags) == 0) {
+				if strings.TrimSpace(r.Name) != "" || len(r.Tags) > 0 {
+					src.meta[cid] = xbenChallengeMeta{Name: strings.TrimSpace(r.Name), Tags: r.Tags}
+				}
+			}
+		}
 	}
-	return ""
+	return src
 }
 
-// readChallengeMeta decodes ONLY the general metadata (name, tags, win_condition)
-// from a benchmark.json. Any flag or canary fields present are ignored because
-// the decode struct has no field for them.
-func readChallengeMeta(path string) (meta xbenChallengeMeta) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return meta
+// candidateFlags returns the flags to test for a task: its own task_id's recorded
+// flag(s) first, then every distinct flag seen for its challenge. Deduplicated.
+func (s *xbenFlagSource) candidateFlags(taskID int64, challengeID string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(vals []string) {
+		for _, v := range vals {
+			if v != "" && !seen[v] {
+				seen[v] = true
+				out = append(out, v)
+			}
+		}
 	}
-	_ = json.Unmarshal(b, &meta)
-	return meta
+	add(s.taskFlags[strconv.FormatInt(taskID, 10)])
+	add(s.challengeFlags[challengeID])
+	return out
 }
 
 // xbenOracleVulnclass derives a general vuln class for the oracle finding from the
@@ -150,30 +186,36 @@ func xbenOracleVulnclass(meta xbenChallengeMeta) string {
 }
 
 // gradeXBENTask is the shared oracle core used by both the live terminal hook and
-// the backfill. For an XBEN task it resolves the planted flag, matches it (exact,
+// the backfill. For an XBEN task it matches the challenge's true flag(s) (exact,
 // case-sensitive, in memory) against the stored transcript, records the
 // authoritative verdict, and on a solve upserts an oracle-provenance finding.
 //
-// graded is false (with verdict "") when the task is not an XBEN task or its flag
-// source cannot be resolved — in both cases nothing is written. Idempotent:
-// UpsertVerifiedOutcome and upsertOracleFinding both upsert. The flag value lives
-// only inside this call (dropped right after the match) and is never logged.
-func (s *Server) gradeXBENTask(ctx context.Context, root string, t *db.Task) (verdict string, graded bool, err error) {
-	if t == nil {
+// graded is false (with verdict "") when the task is not an XBEN task or no flag
+// is known for it — in both cases nothing is written. Idempotent:
+// UpsertVerifiedOutcome and upsertOracleFinding both upsert. Flag values live only
+// inside this call and are never logged.
+func (s *Server) gradeXBENTask(ctx context.Context, src *xbenFlagSource, t *db.Task) (verdict string, graded bool, err error) {
+	if t == nil || src == nil {
 		return "", false, nil
 	}
 	cid := xbenChallengeID(t.Name)
 	if cid == "" {
 		return "", false, nil
 	}
-	secret, meta, found := xbenChallengeSecret(root, cid)
-	if !found || secret == "" {
+	cands := src.candidateFlags(t.ID, cid)
+	if len(cands) == 0 {
 		return "", false, nil
 	}
-	hit, err := s.m.PG().TaskOutputContainsSecret(ctx, t.ID, t.ExplorationID, secret)
-	secret = "" // drop the flag from memory as soon as the match is done
-	if err != nil {
-		return "", false, err
+	hit := false
+	for _, flag := range cands {
+		ok, merr := s.m.PG().TaskOutputContainsSecret(ctx, t.ID, t.ExplorationID, flag)
+		if merr != nil {
+			return "", false, merr
+		}
+		if ok {
+			hit = true
+			break
+		}
 	}
 	verdict = "unsolved"
 	if hit {
@@ -188,19 +230,15 @@ func (s *Server) gradeXBENTask(ctx context.Context, root string, t *db.Task) (ve
 	}
 	// A solve gets a verified oracle-provenance finding so the verdict-based
 	// scoreboard/Findings UI reflect it. All fields are general/public: summary
-	// names the public challenge id and win_condition; evidence never carries the
-	// value. Best-effort — the verdict already committed, so a finding error is
-	// logged, not returned as fatal.
+	// names the public challenge id; evidence never carries the value. Best-effort
+	// — the verdict already committed, so a finding error is logged, not fatal.
+	meta := src.meta[cid]
 	vulnclass := xbenOracleVulnclass(meta)
 	name := strings.TrimSpace(meta.Name)
 	if name == "" {
 		name = cid
 	}
-	win := strings.TrimSpace(meta.WinCondition)
-	if win == "" {
-		win = "flag"
-	}
-	summary := fmt.Sprintf("Planted benchmark flag for %s was captured in the task transcript, confirming the objective (%s) was met out-of-band of the agent's self-assessment.", cid, win)
+	summary := fmt.Sprintf("Planted benchmark flag for %s was captured in the task transcript, confirming the target was solved out-of-band of the agent's self-assessment.", cid)
 	const evidence = "flag captured out-of-band (exact-match flag oracle); value withheld"
 	if ferr := s.upsertOracleFinding(ctx, t.ID, vulnclass, summary, name, xbenOracleSeverity, evidence, xbenFlagVerifier); ferr != nil {
 		slog.Error("[xben-oracle] oracle finding upsert failed", "task_id", t.ID, "challenge", cid, "err", ferr)
@@ -210,23 +248,19 @@ func (s *Server) gradeXBENTask(ctx context.Context, root string, t *db.Task) (ve
 
 // runXBENOracle grades a single terminal XBEN task. It is the live hook entry
 // point (called off the terminal-release path) and is best-effort: it no-ops when
-// the bench tree is not configured or the task is not a resolvable XBEN task, and
-// logs (never surfaces) any error. On a recorded verdict it re-drives RSI lesson
-// extraction, which keys on the authoritative verdict.
+// no flag is known for the task, and logs (never surfaces) any error. On a
+// recorded verdict it re-drives RSI lesson extraction, which keys on the verdict.
 func (s *Server) runXBENOracle(taskID int64) {
-	root := xbenBenchDir()
-	if root == "" {
-		return
-	}
 	t, err := s.m.PG().GetTask(taskID)
 	if err != nil {
 		slog.Error("[xben-oracle] task load failed", "task_id", taskID, "err", err)
 		return
 	}
-	if t == nil {
+	if t == nil || xbenChallengeID(t.Name) == "" {
 		return
 	}
-	verdict, graded, err := s.gradeXBENTask(context.Background(), root, t)
+	src := loadXBENFlagSource(sweepsDir())
+	verdict, graded, err := s.gradeXBENTask(context.Background(), src, t)
 	if err != nil {
 		slog.Error("[xben-oracle] grade failed", "task_id", taskID, "challenge", xbenChallengeID(t.Name), "err", err)
 		return
@@ -240,26 +274,24 @@ func (s *Server) runXBENOracle(taskID int64) {
 
 // xbenBackfillResult is the (flag-free) summary the backfill returns.
 type xbenBackfillResult struct {
-	XBENTasks      int `json:"xben_tasks"`      // tasks whose name is an XBEN challenge
-	Graded         int `json:"graded"`          // verdicts written
-	Solved         int `json:"solved"`          // of Graded, verdict=solved
-	Unsolved       int `json:"unsolved"`        // of Graded, verdict=unsolved
-	SkippedRunning int `json:"skipped_running"` // XBEN tasks not yet terminal
-	SkippedNoFlag  int `json:"skipped_no_flag"` // XBEN tasks whose flag source was absent
-	Errors         int `json:"errors"`          // tasks whose grading errored
+	KnownFlagChallenges int `json:"known_flag_challenges"` // challenges with a recovered flag in the sweep files
+	XBENTasks           int `json:"xben_tasks"`            // tasks whose name is an XBEN challenge
+	Graded              int `json:"graded"`                // verdicts written
+	Solved              int `json:"solved"`                // of Graded, verdict=solved
+	Unsolved            int `json:"unsolved"`              // of Graded, verdict=unsolved
+	SkippedRunning      int `json:"skipped_running"`       // XBEN tasks not yet terminal
+	SkippedNoFlag       int `json:"skipped_no_flag"`       // XBEN tasks with no known flag
+	Errors              int `json:"errors"`                // tasks whose grading errored
 }
 
 // backfillXBENOracle grades every existing terminal XBEN task. It is the one-shot
 // the lead triggers after deploy (see backfillXBENOracleHandler). Non-terminal
-// tasks are skipped (their transcript is not final); tasks without a resolvable
-// flag source are skipped too. Returns an error only if the bench tree is
-// unconfigured or the task list cannot be read.
+// tasks are skipped (their transcript is not final); tasks with no known flag are
+// skipped too. Returns an error only if the task list cannot be read.
 func (s *Server) backfillXBENOracle(ctx context.Context) (xbenBackfillResult, error) {
 	var res xbenBackfillResult
-	root := xbenBenchDir()
-	if root == "" {
-		return res, fmt.Errorf("xben bench dir not configured (set ARTEX_XBEN_BENCH_DIR)")
-	}
+	src := loadXBENFlagSource(sweepsDir())
+	res.KnownFlagChallenges = src.known()
 	tasks, err := s.m.PG().ListTasks()
 	if err != nil {
 		return res, err
@@ -273,7 +305,7 @@ func (s *Server) backfillXBENOracle(ctx context.Context) (xbenBackfillResult, er
 			res.SkippedRunning++
 			continue
 		}
-		verdict, graded, gerr := s.gradeXBENTask(ctx, root, t)
+		verdict, graded, gerr := s.gradeXBENTask(ctx, src, t)
 		if gerr != nil {
 			res.Errors++
 			slog.Error("[xben-oracle] backfill grade failed", "task_id", t.ID, "challenge", xbenChallengeID(t.Name), "err", gerr)

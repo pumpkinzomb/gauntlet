@@ -209,7 +209,7 @@ func (s *Server) releaseFinishedTask(taskID string) {
 	s.releaseFinishedTaskSandbox(taskID)
 	// Grade XBEN tasks against the planted flag (ground truth, independent of the
 	// agent's goals_met self-claim). Best-effort and off the critical path: it
-	// no-ops for non-XBEN tasks and when the bench tree is unconfigured.
+	// no-ops for non-XBEN tasks and when no flag is known for the task.
 	if id, err := strconv.ParseInt(taskID, 10, 64); err == nil && id > 0 {
 		go s.runXBENOracle(id)
 	}
