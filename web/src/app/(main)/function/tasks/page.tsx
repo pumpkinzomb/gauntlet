@@ -133,7 +133,12 @@ import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.
 import { updateQuery } from "@/lib/navigation";
 import { setVisibleInterval } from "@/lib/polling";
 import { type SortDirection, useStoredSortPreference } from "@/lib/sort-preference";
-import { displayEndReason, resolveTaskDisplayStatus, type TaskDisplayStatus } from "@/lib/status";
+import {
+  displayEndReason,
+  resolveTaskDisplayStatus,
+  type TaskDisplayStatus,
+  taskDisplayStatusMeta,
+} from "@/lib/status";
 import { GATE_ATTENTION_PARAM, GATE_ATTENTION_VALUE, needsGateAttention } from "@/lib/target-gate-posture";
 import type {
   Company,
@@ -241,8 +246,8 @@ const STATUS_OPTIONS: { value: TaskDisplayStatus; label: string }[] = [
 ];
 
 // The task's display status, preferring the server-computed value and falling back to
-// the local resolver (older servers, optimistic/mock rows). Single source for the
-// row chip, the sort rank and the filter predicate so they can never disagree.
+// the local resolver (older servers, optimistic/mock rows). Filtering and sorting always
+// use this lifecycle status, even when the row highlights a verified verdict.
 function taskDisplayStatus(task: Task): TaskDisplayStatus {
   if (task.display_status) return task.display_status as TaskDisplayStatus;
   return resolveTaskDisplayStatus(task.status, displayEndReason(task.status, task.end_reason ?? ""));
@@ -1292,6 +1297,8 @@ const TaskRow = React.memo(function TaskRow({
   selected: boolean;
   onSelectedChange: (id: string, checked: boolean) => void;
 }) {
+  const lifecycle = taskDisplayStatus(task);
+  const outcome = task.verified_outcome;
   return (
     <TableRow className="group border-border/60" data-state={selected ? "selected" : undefined}>
       <TableCell>
@@ -1312,7 +1319,14 @@ const TaskRow = React.memo(function TaskRow({
         </div>
       </TableCell>
       <TableCell>
-        <StatusBadge domain="taskDisplay" value={taskDisplayStatus(task)} dot />
+        {outcome ? (
+          <div className="flex flex-col items-start gap-0.5">
+            <StatusBadge domain="taskVerdict" value={outcome.verdict} dot />
+            <span className="text-muted-foreground text-xs">{taskDisplayStatusMeta(lifecycle).label}</span>
+          </div>
+        ) : (
+          <StatusBadge domain="taskDisplay" value={lifecycle} dot />
+        )}
       </TableCell>
       <TableCell className="hidden max-w-40 text-muted-foreground lg:table-cell">
         <Link

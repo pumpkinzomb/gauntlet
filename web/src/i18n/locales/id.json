@@ -3144,5 +3144,8 @@
   "A whole number from 1 to {max}. Leave blank for a token that never expires.": "Bilangan bulat dari 1 hingga {max}. Kosongkan untuk token yang tidak pernah kedaluwarsa.",
   "API token created": "Token API dibuat",
   "Copy this now — it will not be shown again": "Salin sekarang — token ini tidak akan ditampilkan lagi",
+  "Task solved": "Terpecahkan",
+  "Unsolved": "Belum terpecahkan",
+  "Unknown verdict": "Hasil tidak diketahui",
   "I have copied the token": "Saya sudah menyalin token"
 }

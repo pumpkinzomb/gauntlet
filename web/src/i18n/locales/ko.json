@@ -3196,5 +3196,8 @@
   "A whole number from 1 to {max}. Leave blank for a token that never expires.": "1에서 {max} 사이의 정수입니다. 비워 두면 만료되지 않는 토큰이 됩니다.",
   "API token created": "API 토큰이 생성되었습니다",
   "Copy this now — it will not be shown again": "지금 복사하세요. 다시 표시되지 않습니다",
+  "Task solved": "풀림",
+  "Unsolved": "미해결",
+  "Unknown verdict": "판정 불명",
   "I have copied the token": "토큰을 복사했습니다"
 }

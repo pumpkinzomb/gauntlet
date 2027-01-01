@@ -2,6 +2,7 @@
 // Spec §8.3: intent / coverage / task / severity each have a consistent color set.
 
 import { t } from "@/i18n";
+import type { VerifiedOutcome } from "@/lib/types";
 
 export type Tone = "neutral" | "blue" | "green" | "amber" | "red" | "rose" | "violet" | "slate";
 
@@ -153,10 +154,17 @@ const taskDisplay: Record<string, StatusMeta> = {
   unknown: { label: t("Unknown status"), tone: "neutral" },
 };
 
+const taskVerdict: Record<VerifiedOutcome["verdict"], StatusMeta> = {
+  solved: { label: t("Task solved"), tone: "green" },
+  unsolved: { label: t("Unsolved"), tone: "red" },
+  unknown: { label: t("Unknown verdict"), tone: "neutral" },
+};
+
 const maps = {
   intent,
   task,
   taskDisplay,
+  taskVerdict,
   severity,
   finding,
   engine,
