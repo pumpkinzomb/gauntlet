@@ -1,6 +1,8 @@
 package db
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -24,15 +26,40 @@ const (
 	ConfirmationReplay     = "replay"
 	ConfirmationCORSHeader = "cors-header"
 	ConfirmationCleanRoom  = "clean-room"
+	// ConfirmationOracle marks a finding whose verification rests on an
+	// out-of-band oracle verdict (an XBEN flag check, a custom target's oracle)
+	// recorded via the verified-outcome endpoint, not on captured traffic the
+	// model chose. Paired with worker="oracle", it keeps oracle-authored findings
+	// distinguishable from agent-authored ones.
+	ConfirmationOracle = "oracle"
 )
 
 // ValidConfirmationMethod reports whether s is a known confirmation method.
 func ValidConfirmationMethod(s string) bool {
 	switch s {
-	case ConfirmationQuote, ConfirmationReplay, ConfirmationCORSHeader, ConfirmationCleanRoom:
+	case ConfirmationQuote, ConfirmationReplay, ConfirmationCORSHeader, ConfirmationCleanRoom,
+		ConfirmationOracle:
 		return true
 	}
 	return false
+}
+
+// OracleFindingID returns the id of the existing ORACLE-provenance finding for a
+// task and vuln class, if any. It is the dedup key for the out-of-band oracle
+// verdict path — (task_id, confirmation_method='oracle', vulnclass) — so a
+// re-recorded verdict updates that one row in place instead of duplicating it.
+// found is false when no such finding exists.
+func (d *DB) OracleFindingID(taskID int64, vulnclass string) (id int64, found bool, err error) {
+	err = d.QueryRow(`SELECT id FROM findings
+		WHERE task_id=$1 AND confirmation_method=$2 AND vulnclass=$3
+		ORDER BY id LIMIT 1`, taskID, ConfirmationOracle, vulnclass).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return id, true, nil
 }
 
 // ValidVerificationStatus reports whether s is a known verification state.

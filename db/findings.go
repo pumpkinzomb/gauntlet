@@ -1108,6 +1108,8 @@ type FindingPatch struct {
 	Severity    *string
 	Name        *string // empty is allowed: the frontend falls back to the vuln class
 	VulnClass   *string
+	Summary     *string
+	Evidence    *string
 }
 
 // PatchFinding applies every set field in one transaction, together with the
@@ -1141,7 +1143,7 @@ func (d *DB) PatchFinding(ctx context.Context, id int64, p FindingPatch) (from s
 		for _, f := range []struct {
 			col string
 			val *string
-		}{{"report_state", p.ReportState}, {"severity", p.Severity}, {"name", p.Name}, {"vulnclass", p.VulnClass}} {
+		}{{"report_state", p.ReportState}, {"severity", p.Severity}, {"name", p.Name}, {"vulnclass", p.VulnClass}, {"summary", p.Summary}, {"evidence", p.Evidence}} {
 			if f.val == nil {
 				continue
 			}

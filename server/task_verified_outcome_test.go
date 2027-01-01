@@ -116,3 +116,126 @@ func TestTaskVerifiedOutcome(t *testing.T) {
 		t.Fatalf("overwrite not persisted: found=%v err=%v vo=%+v", found, err, vo)
 	}
 }
+
+// TestTaskVerifiedOutcomeOracleFinding covers the "solved" verdict producing a
+// verified ORACLE-provenance finding, and the cases that must NOT create one.
+func TestTaskVerifiedOutcomeOracleFinding(t *testing.T) {
+	m, err := NewManager(t.TempDir(), "")
+	if err != nil {
+		db.SkipPGUnavailable(t, err)
+	}
+	defer m.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	s := New(ctx, m, t.TempDir(), t.TempDir(), t.TempDir())
+	defer stopTestServer(t, s, cancel)
+	token, err := signJWT(s.jwtKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(taskID string, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/tasks/"+taskID+"/verified-outcome", bytes.NewReader([]byte(body)))
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	newTask := func() (string, int64) {
+		task, err := m.CreateTask("oracle finding", "goal", nil, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := strconv.ParseInt(task.ID, 10, 64)
+		t.Cleanup(func() { _ = m.pg.DeleteTask(id) })
+		return task.ID, id
+	}
+	// oracleFindings returns the task's ORACLE-provenance findings.
+	oracleFindings := func(taskID int64) []*db.DBFinding {
+		all, err := m.pg.ListFindings(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []*db.DBFinding
+		for _, f := range all {
+			if f.TaskID != nil && *f.TaskID == taskID && f.ConfirmationMethod == db.ConfirmationOracle {
+				out = append(out, f)
+			}
+		}
+		return out
+	}
+
+	findingBody := `{"verdict":"solved","verifier":"flag-checker","evidence_ref":"traffic:7",
+		"finding":{"vulnclass":"idor","name":"IDOR on object","severity":"high",
+		"summary":"Unauthorized object access via sequential id","evidence":"request/response proof blob"}}`
+
+	// (a) solved + finding → one verified, confirmed oracle finding with evidence.
+	taskA, idA := newTask()
+	if rec := post(taskA, findingBody); rec.Code != http.StatusOK {
+		t.Fatalf("(a) status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	fs := oracleFindings(idA)
+	if len(fs) != 1 {
+		t.Fatalf("(a) want 1 oracle finding, got %d", len(fs))
+	}
+	f := fs[0]
+	if f.VerificationStatus != db.VerificationVerified {
+		t.Fatalf("(a) verification_status=%q want verified", f.VerificationStatus)
+	}
+	if f.ConfirmationMethod != db.ConfirmationOracle {
+		t.Fatalf("(a) confirmation_method=%q want oracle", f.ConfirmationMethod)
+	}
+	if f.Status != db.FindingConfirmed {
+		t.Fatalf("(a) status=%q want confirmed", f.Status)
+	}
+	if f.Worker != "oracle" {
+		t.Fatalf("(a) worker=%q want oracle", f.Worker)
+	}
+	if f.Evidence == "" || f.VulnClass != "idor" || f.Summary == "" {
+		t.Fatalf("(a) finding fields not populated: %+v", f)
+	}
+	if f.VerificationNote != "flag-checker" {
+		t.Fatalf("(a) verification_note=%q want verifier", f.VerificationNote)
+	}
+
+	// (b) re-POST same → still exactly one (updated in place, not duplicated).
+	updatedBody := `{"verdict":"solved","verifier":"flag-checker","finding":{"vulnclass":"idor",
+		"name":"IDOR on object","severity":"critical","summary":"Updated summary","evidence":"new proof"}}`
+	if rec := post(taskA, updatedBody); rec.Code != http.StatusOK {
+		t.Fatalf("(b) status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	fs = oracleFindings(idA)
+	if len(fs) != 1 {
+		t.Fatalf("(b) re-POST duplicated: want 1, got %d", len(fs))
+	}
+	if fs[0].ID != f.ID {
+		t.Fatalf("(b) finding id changed %d -> %d", f.ID, fs[0].ID)
+	}
+	if fs[0].Summary != "Updated summary" || fs[0].Severity != db.SeverityCritical || fs[0].Evidence != "new proof" {
+		t.Fatalf("(b) not updated in place: %+v", fs[0])
+	}
+
+	// (c) solved WITHOUT finding payload → no finding created.
+	taskC, idC := newTask()
+	if rec := post(taskC, `{"verdict":"solved","verifier":"flag"}`); rec.Code != http.StatusOK {
+		t.Fatalf("(c) status=%d", rec.Code)
+	}
+	if n := len(oracleFindings(idC)); n != 0 {
+		t.Fatalf("(c) want 0 findings, got %d", n)
+	}
+
+	// (d) unsolved + finding payload → no finding created.
+	taskD, idD := newTask()
+	unsolvedBody := `{"verdict":"unsolved","verifier":"flag","finding":{"vulnclass":"idor",
+		"summary":"should be ignored","evidence":"x"}}`
+	if rec := post(taskD, unsolvedBody); rec.Code != http.StatusOK {
+		t.Fatalf("(d) status=%d", rec.Code)
+	}
+	if n := len(oracleFindings(idD)); n != 0 {
+		t.Fatalf("(d) want 0 findings, got %d", n)
+	}
+
+	// (e) unknown/absent task id → 404, unchanged.
+	if rec := post("999000222", findingBody); rec.Code != http.StatusNotFound {
+		t.Fatalf("(e) unknown task status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}

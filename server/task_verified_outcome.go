@@ -1,12 +1,25 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/Autumn-27/artex/db"
 )
+
+// oracleFindingWorker tags the finding author when an out-of-band oracle verdict
+// produces a finding. Paired with confirmation_method="oracle", it keeps the
+// finding distinguishable from agent-authored ones (provenance).
+const oracleFindingWorker = "oracle"
+
+// oracleFindingPOE is the proof-of-exploitation level for an oracle-backed
+// finding: the out-of-band oracle is ground truth that the goal was achieved, so
+// it is the highest/confirmed level (4 = critical impact).
+const oracleFindingPOE = 4
 
 // verifiedOutcomeVerdicts is the closed set of verdicts an external verifier may
 // record. Kept here (the API layer) rather than in the DB so a new verdict is a
@@ -31,8 +44,21 @@ func (s *Server) setTaskVerifiedOutcome(w http.ResponseWriter, r *http.Request) 
 		Verdict     string `json:"verdict"`
 		Verifier    string `json:"verifier"`
 		EvidenceRef string `json:"evidence_ref"`
+		// Finding, when present on a "solved" verdict, produces a visible,
+		// verified ORACLE-provenance finding so the Findings UI shows "what was
+		// vulnerable + proof" even when no agent logged one. vulnclass/name/summary
+		// are general (they feed the RSI lesson pipeline); only evidence carries
+		// target-specifics. Optional — absent leaves behavior unchanged.
+		Finding *struct {
+			VulnClass string `json:"vulnclass"`
+			Name      string `json:"name"`
+			Severity  string `json:"severity"`
+			Summary   string `json:"summary"`
+			Evidence  string `json:"evidence"`
+		} `json:"finding"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+	// 64KiB (up from 16KiB) to fit a finding's evidence blob alongside the verdict.
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
 		writeErr(w, 400, "invalid request body")
 		return
 	}
@@ -58,6 +84,21 @@ func (s *Server) setTaskVerifiedOutcome(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, 500, "verified outcome read-back failed")
 		return
 	}
+	// A genuine oracle-confirmed solve may carry no agent-logged finding, so the
+	// Findings UI would show nothing. When the verdict is "solved" and a finding
+	// payload is present, upsert a verified ORACLE-provenance finding for the task
+	// BEFORE re-driving extraction, so the finding-based lesson path can learn from
+	// it. Idempotent (dedup on task/confirmation_method/vulnclass). Best-effort: the
+	// verdict already committed, so a finding error is logged, not surfaced.
+	if verdict == "solved" && req.Finding != nil {
+		vulnclass := strings.TrimSpace(req.Finding.VulnClass)
+		summary := strings.TrimSpace(req.Finding.Summary)
+		if vulnclass != "" && summary != "" {
+			if err := s.upsertOracleFinding(r.Context(), id, vulnclass, summary, req.Finding.Name, req.Finding.Severity, req.Finding.Evidence, verifier); err != nil {
+				slog.Error("[tasks] oracle finding upsert failed", "task_id", id, "err", err)
+			}
+		}
+	}
 	// Re-drive RSI lesson extraction now that the authoritative verdict exists.
 	// Lesson extraction at task completion keys on the verdict (gate self-claimed
 	// findings on "unsolved", synthesize a positive methodology lesson on
@@ -68,4 +109,46 @@ func (s *Server) setTaskVerifiedOutcome(w http.ResponseWriter, r *http.Request) 
 	// run never delays or fails the verdict write that already committed.
 	go s.m.extractLessons(id)
 	writeJSON(w, 200, verifiedOutcomeDTO(vo, found))
+}
+
+// upsertOracleFinding creates or updates the single ORACLE-provenance finding for
+// a task so a genuine oracle-confirmed solve is visible in the Findings UI with
+// proof. It is idempotent: OracleFindingID dedups on
+// (task_id, confirmation_method="oracle", vulnclass), so a re-recorded verdict
+// updates that row in place rather than adding another.
+//
+// The finding is attached to no exploration node (nodeID 0 → NULL): it has no
+// originating agent node, and a NULL node keeps the node-payload mirror out of
+// the picture. confirmation_method="oracle" (set first, so the dedup key is in
+// place right after insert) + worker="oracle" mark its provenance; evidence and
+// verification_note (the verifier) are the only target-specific fields — the
+// general vulnclass/name/summary are what the lesson pipeline reads.
+func (s *Server) upsertOracleFinding(ctx context.Context, taskID int64, vulnclass, summary, name, severity, evidence, verifier string) error {
+	pg := s.m.PG()
+	name = db.ResolveFindingName(name, summary, vulnclass)
+	fid, found, err := pg.OracleFindingID(taskID, vulnclass)
+	if err != nil {
+		return err
+	}
+	if !found {
+		if fid, err = pg.AddFinding(taskID, 0, vulnclass, name, severity, summary, evidence, oracleFindingWorker, nil); err != nil {
+			return err
+		}
+	}
+	// Record provenance + verified state first, so confirmation_method="oracle"
+	// (the dedup key) is set immediately after insert and a retry can never create
+	// a second row. Reuses the shared verification setter and its enum validation.
+	if err := pg.SetFindingVerification(fid, db.VerificationVerified, oracleFindingPOE, verifier, db.ConfirmationOracle); err != nil {
+		return err
+	}
+	// Content + confirmed triage, re-applied verbatim on re-POST.
+	status := db.FindingConfirmed
+	_, _, _, err = pg.PatchFinding(ctx, fid, db.FindingPatch{
+		Name:     &name,
+		Severity: &severity,
+		Summary:  &summary,
+		Evidence: &evidence,
+		Status:   &status,
+	})
+	return err
 }
