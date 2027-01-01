@@ -266,7 +266,9 @@ const UNCATEGORIZED_VALUE = "uncategorized";
 // (done/failed/timeout are terminal); only paused can be resumed. The inline buttons and the bulk controls share this check,
 // so the two sides can never disagree about one being clickable and the other not.
 const PAUSABLE_STATUSES = new Set<TaskStatus>(["created", "queued", "running"]);
-const ARCHIVABLE_STATUSES = new Set<TaskStatus>(["paused", "done", "failed", "timeout"]);
+// cancelled is terminal (db.IsTerminal) and archivable; cancel-on-solve benchmark
+// tasks all end cancelled, so omitting it left them un-archivable from the list.
+const ARCHIVABLE_STATUSES = new Set<TaskStatus>(["paused", "done", "failed", "timeout", "cancelled"]);
 
 function taskControlAction(status: TaskStatus): "pause" | "resume" | null {
   if (status === "paused") return "resume";
