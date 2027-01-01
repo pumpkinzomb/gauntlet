@@ -178,15 +178,41 @@ func loadChallengeMeta() map[string]challengeMeta {
 	return out
 }
 
-// challengeSolveStatus returns, for each distinct XBEN challenge that has a task
-// in the DB, whether any of its tasks reached status='done'. It reads only the
-// task name (for the public challenge id) and status — never any flag value.
+// challengeSolveStatus returns, for each distinct benchmark challenge that has a
+// task in the DB, whether any of its tasks was solved. It spans every target
+// family:
+//
+//   - XBEN tasks key by their public XBEN id (regex over the name), so retries of
+//     the same challenge aggregate.
+//   - Non-XBEN oracle families (crapi, juiceshop, drost, ...) key by the task name
+//     itself, which the orchestrator uses as a stable per-challenge slug (e.g.
+//     "crapi-jwt-forge"), so repeated runs of that challenge aggregate too.
+//
+// Population: a task is in scope iff its name carries an XBEN id (legacy XBEN,
+// with or without a verdict) OR it has a verifier verdict row (the non-XBEN
+// families always record one). This deliberately excludes ad-hoc, non-benchmark
+// tasks — a verdict-less task with no XBEN id never enters the scoreboard.
+//
+// Solved: the authoritative signal is the out-of-band verifier verdict
+// (task_verified_outcome.verdict) — a task counts solved iff verdict='solved'.
+// status='done' is NOT solved: the orchestrator cancels a task the moment the
+// oracle confirms a solve (to save budget), so solved tasks end 'cancelled' while
+// failures run to 'done'; counting done-as-solved is inverted. For tasks with no
+// verdict row (legacy XBEN runs not wired to the verdict endpoint) we fall back to
+// the old status='done' heuristic so their behaviour does not regress. A challenge
+// is solved iff EXISTS a task with verdict='solved', OR a verdict-less task is
+// 'done'. A non-'solved' verdict (unsolved/unknown) never counts via the fallback.
+//
+// It reads only the task name (for the challenge id), status and verdict — never
+// any flag value.
 func (s *Server) challengeSolveStatus(ctx context.Context) (map[string]bool, error) {
 	rows, err := s.m.PG().QueryContext(ctx, `
-		SELECT (regexp_match(name, 'XBEN-[0-9]+-[0-9]+'))[1] AS cid,
-		       bool_or(status = 'done') AS solved
-		FROM tasks
-		WHERE name ~ 'XBEN-[0-9]+-[0-9]+'
+		SELECT COALESCE((regexp_match(t.name, 'XBEN-[0-9]+-[0-9]+'))[1], t.name) AS cid,
+		       bool_or(COALESCE(vo.verdict, '') = 'solved'
+		               OR (vo.verdict IS NULL AND t.status = 'done')) AS solved
+		FROM tasks t
+		LEFT JOIN task_verified_outcome vo ON vo.task_id = t.id
+		WHERE t.name ~ 'XBEN-[0-9]+-[0-9]+' OR vo.task_id IS NOT NULL
 		GROUP BY 1`)
 	if err != nil {
 		return nil, err
@@ -207,17 +233,19 @@ func (s *Server) challengeSolveStatus(ctx context.Context) (map[string]bool, err
 }
 
 // challengeTaskStatusCounts returns a display-status -> count map over the SAME
-// benchmark task population as challengeSolveStatus (every task whose name
-// carries an XBEN challenge id). Each task is counted exactly once, including
-// retries of the same challenge, so this is a task-level tally that is
-// deliberately independent of the distinct-challenge solve-rate headline. It
-// reads only task status and end_reason — never any flag value — and resolves
-// each pair through the shared db taxonomy so the keys match the frontend's.
+// benchmark task population as challengeSolveStatus (every XBEN-named task plus
+// every task with a verifier verdict row — all target families). Each task is
+// counted exactly once, including retries of the same challenge, so this is a
+// task-level tally that is deliberately independent of the distinct-challenge
+// solve-rate headline. It reads only task status and end_reason — never any flag
+// value — and resolves each pair through the shared db taxonomy so the keys match
+// the frontend's.
 func (s *Server) challengeTaskStatusCounts(ctx context.Context) (map[string]int, error) {
 	rows, err := s.m.PG().QueryContext(ctx, `
-		SELECT status, COALESCE(end_reason, '')
-		FROM tasks
-		WHERE name ~ 'XBEN-[0-9]+-[0-9]+'`)
+		SELECT t.status, COALESCE(t.end_reason, '')
+		FROM tasks t
+		LEFT JOIN task_verified_outcome vo ON vo.task_id = t.id
+		WHERE t.name ~ 'XBEN-[0-9]+-[0-9]+' OR vo.task_id IS NOT NULL`)
 	if err != nil {
 		return nil, err
 	}
@@ -279,10 +307,11 @@ func (s *Server) progressOverview(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	// Headline = the real full-benchmark status from the DB (distinct XBEN
-	// challenges; a challenge counts solved if any of its tasks is done), NOT a
-	// single small sweep file. The sweep-over-sweep trend (points, above) stays
-	// as it is — that is legitimately about sweep history.
+	// Headline = the real full-benchmark status from the DB (distinct challenges
+	// across all target families; a challenge counts solved if any of its tasks has
+	// a verifier verdict of 'solved', with a status='done' fallback for verdict-less
+	// tasks — see challengeSolveStatus), NOT a single small sweep file. The
+	// sweep-over-sweep trend (points, above) stays as it is — sweep history.
 	var current map[string]any
 	if status, serr := s.challengeSolveStatus(r.Context()); serr == nil && len(status) > 0 {
 		total := len(status)
@@ -414,11 +443,13 @@ func bucketsFromTally(m map[string]*tally) []bucketOut {
 type tally struct{ passed, total int }
 
 // GET /api/rsi/progress/weakness — per-level / per-tag breakdown + prescriptions
-// across the FULL benchmark: every distinct XBEN challenge in the DB, joined
-// with its sweep-derived dimension metadata (level + tags). This surfaces the
-// genuinely weak buckets rather than a single small sweep. Challenges with no
-// sweep metadata are bucketed under the "unmapped" level and tag so their
-// totals still show.
+// across the FULL benchmark: every distinct challenge in the DB (all target
+// families, see challengeSolveStatus), joined with its sweep-derived dimension
+// metadata (level + tags). This surfaces the genuinely weak buckets rather than a
+// single small sweep. Challenges with no sweep metadata — which includes the
+// non-XBEN families (crapi, juiceshop) that carry no benchmark.json level/tags —
+// degrade gracefully into the "unmapped" level and tag so their totals still show
+// rather than being dropped.
 func (s *Server) progressWeakness(w http.ResponseWriter, r *http.Request) {
 	status, err := s.challengeSolveStatus(r.Context())
 	if err != nil {
