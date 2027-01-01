@@ -300,10 +300,12 @@ function TaskDetailInner() {
   const id = searchParams.get("id") ?? "";
   const [state, dispatch] = React.useReducer(taskDetailReducer, initialTaskDetailState);
   const { task, paused, loaded } = state.detail;
+  // The "Live browser" tab only appears when the task opted into the shared browser.
+  const visibleTabs = TABS.filter((tb) => tb.value !== "browser" || task?.shared_browser === true);
   const [tab, setTab] = useQueryState(
     "tab",
     "sessions",
-    TABS.map((tab) => tab.value),
+    visibleTabs.map((tab) => tab.value),
   );
   const { pendingSummary, profiles } = state;
   const interceptPendingCount = pendingSummary.total;
@@ -620,7 +622,7 @@ function TaskDetailInner() {
         {/* Tabs */}
         <div className="no-scrollbar min-w-0 overflow-x-auto">
           <TabsList variant="default" className="min-w-max">
-            {TABS.map((tabItem) => (
+            {visibleTabs.map((tabItem) => (
               <TabsTrigger key={tabItem.value} value={tabItem.value}>
                 {tabItem.label}
                 {tabItem.value === "intercept" && interceptPendingCount > 0 && (
