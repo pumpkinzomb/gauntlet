@@ -3151,5 +3151,8 @@
   "Unsolved": "Non résolue",
   "Unknown status": "Statut inconnu",
   "Unknown verdict": "Verdict inconnu",
+  "Oracle verdict": "Verdict de l’oracle",
+  "Node states in the exploration graph and broadcast reflect the agent’s own progress reports and may differ from the verdict.": "L’état des nœuds du graphe d’exploration et de la diffusion reflète la progression déclarée par l’agent et peut différer du verdict.",
+  "Goals the agent did not close may still appear as “{status}”.": "Les objectifs que l’agent n’a pas clôturés peuvent encore apparaître comme « {status} ».",
   "I have copied the token": "J’ai copié le token"
 }

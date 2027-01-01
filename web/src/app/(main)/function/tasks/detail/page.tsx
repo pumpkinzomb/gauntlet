@@ -20,7 +20,7 @@ import { toast } from "sonner";
 import { DreamerSettings } from "@/components/dreamer-settings";
 import { StatusText } from "@/components/status-text";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
-import { TaskStatusText } from "@/components/task-status";
+import { TaskStatusBadge, TaskStatusText } from "@/components/task-status";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -52,7 +52,7 @@ import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatTokens } from "@/lib/format";
 import { setVisibleInterval } from "@/lib/polling";
-import { isTerminalTaskStatus } from "@/lib/status";
+import { isTerminalTaskStatus, statusMeta } from "@/lib/status";
 import type { LLMProfile, Task } from "@/lib/types";
 
 import { ScopeApprovalBanner } from "./_components/scope-approval-banner";
@@ -587,6 +587,27 @@ function TaskDetailInner() {
           </Button>
         </div>
         <TaskSummaryLine task={task} pendingCount={interceptPendingCount} onOpenApprovals={() => setTab("intercept")} />
+        {task.verified_outcome && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border bg-muted/50 px-3 py-2 text-xs">
+            <span className="inline-flex items-center gap-2 font-medium">
+              {t("Oracle verdict")}
+              <TaskStatusBadge task={task} />
+            </span>
+            <p className="flex-1 basis-64 text-muted-foreground">
+              {t(
+                "Node states in the exploration graph and broadcast reflect the agent’s own progress reports and may differ from the verdict.",
+              )}
+              {task.verified_outcome.verdict === "solved" && (
+                <>
+                  {" "}
+                  {t("Goals the agent did not close may still appear as “{status}”.", {
+                    status: statusMeta("goal", "open").label,
+                  })}
+                </>
+              )}
+            </p>
+          </div>
+        )}
         <ScopeApprovalBanner key={id} taskId={id} />
         {/* Tabs */}
         <div className="no-scrollbar min-w-0 overflow-x-auto">

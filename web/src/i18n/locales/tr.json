@@ -3151,5 +3151,8 @@
   "Unsolved": "Çözülmedi",
   "Unknown status": "Bilinmeyen durum",
   "Unknown verdict": "Sonuç bilinmiyor",
+  "Oracle verdict": "Oracle kararı",
+  "Node states in the exploration graph and broadcast reflect the agent’s own progress reports and may differ from the verdict.": "Keşif grafiğindeki ve yayındaki düğüm durumları ajanın bildirdiği ilerlemeyi yansıtır ve karardan farklı olabilir.",
+  "Goals the agent did not close may still appear as “{status}”.": "Ajanın kapatmadığı hedefler hâlâ “{status}” olarak görünebilir.",
   "I have copied the token": "Token'ı kopyaladım"
 }

@@ -3151,5 +3151,8 @@
   "Unsolved": "未解決",
   "Unknown status": "狀態未知",
   "Unknown verdict": "判定未知",
+  "Oracle verdict": "預言機判定",
+  "Node states in the exploration graph and broadcast reflect the agent’s own progress reports and may differ from the verdict.": "探索圖譜和播報板中的節點狀態反映 Agent 自行回報的進度，可能與判定結果不同。",
+  "Goals the agent did not close may still appear as “{status}”.": "Agent 未關閉的目標可能仍顯示為「{status}」。",
   "I have copied the token": "我已複製 Token"
 }

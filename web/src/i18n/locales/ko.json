@@ -3199,5 +3199,8 @@
   "Task ended": "종료",
   "Unsolved": "미해결",
   "Unknown verdict": "판정 불명",
+  "Oracle verdict": "오라클 판정",
+  "Node states in the exploration graph and broadcast reflect the agent’s own progress reports and may differ from the verdict.": "탐색 그래프와 브로드캐스트의 노드 상태는 에이전트가 직접 기록하므로 판정과 다를 수 있습니다.",
+  "Goals the agent did not close may still appear as “{status}”.": "에이전트가 종료하지 않은 목표는 ‘{status}’으로 표시될 수 있습니다.",
   "I have copied the token": "토큰을 복사했습니다"
 }
