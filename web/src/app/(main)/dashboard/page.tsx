@@ -476,7 +476,9 @@ export default function DashboardPage() {
                 <TableHead>{t("Task")}</TableHead>
                 <TableHead>{t("Status")}</TableHead>
                 <TableHead className="w-28 max-md:hidden">{t("Engine")}</TableHead>
-                <TableHead className="w-36 max-sm:hidden">{t("Goal progress")}</TableHead>
+                <TableHead className="w-36 whitespace-normal max-sm:hidden">
+                  {t("Goals met (agent-reported)")}
+                </TableHead>
                 <TableHead className="w-24 text-end max-md:hidden">{t("In flight")}</TableHead>
                 <TableHead className="w-28 text-end max-lg:hidden">{t("Last activity")}</TableHead>
               </TableRow>
@@ -503,10 +505,12 @@ export default function DashboardPage() {
                   <TableCell className="max-sm:hidden">
                     {task.goals_total ? (
                       <div className="flex items-center gap-2">
-                        <Progress
-                          value={Math.round(((task.goals_met ?? 0) / task.goals_total) * 100)}
-                          className="w-14"
-                        />
+                        {!task.verified_outcome && (
+                          <Progress
+                            value={Math.round(((task.goals_met ?? 0) / task.goals_total) * 100)}
+                            className="w-14"
+                          />
+                        )}
                         <span className="text-muted-foreground text-xs">
                           {task.goals_met ?? 0}/{task.goals_total}
                         </span>

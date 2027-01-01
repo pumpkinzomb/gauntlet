@@ -1101,7 +1101,7 @@
   "Goal": "Mục tiêu",
   "Goal management": "Quản lý mục tiêu",
   "goal met": "đã đạt mục tiêu",
-  "Goal progress": "Tiến độ mục tiêu",
+  "Goals met (agent-reported)": "Mục tiêu đã đạt (agent tự báo cáo)",
   "Goal: {message}": "Mục tiêu: {message}",
   "Goals the task needs to achieve": "Các mục tiêu tác vụ cần đạt",
   "Granted MCP \"{name}\" visibility": "Đã cấp quyền hiển thị cho MCP \"{name}\"",

@@ -259,9 +259,15 @@ function TaskSummaryLine({
   onOpenApprovals: () => void;
 }) {
   const found = task.findings && Object.values(task.findings).reduce((sum, n) => sum + n, 0);
-  const facts: [string, React.ReactNode][] = [];
+  const facts: [label: string, value: React.ReactNode, muted?: boolean][] = [];
   if (task.in_flight != null) facts.push([t("In flight"), task.in_flight]);
-  if (task.goals_total) facts.push([t("Goal progress"), `${task.goals_met ?? 0}/${task.goals_total}`]);
+  if (task.goals_total) {
+    facts.push([
+      t("Goals met (agent-reported)"),
+      `${task.goals_met ?? 0}/${task.goals_total}`,
+      !!task.verified_outcome,
+    ]);
+  }
   if (found != null) facts.push([t("Findings"), found]);
   if (task.tokens) facts.push([t("Token usage"), formatTokens(task.tokens.input_tokens + task.tokens.output_tokens)]);
   return (
@@ -275,9 +281,9 @@ function TaskSummaryLine({
           {t("Pending approvals ({count})", { count: pendingCount })}
         </button>
       )}
-      {facts.map(([label, value]) => (
+      {facts.map(([label, value, muted]) => (
         <span key={label} className="whitespace-nowrap">
-          {label} <span className="font-medium text-foreground tabular-nums">{value}</span>
+          {label} <span className={muted ? "tabular-nums" : "font-medium text-foreground tabular-nums"}>{value}</span>
         </span>
       ))}
       <span className="min-w-0 flex-1 basis-48 truncate" title={task.goal}>
@@ -586,7 +592,6 @@ function TaskDetailInner() {
             {controlLabel}
           </Button>
         </div>
-        <TaskSummaryLine task={task} pendingCount={interceptPendingCount} onOpenApprovals={() => setTab("intercept")} />
         {task.verified_outcome && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border bg-muted/50 px-3 py-2 text-xs">
             <span className="inline-flex items-center gap-2 font-medium">
@@ -608,6 +613,7 @@ function TaskDetailInner() {
             </p>
           </div>
         )}
+        <TaskSummaryLine task={task} pendingCount={interceptPendingCount} onOpenApprovals={() => setTab("intercept")} />
         <ScopeApprovalBanner key={id} taskId={id} />
         {/* Tabs */}
         <div className="no-scrollbar min-w-0 overflow-x-auto">

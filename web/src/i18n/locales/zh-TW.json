@@ -1101,7 +1101,7 @@
   "Goal": "目標",
   "Goal management": "目標管理",
   "goal met": "目標達成",
-  "Goal progress": "目標進度",
+  "Goals met (agent-reported)": "已達成目標（Agent 自行回報）",
   "Goal: {message}": "目標：{message}",
   "Goals the task needs to achieve": "任務需要達成的目標",
   "Granted MCP \"{name}\" visibility": "已授予 MCP“{name}”可見許可權",
