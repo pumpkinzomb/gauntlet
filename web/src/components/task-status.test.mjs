@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { StatusBadge } from "@/components/status-badge";
 import { StatusText } from "@/components/status-text";
-import { TaskStatusBadge, TaskStatusText } from "@/components/task-status";
+import { OracleScore, TaskLifecycleBadge, TaskStatusBadge, TaskStatusText } from "@/components/task-status";
 import { statusMeta, taskDisplayStatusMeta } from "@/lib/status";
 
 import assert from "node:assert/strict";
@@ -19,7 +19,19 @@ function checkStatus(task, domain, value) {
   );
 }
 
-test("a verdict overrides cancellation in both task status variants", () => {
+test("list badges keep lifecycle status even with a verified outcome", () => {
+  for (const display_status of ["done", "early_stopped", "cancelled"]) {
+    for (const verdict of ["solved", "unsolved", "unknown"]) {
+      const task = { status: "done", display_status, verified_outcome: { verdict } };
+      assert.equal(
+        renderToStaticMarkup(createElement(TaskLifecycleBadge, { task, dot: true })),
+        renderToStaticMarkup(createElement(StatusBadge, { domain: "taskDisplay", value: display_status, dot: true })),
+      );
+    }
+  }
+});
+
+test("verdict-aware badges and text still show the oracle verdict", () => {
   for (const verdict of ["solved", "unsolved", "unknown"]) {
     checkStatus(
       { status: "cancelled", display_status: "cancelled", verified_outcome: { verdict } },
@@ -58,4 +70,18 @@ test("verified verdicts keep their own tones", () => {
   assert.equal(statusMeta("taskVerdict", "solved").tone, "green");
   assert.equal(statusMeta("taskVerdict", "unsolved").tone, "red");
   assert.equal(statusMeta("taskVerdict", "unknown").tone, "neutral");
+});
+
+test("oracle scores use one win condition regardless of agent goals", () => {
+  for (const [verdict, expected] of [
+    ["solved", "1/1"],
+    ["unsolved", "0/1"],
+    ["unknown", "—"],
+    [null, "—"],
+    [undefined, "—"],
+  ]) {
+    const task = { goals_met: 2, goals_total: 3, verified_outcome: verdict && { verdict } };
+    const html = renderToStaticMarkup(createElement(OracleScore, { task }));
+    assert.equal(html.replace(/<[^>]+>/g, ""), expected);
+  }
 });

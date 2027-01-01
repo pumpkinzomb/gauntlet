@@ -14,10 +14,22 @@ function taskStatusProps(task: TaskStatusProps["task"]) {
     : { domain: "taskDisplay" as const, value: taskDisplayStatus(task) };
 }
 
+export function TaskLifecycleBadge({ task, dot }: { task: Parameters<typeof taskDisplayStatus>[0]; dot?: boolean }) {
+  return <StatusBadge domain="taskDisplay" value={taskDisplayStatus(task)} dot={dot} />;
+}
+
 export function TaskStatusBadge({ task, ...props }: TaskStatusProps & { dot?: boolean }) {
   return <StatusBadge {...taskStatusProps(task)} {...props} />;
 }
 
 export function TaskStatusText({ task, ...props }: TaskStatusProps) {
   return <StatusText {...taskStatusProps(task)} {...props} />;
+}
+
+export function OracleScore({ task }: { task: Pick<Task, "verified_outcome"> }) {
+  const verdict = task.verified_outcome?.verdict;
+  // The oracle checks one win condition, independent of the agent’s goal count.
+  if (verdict === "solved") return <span className="text-success text-xs tabular-nums">1/1</span>;
+  if (verdict === "unsolved") return <span className="text-danger text-xs tabular-nums">0/1</span>;
+  return <span className="text-muted-foreground text-xs">—</span>;
 }
