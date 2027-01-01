@@ -77,11 +77,11 @@ export function NavUser({
             <DropdownMenuTrigger ref={profileButton} asChild>
               <SidebarMenuButton
                 size="lg"
-                className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground group-data-[collapsible=icon]:rounded-full"
               >
-                <Avatar className="h-8 w-8 rounded-lg grayscale">
+                <Avatar className="grayscale">
                   <AvatarImage src={user.avatar || undefined} alt={user.name} />
-                  <AvatarFallback className="rounded-lg">
+                  <AvatarFallback>
                     <UserRound className="size-4" />
                   </AvatarFallback>
                 </Avatar>
@@ -111,9 +111,9 @@ export function NavUser({
           >
             <DropdownMenuLabel className="p-0 font-normal">
               <div className="flex items-center gap-2 px-1 py-1.5 text-start text-sm">
-                <Avatar className="h-8 w-8 rounded-lg">
+                <Avatar>
                   <AvatarImage src={user.avatar || undefined} alt={user.name} />
-                  <AvatarFallback className="rounded-lg">
+                  <AvatarFallback>
                     <UserRound className="size-4" />
                   </AvatarFallback>
                 </Avatar>
