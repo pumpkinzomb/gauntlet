@@ -3162,5 +3162,7 @@
   "Oracle verdict": "预言机判定",
   "Node states in the exploration graph and broadcast reflect the agent’s own progress reports and may differ from the verdict.": "探索图谱和播报板中的节点状态反映智能体自行报告的进度，可能与判定结果不同。",
   "Goals the agent did not close may still appear as “{status}”.": "智能体未关闭的目标可能仍显示为“{status}”。",
-  "I have copied the token": "我已复制 Token"
+  "I have copied the token": "我已复制 Token",
+  "{time} left": "剩余 {time}",
+  "Elapsed / total run time": "已用 / 总运行时间"
 }

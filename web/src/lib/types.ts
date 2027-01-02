@@ -69,7 +69,16 @@ export interface Task {
   turbo?: boolean; // Turbo mode (on by default): the platform accepts this task's approvals automatically; block rules and network controls still apply
   shared_browser?: boolean; // opt-in to the panel-hosted shared browser in sandbox mode (off by default)
   verified_outcome?: VerifiedOutcome | null; // authoritative verifier verdict, independent of the self-declared goals_met; null until a verifier records one
+  timeout_seconds?: number; // total wall-clock run budget in seconds (0/absent = no limit)
+  first_run_unix?: number; // unix seconds the task first started running (0/absent = not yet run)
+  deadline_unix?: number; // unix seconds the run deadline falls at (0/absent = no limit); drives the header countdown
+  budget?: TaskBudgetSnapshot; // effective run-budget caps + live spend (detail payload only)
 }
+
+// Budget snapshot embedded in the task detail payload (GET /tasks/{id}.budget):
+// the same caps and live spend as TaskBudget, minus the id. Caps are null when
+// unlimited; the spent_*/remaining_* fields appear only while a live ledger exists.
+export type TaskBudgetSnapshot = Omit<TaskBudget, "id">;
 
 // VerifiedOutcome is a task's authoritative verifier verdict (GET /tasks + GET
 // /tasks/{id}; written by POST /tasks/{id}/verified-outcome). Distinct from

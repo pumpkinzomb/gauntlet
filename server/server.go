@@ -2976,6 +2976,19 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[tasks] detail metrics query failed for %s — metrics zeroed: %v", t.ID, err)
 	}
 	s.applyTaskMetrics(&dto, t, metrics)
+	// Effective budget caps + live spend, same shape as GET /tasks/{id}/budget,
+	// so the header can show budget usage at a glance from the detail poll alone.
+	if s.engine != nil {
+		eff, bstate := s.engine.taskBudgetSnapshot(t.ID)
+		budget := map[string]any{
+			"tokens":      budgetCapToJSON(eff.Tokens),
+			"turns":       budgetCapToJSON(eff.Turns),
+			"cost_micros": budgetCapToJSON(eff.CostMicros),
+			"cost_usd":    budgetCostUSD(eff.CostMicros),
+		}
+		budgetStateJSON(budget, bstate)
+		dto.Budget = budget
+	}
 	// Best effort: only this task's blocker, not the whole relation table.
 	taskID, _ := strconv.ParseInt(t.ID, 10, 64)
 	blocker, _ := s.m.PG().TaskArchiveBlocker(taskID)

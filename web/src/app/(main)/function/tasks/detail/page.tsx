@@ -57,6 +57,7 @@ import type { LLMProfile, Task } from "@/lib/types";
 import { SharedBrowserView } from "../../browser/_components/shared-browser-view";
 import { ScopeApprovalBanner } from "./_components/scope-approval-banner";
 import { TaskBudgetControl } from "./_components/task-budget-control";
+import { TaskBudgetSummary } from "./_components/task-budget-summary";
 import { initialTaskDetailState, taskDetailReducer } from "./_state/task-detail.reducer";
 import { initTaskLLMControlState, type TaskLLMDraft, taskLLMControlReducer } from "./_state/task-llm-control.reducer";
 import { AssetsTab } from "./_tabs/assets-tab";
@@ -596,6 +597,7 @@ function TaskDetailInner() {
             {controlLabel}
           </Button>
         </div>
+        {!terminal && <TaskBudgetSummary task={task} />}
         {task.verified_outcome && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border bg-muted/50 px-3 py-2 text-xs">
             <span className="inline-flex items-center gap-2 font-medium">

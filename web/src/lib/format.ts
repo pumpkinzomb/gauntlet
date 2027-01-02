@@ -39,6 +39,17 @@ export function formatDurationMs(ms: number): string {
   return `${h}h${String(m % 60).padStart(2, "0")}m`;
 }
 
+/** Clock-style duration from seconds: 45→"0:45", 125→"2:05", 3725→"1:02:05". Non-finite or negative → "0:00". */
+export function formatClock(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "0:00";
+  const s = Math.floor(seconds);
+  const hh = Math.floor(s / 3600);
+  const mm = Math.floor((s % 3600) / 60);
+  const ss = s % 60;
+  if (hh > 0) return `${hh}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+  return `${mm}:${String(ss).padStart(2, "0")}`;
+}
+
 /**
  * Short local timestamp: "11-26 14:03:22" (month-day hour:minute:second in the UI locale).
  * `seconds: false` drops the seconds, `year: true` prefixes a 2-digit year, and a

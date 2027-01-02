@@ -81,6 +81,17 @@ type TaskDTO struct {
 	VerifiedOutcome *VerifiedOutcomeDTO `json:"verified_outcome"`
 	// Planner recovery state; task detail only, absent without a planner_progress row.
 	Planning *PlanningDTO `json:"planning,omitempty"`
+	// Task-level timeout budget. TimeoutSeconds is the total wall-clock run
+	// budget; FirstRunUnix/DeadlineUnix are unix seconds (0/omitted = not yet
+	// run or no limit). Drives the header's elapsed/countdown display.
+	TimeoutSeconds int   `json:"timeout_seconds"`
+	FirstRunUnix   int64 `json:"first_run_unix,omitempty"`
+	DeadlineUnix   int64 `json:"deadline_unix,omitempty"`
+	// Budget is the task's effective run-budget caps and, while a live ledger
+	// exists, its spend so far — the same shape as GET /tasks/{id}/budget.
+	// Populated on the detail payload (getTask) only so the header can show
+	// budget usage at a glance without a second request; omitted on list rows.
+	Budget map[string]any `json:"budget,omitempty"`
 }
 
 // VerifiedOutcomeDTO is a task's verifier-supplied verdict (db.VerifiedOutcome).
@@ -220,6 +231,9 @@ func taskDTO(t *Task, status string) TaskDTO {
 		TargetGate:          t.targetGate.Load(),
 		Turbo:               t.turbo.Load(),
 		SharedBrowser:       t.sharedBrowser.Load(),
+		TimeoutSeconds:      lifecycle.TimeoutSeconds,
+		FirstRunUnix:        lifecycle.FirstRunAt,
+		DeadlineUnix:        lifecycle.DeadlineAt,
 	}
 }
 

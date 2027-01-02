@@ -16,7 +16,7 @@ const FIELD_LABELS: Record<BudgetField, string> = {
   cost_usd: t("Cost (USD)"),
 };
 
-function formatAmount(field: BudgetField, value: number): string {
+export function formatAmount(field: BudgetField, value: number): string {
   if (field === "tokens") return formatTokens(value);
   if (field === "turns") return value.toLocaleString(intlLocale);
   return formatCurrency(value, { minimumFractionDigits: 2, maximumFractionDigits: 4 });

@@ -3162,5 +3162,7 @@
   "Oracle verdict": "Putusan oracle",
   "Node states in the exploration graph and broadcast reflect the agent’s own progress reports and may differ from the verdict.": "Status simpul di graf eksplorasi dan siaran mencerminkan kemajuan yang dilaporkan agen dan bisa berbeda dari putusan oracle.",
   "Goals the agent did not close may still appear as “{status}”.": "Tujuan yang belum ditutup oleh agen bisa tetap berstatus “{status}”.",
-  "I have copied the token": "Saya sudah menyalin token"
+  "I have copied the token": "Saya sudah menyalin token",
+  "{time} left": "tersisa {time}",
+  "Elapsed / total run time": "Waktu berjalan / total"
 }

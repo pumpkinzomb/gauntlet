@@ -3162,5 +3162,7 @@
   "Oracle verdict": "Kết luận của oracle",
   "Node states in the exploration graph and broadcast reflect the agent’s own progress reports and may differ from the verdict.": "Trạng thái các nút trong đồ thị khám phá và bản tin phản ánh tiến độ do agent tự báo cáo và có thể khác với kết luận của oracle.",
   "Goals the agent did not close may still appear as “{status}”.": "Các mục tiêu mà agent chưa đóng có thể vẫn hiển thị là “{status}”.",
-  "I have copied the token": "Tôi đã sao chép token"
+  "I have copied the token": "Tôi đã sao chép token",
+  "{time} left": "còn {time}",
+  "Elapsed / total run time": "Thời gian đã chạy / tổng"
 }

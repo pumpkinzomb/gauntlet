@@ -3162,5 +3162,7 @@
   "Oracle verdict": "Veredito do oráculo",
   "Node states in the exploration graph and broadcast reflect the agent’s own progress reports and may differ from the verdict.": "Os estados dos nós no grafo de exploração e na transmissão refletem o progresso informado pelo agente e podem diferir do veredito.",
   "Goals the agent did not close may still appear as “{status}”.": "Os objetivos que o agente não encerrou ainda podem aparecer como “{status}”.",
-  "I have copied the token": "Copiei o token"
+  "I have copied the token": "Copiei o token",
+  "{time} left": "{time} restante",
+  "Elapsed / total run time": "Tempo decorrido / total de execução"
 }
