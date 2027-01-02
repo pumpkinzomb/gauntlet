@@ -422,6 +422,23 @@ function TaskDetailInner() {
     }
   }
 
+  // Quick-adds a fixed amount to the token cap. The budget endpoint REPLACES the
+  // cap, so we send current + delta. A 0/null/absent cap means unlimited — nothing to add to.
+  async function addTokenBudget(delta: number): Promise<boolean> {
+    if (!task || isTerminalTaskStatus(task.status)) return false;
+    const current = task.budget?.tokens;
+    if (!current) return false; // 0, null, or undefined = unlimited
+    try {
+      await api.updateTaskBudget(id, { tokens: current + delta });
+      toast.success(t("Token budget +{amount}", { amount: formatTokens(delta) }));
+      load();
+      return true;
+    } catch (e) {
+      toast.error(t("Update failed: {error}", { error: (e as Error).message }));
+      return false;
+    }
+  }
+
   async function archiveTask() {
     if (!task || archiving) return;
     dispatch({ type: "request/started", key: "archive" });
@@ -593,6 +610,19 @@ function TaskDetailInner() {
             title={t("Extend task timeout by 15 minutes")}
           >
             {t("+15m")}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void addTokenBudget(10_000_000)}
+            disabled={terminal || !task.budget?.tokens}
+            title={
+              task.budget?.tokens
+                ? t("Raise the token budget cap by 10,000,000")
+                : t("The token budget is unlimited; nothing to raise")
+            }
+          >
+            {t("+10M")}
           </Button>
           <Button size="sm" variant={controlVariant} onClick={togglePause} disabled={terminal}>
             {controlIcon}
