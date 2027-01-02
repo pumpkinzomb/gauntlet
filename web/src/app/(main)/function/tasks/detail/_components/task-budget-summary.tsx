@@ -53,11 +53,20 @@ function MetricChip({
     valueText = `${formatAmount(field, spent)} / ${capLabel}${pct}`;
   }
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap" title={label}>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={label}>
       <span className="text-muted-foreground" aria-hidden="true">
         {icon}
       </span>
       <span className={cn("font-medium text-foreground tabular-nums", percentClass(percent))}>{valueText}</span>
+    </span>
+  );
+}
+
+/** Faint mid-dot separating the top-level chips, matching the header's divider weight. */
+function ChipDivider() {
+  return (
+    <span className="select-none text-muted-foreground/40" aria-hidden="true">
+      ·
     </span>
   );
 }
@@ -91,40 +100,64 @@ export function TaskBudgetSummary({ task }: { task: Task }) {
 
   const timeExpired = remaining != null && remaining <= 0;
 
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground text-xs">
-      {(firstRun > 0 || total > 0) && (
-        <span className="inline-flex items-center gap-1 whitespace-nowrap" title={t("Elapsed / total run time")}>
-          <ClockIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
-          <span className="font-medium text-foreground tabular-nums">
-            {formatClock(elapsed)}
-            {total > 0 ? ` / ${formatClock(total)}` : ` / ${UNLIMITED}`}
-          </span>
-          {remaining != null && (
-            <span className={cn("tabular-nums", timeExpired ? "text-destructive" : "text-muted-foreground")}>
-              · {t("{time} left", { time: formatClock(remaining) })}
-            </span>
-          )}
+  // Each chip is a self-contained, non-wrapping cluster; a faint mid-dot sits
+  // between them so the line reads as one rhythm and wraps cleanly when narrow.
+  const chips: React.ReactNode[] = [];
+  if (firstRun > 0 || total > 0) {
+    chips.push(
+      <span
+        key="time"
+        className="inline-flex items-center gap-1.5 whitespace-nowrap"
+        title={t("Elapsed / total run time")}
+      >
+        <ClockIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+        <span className="font-medium text-foreground tabular-nums">
+          {formatClock(elapsed)}
+          {total > 0 ? ` / ${formatClock(total)}` : ` / ${UNLIMITED}`}
         </span>
-      )}
-      {budget && (
-        <>
-          <MetricChip
-            icon={<CoinsIcon className="size-3.5" />}
-            label={t("Tokens")}
-            field="tokens"
-            budget={budget}
-            spentFallback={tokenFallback}
-          />
-          <MetricChip icon={<RepeatIcon className="size-3.5" />} label={t("Turns")} field="turns" budget={budget} />
-          <MetricChip
-            icon={<DollarSignIcon className="size-3.5" />}
-            label={t("Cost (USD)")}
-            field="cost_usd"
-            budget={budget}
-          />
-        </>
-      )}
+        {remaining != null && (
+          <span className={cn("tabular-nums", timeExpired ? "text-destructive" : "text-muted-foreground")}>
+            · {t("{time} left", { time: formatClock(remaining) })}
+          </span>
+        )}
+      </span>,
+    );
+  }
+  if (budget) {
+    chips.push(
+      <MetricChip
+        key="tokens"
+        icon={<CoinsIcon className="size-3.5" />}
+        label={t("Tokens")}
+        field="tokens"
+        budget={budget}
+        spentFallback={tokenFallback}
+      />,
+      <MetricChip
+        key="turns"
+        icon={<RepeatIcon className="size-3.5" />}
+        label={t("Turns")}
+        field="turns"
+        budget={budget}
+      />,
+      <MetricChip
+        key="cost"
+        icon={<DollarSignIcon className="size-3.5" />}
+        label={t("Cost (USD)")}
+        field="cost_usd"
+        budget={budget}
+      />,
+    );
+  }
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-muted-foreground text-xs">
+      {chips.map((chip, index) => (
+        <React.Fragment key={(chip as React.ReactElement).key ?? index}>
+          {index > 0 && <ChipDivider />}
+          {chip}
+        </React.Fragment>
+      ))}
     </div>
   );
 }

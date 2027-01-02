@@ -582,6 +582,8 @@ function TaskDetailInner() {
               <TooltipContent>{archiveDisabledReason}</TooltipContent>
             </Tooltip>
           )}
+          {/* Budget / time / run controls, grouped apart from the file + archive actions. */}
+          <Separator orientation="vertical" className="mx-1 hidden h-4 sm:block" />
           <TaskBudgetControl key={id} taskId={id} terminal={terminal} onExtend={extendTaskTimeout} onUpdated={load} />
           <Button
             size="sm"

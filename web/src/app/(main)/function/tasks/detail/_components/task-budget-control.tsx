@@ -147,7 +147,7 @@ export function TaskBudgetControl({
                 onChange={(value) => dispatch({ type: "fieldChanged", field, value })}
               />
             ))}
-            <Button type="submit" size="sm" className="self-end" disabled={terminal || saving || !update}>
+            <Button type="submit" className="self-end" disabled={terminal || saving || !update}>
               {saving && <Spinner data-icon="inline-start" />}
               {t("Save budget")}
             </Button>
