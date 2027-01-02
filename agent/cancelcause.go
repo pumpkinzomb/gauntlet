@@ -43,6 +43,8 @@ var (
 		"On startup the backend restored the task pause from the state persisted in the database. This run was cancelled; normally no agent is running during the restore phase")
 	AbortGoalMet = cause("goal_met", "The planner judged the task goals met",
 		"The planner judged the task goals met and set the task to done, then cancelled the Workers still running; these intents are marked stopped, not failed")
+	AbortTaskCancelled = cause("task_cancelled", "The task was cancelled",
+		"The task was cancelled via the cancel control API (POST /api/tasks/{id}/cancel): either an operator cancel, or the orchestrator's early stop once the oracle confirmed a solve or the task otherwise auto-concluded. Live Planner/Worker runs were torn down so none outlives the cancel; the task goes terminal (cancelled, or the committed done/failed/timeout when it finished first), and these intents are marked stopped, not paused, and are not re-claimed")
 	AbortSettleDrainTimeout = cause("settle_drain_timeout", "Task timeout wrap-up wait expired",
 		"After the task hit timeout it waited for running Workers to wrap up gracefully, but the 90-second drain grace was still not enough, so a hard cancel was performed; intents are marked exhausted, and facts and assets already written during wrap-up are kept")
 

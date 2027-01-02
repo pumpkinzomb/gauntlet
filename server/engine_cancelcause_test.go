@@ -194,6 +194,35 @@ func TestSettleDrainAndGoalMetCausesAreDistinct(t *testing.T) {
 	}
 }
 
+// TestTaskCancelTeardownUsesCancelCause proves the auto-conclude fix at the
+// engine layer: applyTaskCancel tears the live exec context down with
+// AbortTaskCancelled (what it now passes to engine.pause), so a worker running
+// under that context resolves the cancel cause — "The task was cancelled" — and
+// not the AbortPausedByUser wording that falsely implied an operator pause. The
+// cancel cause must also NOT be classified as a task pause, so the run settles
+// stopped (terminal) instead of being rolled back to the frontier as a pause is.
+func TestTaskCancelTeardownUsesCancelCause(t *testing.T) {
+	e := NewEngine(nil)
+	execCtx := e.execContextFor(context.Background(), "t1")
+	workCtx, workCancel := context.WithCancelCause(execCtx)
+	defer workCancel(nil)
+
+	// engine.pause(id, AbortTaskCancelled) is exactly what applyTaskCancel runs.
+	if err := e.pause("t1", agent.AbortTaskCancelled); err != nil {
+		t.Fatalf("pause teardown: %v", err)
+	}
+	code, short, _, ok := agent.AbortReason(workCtx)
+	if !ok || code != "task_cancelled" {
+		t.Fatalf("code=%q ok=%v, want task_cancelled", code, ok)
+	}
+	if short == agent.AbortPausedByUser.Short {
+		t.Fatalf("cancel teardown still reports the user-pause text: %q", short)
+	}
+	if taskExecutionPaused(context.Cause(workCtx)) {
+		t.Fatal("a task cancel must not be classified as a user pause (would reopen the intent instead of stopping it)")
+	}
+}
+
 func TestExecContextWhilePausedCarriesRaceGuardCause(t *testing.T) {
 	e := NewEngine(nil)
 	e.Pause("t1", agent.AbortPausedByUser)

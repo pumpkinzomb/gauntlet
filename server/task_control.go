@@ -318,8 +318,13 @@ func (s *Server) applyTaskCancel(t *Task) (taskControlResult, error) {
 	// Tear execution down before recording the terminal state so no run
 	// outlives the cancel. A cleanup error does not block the cancel — the
 	// task is going terminal regardless — but it is noted so a later pause
-	// retry can finish any local process teardown.
-	if cleanupErr := s.engine.pause(t.ID, agent.AbortPausedByUser); cleanupErr != nil {
+	// retry can finish any local process teardown. The teardown carries the
+	// cancel cause, not AbortPausedByUser: this path is an operator cancel or
+	// the orchestrator's auto-conclude early stop, never the POST /control
+	// action=pause the pause cause describes, so a cancelled task's running
+	// intents report "The task was cancelled" rather than falsely claiming a
+	// user paused it.
+	if cleanupErr := s.engine.pause(t.ID, agent.AbortTaskCancelled); cleanupErr != nil {
 		t.localPauseIncomplete = true
 	} else {
 		t.supersedeMirroredStopCleanup()

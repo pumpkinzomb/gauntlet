@@ -111,6 +111,28 @@ func TestTerminalTextAbortedPreservesPartialOutput(t *testing.T) {
 	}
 }
 
+// TestTerminalTextCancelledTaskNotBlamedOnUserPause guards the auto-conclude
+// mislabel fix: a run torn down because the task was cancelled (operator cancel
+// or the orchestrator's early stop) must report "The task was cancelled", never
+// the "user paused" wording reserved for the POST /control action=pause path.
+func TestTerminalTextCancelledTaskNotBlamedOnUserPause(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	cancel(AbortTaskCancelled)
+	summary, detail := terminalText(ctx, &harness.Terminal{Reason: harness.ReasonAbortedTools}, &runTrace{startedAt: time.Now()})
+	if !strings.Contains(summary, "The task was cancelled") {
+		t.Fatalf("cancel summary lost its cause: %q", summary)
+	}
+	if strings.Contains(summary, "paused") {
+		t.Fatalf("cancelled task was mislabeled as paused: %q", summary)
+	}
+	if !strings.Contains(detail, "task_cancelled") {
+		t.Fatalf("cancel detail missing the cause code: %s", detail)
+	}
+	if strings.Contains(detail, "paused_by_user") {
+		t.Fatalf("cancel detail leaked the user-pause cause: %s", detail)
+	}
+}
+
 func TestTerminalTextCompletedToolNotBlamed(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	cancel(AbortShutdown)
@@ -140,7 +162,7 @@ func TestTerminalTextNonAbortReasons(t *testing.T) {
 func TestAbortCausesAreWellFormed(t *testing.T) {
 	all := []*AbortCause{
 		AbortPausedByUser, AbortPausedByOrchestrator, AbortSandboxUnavailable, AbortTargetUnhealthy, AbortTaskDeleted, AbortPausedOnReload,
-		AbortGoalMet, AbortSettleDrainTimeout, AbortKilledByPlanner, AbortWorkPausedByUser,
+		AbortGoalMet, AbortTaskCancelled, AbortSettleDrainTimeout, AbortKilledByPlanner, AbortWorkPausedByUser,
 		AbortWorkCancelledByUser, AbortWorkClaimLost, AbortWorkFinished, AbortPausedRaceGuard,
 		AbortChatStoppedByUser, AbortChatPausedWithTask, AbortChatTurnFinished,
 		AbortShutdown, AbortRunHardTimeout,

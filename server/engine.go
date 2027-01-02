@@ -2559,9 +2559,13 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 		e.touch(t.ID)
 		return true
 	}
-	// Task judged complete (done via the regular path) → cancelExec above cancelled this
-	// run. The intent's result is meaningless now; mark it stopped (not blocked) and do not pollute the intent states of a completed task.
-	if ectx.Err() != nil && isTerminalStatus(e.m.TaskStatus(t.ID)) {
+	// Task judged complete (done via the regular path) or cancelled (an operator
+	// cancel / the orchestrator's early stop) → cancelExec above cancelled this
+	// run. The intent's result is meaningless now; mark it stopped (not blocked)
+	// and do not pollute the intent states of a completed task. The explicit
+	// cancel cause also covers the brief window before the cancel's terminal
+	// write commits, so a torn-down run is never misfiled as blocked.
+	if ectx.Err() != nil && (isTerminalStatus(e.m.TaskStatus(t.ID)) || errors.Is(context.Cause(ectx), agent.AbortTaskCancelled)) {
 		if err := t.Store.SettleIntentClaim(intent.ID, token, "stopped"); err != nil {
 			log.Printf("[worker %s] task %s intent #%d failed to persist the terminal stop: %v", name, t.ID, intent.ID, err)
 		}
