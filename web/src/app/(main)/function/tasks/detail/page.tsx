@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import { DreamerSettings } from "@/components/dreamer-settings";
 import { StatusText } from "@/components/status-text";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
-import { TaskStatusBadge } from "@/components/task-status";
+import { OracleScore, TaskStatusBadge } from "@/components/task-status";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -269,6 +269,9 @@ function TaskSummaryLine({
       `${task.goals_met ?? 0}/${task.goals_total}`,
       !!task.verified_outcome,
     ]);
+    // Out-of-band oracle verdict beside the agent's self-report: the two diverge
+    // (a forged or self-declared solve reads differently here), so both are shown.
+    facts.push([t("Oracle (graded)"), <OracleScore key="oracle" task={task} />]);
   }
   if (found != null) facts.push([t("Findings"), found]);
   if (task.tokens) facts.push([t("Token usage"), formatTokens(task.tokens.input_tokens + task.tokens.output_tokens)]);

@@ -1105,6 +1105,7 @@
   "Agent score": "Pontuação do agente",
   "Oracle score": "Pontuação do oráculo",
   "Goals met (agent-reported)": "Objetivos atingidos (segundo o agente)",
+  "Oracle (graded)": "Oráculo (avaliado)",
   "Goal: {message}": "Objetivo: {message}",
   "Goals the task needs to achieve": "Objetivos que a tarefa precisa alcançar",
   "Granted MCP \"{name}\" visibility": "Visibilidade concedida ao MCP \"{name}\"",

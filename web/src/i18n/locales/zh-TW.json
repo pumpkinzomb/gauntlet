@@ -1105,6 +1105,7 @@
   "Agent score": "Agent 評分",
   "Oracle score": "預言機評分",
   "Goals met (agent-reported)": "已達成目標（Agent 自行回報）",
+  "Oracle (graded)": "預言機評分",
   "Goal: {message}": "目標：{message}",
   "Goals the task needs to achieve": "任務需要達成的目標",
   "Granted MCP \"{name}\" visibility": "已授予 MCP“{name}”可見許可權",

@@ -1105,6 +1105,7 @@
   "Agent score": "Điểm của agent",
   "Oracle score": "Điểm của oracle",
   "Goals met (agent-reported)": "Mục tiêu đã đạt (agent tự báo cáo)",
+  "Oracle (graded)": "Oracle (đã chấm)",
   "Goal: {message}": "Mục tiêu: {message}",
   "Goals the task needs to achieve": "Các mục tiêu tác vụ cần đạt",
   "Granted MCP \"{name}\" visibility": "Đã cấp quyền hiển thị cho MCP \"{name}\"",

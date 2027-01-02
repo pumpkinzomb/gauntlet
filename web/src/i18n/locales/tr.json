@@ -1105,6 +1105,7 @@
   "Agent score": "Ajan puanı",
   "Oracle score": "Oracle puanı",
   "Goals met (agent-reported)": "Ulaşılan hedefler (ajan beyanı)",
+  "Oracle (graded)": "Oracle (puanlandı)",
   "Goal: {message}": "Hedef: {message}",
   "Goals the task needs to achieve": "Görevin ulaşması gereken hedefler",
   "Granted MCP \"{name}\" visibility": "\"{name}\" MCP görünürlüğü verildi",
